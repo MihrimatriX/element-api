@@ -168,16 +168,16 @@ Geçmiş repo notlarındaki "büyük uncommitted değişiklik" anlatımı bu che
 
 **Bulguların kod adresleri**
 
-- [Ana navigasyon ve uygulama akışı](C:/Users/AFU/Desktop/DEV/element-api/web-app/src/App.tsx)
-- [Kayıt sonrası mağaza yönlendirmesi](C:/Users/AFU/Desktop/DEV/element-api/web-app/src/pages/Register.tsx:47)
-- [Laboratuvar ilerlemesi ve tarifleri](C:/Users/AFU/Desktop/DEV/element-api/web-app/src/services/lab.ts)
-- [Docker build context](C:/Users/AFU/Desktop/DEV/element-api/docker-compose.yml:338) ve [dış dosya okuyan sitemap scripti](C:/Users/AFU/Desktop/DEV/element-api/web-app/scripts/write-sitemap.mjs:14)
-- [Lint hatası](C:/Users/AFU/Desktop/DEV/element-api/web-app/src/services/api.ts:205) ve [oturum anahtarlarının iptali](C:/Users/AFU/Desktop/DEV/element-api/web-app/src/services/api.ts:109)
-- [Login davranışı](C:/Users/AFU/Desktop/DEV/element-api/identity-service/Element.Services.Identity.API/Controllers/AuthController.cs:47) ve [global limit bölümlendirmesi](C:/Users/AFU/Desktop/DEV/element-api/gateway-service/Program.cs:40)
-- [Dosyadan okunan bilimsel API](C:/Users/AFU/Desktop/DEV/element-api/shared-lib/Science/ScientificCatalog.cs:17) ve [catalog başlangıç bağımlılıkları](C:/Users/AFU/Desktop/DEV/element-api/catalog-service/Element.Services.Element.API/Program.cs)
-- [Veri kapsamı](C:/Users/AFU/Desktop/DEV/element-api/catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json)
-- [Toplu test akışı](C:/Users/AFU/Desktop/DEV/element-api/deploy/scripts/test-all.ps1) ve [HTTP e2e kontrolleri](C:/Users/AFU/Desktop/DEV/element-api/deploy/scripts/test-e2e.mjs)
-- [Sipariş saga'sı](C:/Users/AFU/Desktop/DEV/element-api/order-service/src/saga/orchestrator.ts)
-- [Başlangıç HTML metaları](C:/Users/AFU/Desktop/DEV/element-api/web-app/index.html)
+- [Ana navigasyon ve uygulama akışı](../web-app/src/App.tsx)
+- [Kayıt sonrası mağaza yönlendirmesi](../web-app/src/pages/Register.tsx#L47)
+- [Laboratuvar ilerlemesi ve tarifleri](../web-app/src/services/lab.ts)
+- [Docker build context](../docker-compose.yml#L338) ve [dış dosya okuyan sitemap scripti](../web-app/scripts/write-sitemap.mjs#L14)
+- [Lint hatası](../web-app/src/services/api.ts#L205) ve [oturum anahtarlarının iptali](../web-app/src/services/api.ts#L109)
+- [Login davranışı](../identity-service/Element.Services.Identity.API/Controllers/AuthController.cs#L47) ve [global limit bölümlendirmesi](../gateway-service/Program.cs#L40)
+- [Dosyadan okunan bilimsel API](../shared-lib/Science/ScientificCatalog.cs#L17) ve [catalog başlangıç bağımlılıkları](../catalog-service/Element.Services.Element.API/Program.cs)
+- [Veri kapsamı](../catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json)
+- [Toplu test akışı](../deploy/scripts/test-all.ps1) ve [HTTP e2e kontrolleri](../deploy/scripts/test-e2e.mjs)
+- [Sipariş saga'sı](../order-service/src/saga/orchestrator.ts)
+- [Başlangıç HTML metaları](../web-app/index.html)
 
 Bu çalışma bir değerlendirme ve uygulama planıdır. Ürün/servis kodu değiştirilmedi; yayın yapılmadı. İlk uygulama paketi, yukarıdaki ilk sprint kapsamıdır.
