@@ -1,12 +1,12 @@
 # Altyapı ve operasyon (deploy, docker, scripts)
 
-> Platformu yerelde, üç ortamlı public yığında ve Jenkins'te başlatan, durduran ve test eden dosya ve script'ler. Bilimsel veri snapshot'larını yenileyen script'ler de burada.
+> Platformu yerelde, üç ortamlı public yığında, GitHub Actions'ta ve Jenkins'te başlatan, durduran ve test eden dosya ve script'ler. Bilimsel veri snapshot'larını yenileyen script'ler de burada.
 
 | Özellik | Değer |
 |---|---|
-| Teknoloji | PowerShell 7 (pwsh) script'leri, Node.js ESM (`.mjs`) script'leri, Docker Compose, Caddy 2.9, Jenkins (Groovy pipeline), .NET 10 + xUnit + Testcontainers |
+| Teknoloji | PowerShell 7 (pwsh) script'leri, Node.js ESM (`.mjs`) script'leri, Docker Compose, Caddy 2.9, GitHub Actions, Jenkins (Groovy pipeline), .NET 10 + xUnit + Testcontainers |
 | Port | gateway 5000 · identity 5001 · catalog 5002 · order 5003 · shipment 5004 · wallet 5005 · notification 5006 · compound 5007 · inventory 5008 · web 6241 (`WEB_HOST_PORT`) · atlas 5080 · public Dev/Test/Prod 8080/8081/8082 · Jenkins 8085 · Postgres 5432 · Redis 6380 · RabbitMQ 5672/15672 (gateway ve web dışındakiler yalnız 127.0.0.1'e bağlı) |
-| Klasör | `deploy/scripts/`, `scripts/`, `docker/`, `deploy/tests/`, kökte `docker-compose*.yml`, `Jenkinsfile`, `deploy/Caddyfile*` |
+| Klasör | `deploy/scripts/`, `scripts/`, `docker/`, `deploy/tests/`, `.github/`, kökte `docker-compose*.yml`, `Jenkinsfile`, `deploy/Caddyfile*` |
 | Veri | Postgres 16 (tek sunucu, servis başına veritabanı), Redis 7, RabbitMQ 3; Docker volume'ları; script'lerin yazdığı JSON snapshot'lar ve `artifacts/local/` raporları |
 | Mesajlaşma | yok (RabbitMQ'yu yalnız ayağa kaldırır) · yalnız entegrasyon testi yayınlar: PaymentProcessedEvent |
 
@@ -412,6 +412,28 @@ Değişen yollara göre çalışan Multibranch pipeline (Windows ajan, `bat`).
 | `touchesAny(files, prefixes...)` | Değişen bir dosya verilen öneklerden biriyle başlıyor mu söyler (`FORCE_ALL`'da hep evet). |
 | `isDocsOnly(files)` | Değişiklik yalnız belge mi (docs/, .md, TODO, LICENSE) söyler. |
 | (aşamalar) | Detect paths → RUN_* bayraklarını kurar; order-service, web-app, dotnet unit, wallet-service, inventory-service, Playwright smoke ve isteğe bağlı compose sağlık kontrolü aşamaları bu bayraklarla açılır. |
+
+### `.github/workflows/ci.yml`
+PR'larda ve `main` push'larında çalışan GitHub Actions hattı; birleştirme kapısı. Her iş yalnız okuduğu yollar değişince çalışır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `changes` | Değişen yolları bulur (PR'da hedef dala, push'ta önceki commit'e göre; bulamazsa `FORCE_ALL`) ve `changed-paths.sh` çıktısını diğer işlere verir. |
+| `web`, `order` | web-app için lint + test + build; order-service için check + test + build. |
+| `dotnet`, `java` | `test-unit.ps1`'deki dört .NET test projesi; değişen Java servisi için `mvn -B -q test`. |
+| `integration`, `e2e` | Testcontainers entegrasyon testleri; science-service'e karşı Playwright `test:e2e`. |
+| `images` | Girdisi değişen her servis için `docker compose build <servis>` (sunucuda `server-up.sh`'in yaptığı derleme). |
+| `result` | `CI result` kontrolü: çalışan işlerden biri kırmızıysa kırmızı olur; `main` için zorunlu tutulacak tek kontrol. |
+
+### `.github/scripts/changed-paths.sh`
+Değişen yollardan hangi CI işlerinin gerektiğini çıkarır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `touches(prefixes...)` | Değişen bir yol verilen öneklerden biriyle başlıyor mu söyler (`FORCE_ALL`'da hep evet). |
+| `flag(command...)` | Komut başarılıysa `true`, değilse `false` yazar. |
+| `add_image(service, compose, prefixes...)` | Girdileri değişen imajı `images` listesine ekler. |
+| (ana akış) | `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
 
 ### `docker-compose.yml`
 Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq_data. Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz.

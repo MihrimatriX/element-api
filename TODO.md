@@ -3,7 +3,7 @@
 Her madde bitince işaretle. Öncelik sırası P0, P1, P2.
 
 Son güncelleme: 2026-09-26 (Europe/Istanbul). Sprint A/B/C repo tarafında tamamlandı.
-CI için Jenkins (path-based) kullanılıyor, GitHub Actions kullanılmıyor.
+PR kapısı GitHub Actions (`.github/workflows/ci.yml`, 2026-11-28); Jenkins hattı (path-based) isteğe bağlı olarak duruyor.
 
 ---
 

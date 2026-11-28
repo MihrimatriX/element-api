@@ -1,6 +1,6 @@
 # Jenkins CI (path-based Multibranch)
 
-CI runs on Jenkins, not GitHub Actions. The root [`Jenkinsfile`](../Jenkinsfile) selects stages from `git diff` paths.
+This is the optional, self-hosted pipeline. The pull request gate is GitHub Actions since 2026-11-28; see [CI-GITHUB.md](./CI-GITHUB.md). The root [`Jenkinsfile`](../Jenkinsfile) selects stages from `git diff` paths.
 
 ## Local / host controller (this repo)
 

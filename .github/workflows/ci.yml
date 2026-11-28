@@ -1,0 +1,231 @@
+# Pull request gate. Every job runs only when the change touches something it reads
+# (.github/scripts/changed-paths.sh decides), and "CI result" turns red when any of them fails.
+# Protect main with the single required check "CI result": a job that was skipped because its
+# paths did not change must not leave the pull request waiting. See docs/CI-GITHUB.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.paths.outputs.web }}
+      order: ${{ steps.paths.outputs.order }}
+      dotnet: ${{ steps.paths.outputs.dotnet }}
+      integration: ${{ steps.paths.outputs.integration }}
+      e2e: ${{ steps.paths.outputs.e2e }}
+      java: ${{ steps.paths.outputs.java }}
+      images: ${{ steps.paths.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Work out which jobs this change needs
+        id: paths
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="origin/$BASE_REF...HEAD"
+          else
+            range="$BEFORE_SHA..HEAD"
+          fi
+          # No usable base (first push of a branch, shallow history): run everything.
+          git diff --name-only "$range" > "$RUNNER_TEMP/changed.txt" 2>/dev/null \
+            || echo FORCE_ALL > "$RUNNER_TEMP/changed.txt"
+          echo "Changed paths:"; cat "$RUNNER_TEMP/changed.txt"
+          bash .github/scripts/changed-paths.sh "$RUNNER_TEMP/changed.txt" | tee -a "$GITHUB_OUTPUT"
+
+  web:
+    name: web-app (lint, test, build)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  order:
+    name: order-service (check, test, build)
+    needs: changes
+    if: needs.changes.outputs.order == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: order-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: order-service/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  dotnet:
+    name: .NET unit tests
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # Same four projects as deploy/scripts/test-unit.ps1.
+      - name: Run the unit test projects
+        run: |
+          for project in Element.Gateway.Tests Element.Compound.Tests Element.Science.Tests Element.Services.UnitTests; do
+            dotnet test "deploy/tests/$project/$project.csproj" -c Release \
+              --filter "Category!=Integration" --verbosity minimal
+          done
+
+  java:
+    name: ${{ matrix.service }} (mvn test)
+    needs: changes
+    if: needs.changes.outputs.java != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.java) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+      # The repository tests start Postgres through Testcontainers; the runner's Docker serves them.
+      - run: mvn -B -q test
+        working-directory: ${{ matrix.service }}
+
+  integration:
+    name: Integration tests (Testcontainers)
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: order-service/package-lock.json
+      # OrderNodeTestHost starts `node dist/index.js`, so the service has to be built first.
+      - name: Build order-service
+        working-directory: order-service
+        run: npm ci && npm run build
+      - name: Run the integration tests
+        run: >
+          dotnet test deploy/tests/Element.Services.IntegrationTests -c Release
+          --filter "Category=Integration" --verbosity minimal
+
+  e2e:
+    name: Playwright smoke
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+        working-directory: web-app
+      - run: npx playwright install --with-deps chromium
+        working-directory: web-app
+      # playwright.config.ts starts science-service with `dotnet run` and waits two minutes for it;
+      # building it here keeps the restore and compile out of that window.
+      - name: Build science-service
+        run: dotnet build science-service/Element.Science.csproj
+      - run: npm run test:e2e
+        working-directory: web-app
+      - name: Keep the Playwright report when a spec fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: web-app/playwright-report/
+          retention-days: 7
+
+  images:
+    name: image ${{ matrix.target.service }}
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.changes.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+      # The same build deploy/scripts/server-up.sh runs on the server, without starting anything.
+      - name: Build the image
+        env:
+          COMPOSE_FILE: ${{ matrix.target.compose }}
+          SERVICE: ${{ matrix.target.service }}
+        run: docker compose build "$SERVICE"
+
+  result:
+    name: CI result
+    if: always()
+    needs: [changes, web, order, dotnet, java, integration, e2e, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail when a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "At least one job did not pass; open it from the list above."
+          exit 1
+      - run: echo "Every job this change needed has passed."

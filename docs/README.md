@@ -14,7 +14,8 @@ Belgeleri okumaya buradan başla. Güncel proje bağlamı `memory-bank/` altınd
 | [LOCAL-PRESENTATION.md](./LOCAL-PRESENTATION.md) | Üç dakikalık sunum |
 | [PUBLIC-HOST.md](./PUBLIC-HOST.md) | Domain / Caddy / public compose |
 | [DEPLOY-CHECKLIST.md](./DEPLOY-CHECKLIST.md) | Prod port ve secret kontrolü |
-| [CI-JENKINS.md](./CI-JENKINS.md) | Jenkins Multibranch path CI |
+| [CI-GITHUB.md](./CI-GITHUB.md) | GitHub Actions PR kapısı (path CI) |
+| [CI-JENKINS.md](./CI-JENKINS.md) | Jenkins Multibranch path CI (isteğe bağlı) |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Commit dili, sunum ve test komutları |
 | [WORKSPACE.md](./WORKSPACE.md) | Monorepo layout |
 | [adr/](./adr/) | Metrics, Java wallet, simplification |

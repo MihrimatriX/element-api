@@ -4,7 +4,7 @@ Horizon: through 2026-12-31.
 
 | Goal | Action | Status |
 |------|--------|--------|
-| One CI system | Jenkins Multibranch path matrix (not GitHub Actions) | Done (docs + Jenkinsfile) |
+| One merge gate | GitHub Actions path matrix (`.github/workflows/ci.yml`); the Jenkinsfile stays for a self-hosted controller | Changed 2026-11-28 (was: Jenkins only, no controller reported to GitHub; see [CI-GITHUB.md](../CI-GITHUB.md)) |
 | Observability lean | Keep metrics red; correlation id only | Done (ADR 0001) |
 | Polyglot freeze | Java wallet/inventory stay | Done (ADR 0002) |
 | Auth storage | httpOnly / refresh; revisit | Backlog 2026-12-31 |

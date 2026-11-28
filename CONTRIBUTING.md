@@ -38,7 +38,7 @@ Playwright needs `npx playwright install chromium` once, run inside `web-app/`.
 
 Root convenience wrappers: `scripts/test.ps1`, `scripts/lint.ps1`, `scripts/up.ps1`, `scripts/present.ps1`.
 
-CI is a path-based Jenkins Multibranch pipeline; see [docs/CI-JENKINS.md](./docs/CI-JENKINS.md). Do not add GitHub Actions as the primary gate.
+Pull requests are gated by GitHub Actions: the path-based workflow in `.github/workflows/ci.yml` and its required check `CI result`; see [docs/CI-GITHUB.md](./docs/CI-GITHUB.md). The Jenkins Multibranch pipeline stays for a self-hosted controller and the nightly suite; see [docs/CI-JENKINS.md](./docs/CI-JENKINS.md).
 
 ## Docs that follow the code
 
