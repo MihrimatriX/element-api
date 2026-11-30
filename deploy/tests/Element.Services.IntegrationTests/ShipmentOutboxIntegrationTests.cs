@@ -11,7 +11,7 @@ namespace Element.Services.IntegrationTests;
 /// <summary>
 /// shipment-service against real Postgres and RabbitMQ (ADR 0003): concurrent and redelivered requests for one
 /// order open exactly one shipment and every reply carries its tracking number; a redelivery cannot slip past
-/// the inbox; the database refuses a shipped row without a tracking number.
+/// the inbox; the database refuses a shipped row without a tracking number; a deleted account loses its shipments.
 /// </summary>
 [Trait("Category", "Integration")]
 public class ShipmentOutboxIntegrationTests : IClassFixture<IntegrationTestContainers>
@@ -96,6 +96,33 @@ public class ShipmentOutboxIntegrationTests : IClassFixture<IntegrationTestConta
 
         var violation = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
         Assert.Equal(PostgresErrorCodes.CheckViolation, violation.SqlState);
+    }
+
+    [Fact]
+    public async Task DeletedAccount_LosesItsShipments_AndNobodyElseDoes()
+    {
+        await using var app = await StartShipmentAsync();
+        var deleted = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var deletedOrder = Guid.NewGuid();
+        var otherOrder = Guid.NewGuid();
+        // The saga sends the customer id as text; this one arrives in upper case.
+        await BrokerSpy.PublishAsync(_containers, nameof(ShipmentRequestedEvent),
+            new { orderId = deletedOrder, customerId = deleted.ToString().ToUpperInvariant(), elementSymbol = "Au", quantity = 2m }, Guid.NewGuid());
+        await BrokerSpy.PublishAsync(_containers, nameof(ShipmentRequestedEvent),
+            new { orderId = otherOrder, customerId = other.ToString(), elementSymbol = "Fe", quantity = 1m }, Guid.NewGuid());
+        await BrokerSpy.UntilAsync(async () =>
+            (await ReadTrackingNumbersAsync(deletedOrder)).Count == 1 && (await ReadTrackingNumbersAsync(otherOrder)).Count == 1,
+            Timeout, "both shipments opened");
+
+        // identity-service announces a deletion twice; the test plays its part.
+        var announcement = new { userId = deleted, deletedAt = DateTime.UtcNow };
+        await BrokerSpy.PublishAsync(_containers, nameof(UserDeletedEvent), announcement, Guid.NewGuid());
+        await BrokerSpy.PublishAsync(_containers, nameof(UserDeletedEvent), announcement, Guid.NewGuid());
+
+        await BrokerSpy.UntilAsync(async () => (await ReadTrackingNumbersAsync(deletedOrder)).Count == 0,
+            Timeout, "the deleted account's shipment removed");
+        Assert.Single(await ReadTrackingNumbersAsync(otherOrder));
     }
 
     private string ConnectionString => IntegrationTestSettings.BuildPostgresConnection(_containers, "element_shipment_db");

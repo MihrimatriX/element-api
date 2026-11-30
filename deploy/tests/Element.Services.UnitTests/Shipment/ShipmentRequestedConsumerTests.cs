@@ -85,6 +85,40 @@ public class ShipmentRequestedConsumerTests
     }
 
     [Fact]
+    public async Task UserDeleted_RemovesThatCustomersShipments_AndARepeatDoesNothing()
+    {
+        var options = new DbContextOptionsBuilder<ShipmentDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        var deleted = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await using (var seed = new ShipmentDbContext(options))
+        {
+            // The saga's customer id is text; one row has it in upper case.
+            seed.Shipments.Add(ShipmentRecord.Open(Guid.NewGuid(), deleted.ToString(), "Au", 5, 0, "TRK-A", DateTime.UtcNow));
+            seed.Shipments.Add(ShipmentRecord.Open(Guid.NewGuid(), deleted.ToString().ToUpperInvariant(), "Fe", 7, 0, "TRK-B", DateTime.UtcNow));
+            seed.Shipments.Add(ShipmentRecord.Open(Guid.NewGuid(), other.ToString(), "Ag", 9, 0, "TRK-C", DateTime.UtcNow));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var provider = BuildProvider(new ShipmentDbContext(options));
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        // identity-service announces a deletion twice.
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await harness.Bus.Publish(new UserDeletedEvent(deleted, DateTime.UtcNow), context => context.MessageId = first);
+        await harness.Bus.Publish(new UserDeletedEvent(deleted, DateTime.UtcNow), context => context.MessageId = second);
+
+        (await harness.Consumed.Any<UserDeletedEvent>(x => x.Context.MessageId == first)).Should().BeTrue();
+        (await harness.Consumed.Any<UserDeletedEvent>(x => x.Context.MessageId == second)).Should().BeTrue();
+        (await harness.Consumed.Any<UserDeletedEvent>(x => x.Exception != null)).Should().BeFalse();
+        await using var db = new ShipmentDbContext(options);
+        (await db.Shipments.SingleAsync()).CustomerId.Should().Be(other.ToString());
+    }
+
+    [Fact]
     public void Migrations_MatchTheModel()
     {
         // Migrations here are hand-written; EF refuses to migrate when the snapshot drifts from the model.
@@ -103,6 +137,10 @@ public class ShipmentRequestedConsumerTests
                 })
                 .Build())
             .AddSingleton(db)
-            .AddMassTransitTestHarness(x => x.AddConsumer<ShipmentRequestedConsumer>())
+            .AddMassTransitTestHarness(x =>
+            {
+                x.AddConsumer<ShipmentRequestedConsumer>();
+                x.AddConsumer<UserDeletedConsumer>();
+            })
             .BuildServiceProvider(true);
 }

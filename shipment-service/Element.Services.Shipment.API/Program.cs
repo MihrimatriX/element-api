@@ -26,6 +26,7 @@ builder.Services.AddDbContext<ShipmentDbContext>(options => options.UseNpgsql(co
 builder.Services.AddMassTransit(bus =>
 {
     bus.AddConsumer<ShipmentRequestedConsumer>();
+    bus.AddConsumer<UserDeletedConsumer>();
 
     // Transactional outbox (ADR 0003): the saga reply is a row committed with the shipment and sent afterwards.
     bus.AddEntityFrameworkOutbox<ShipmentDbContext>(outbox =>
@@ -46,6 +47,11 @@ builder.Services.AddMassTransit(bus =>
             endpoint.UseEntityFrameworkOutbox<ShipmentDbContext>(context);
             endpoint.ConfigureConsumer<ShipmentRequestedConsumer>(context);
         });
+
+        // Account deletions from identity-service: the shipments of that customer go. No inbox here:
+        // the consumer publishes nothing, and deleting what is already gone does nothing.
+        rabbit.ReceiveEndpoint(UserDeletedConsumer.QueueName, endpoint =>
+            endpoint.ConfigureConsumer<UserDeletedConsumer>(context));
     });
 });
 
