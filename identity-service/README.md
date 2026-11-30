@@ -15,7 +15,7 @@ Misafir kullanıcıda laboratuvar tamamen tarayıcıda çalışır. Kullanıcı 
 
 - Kayıt ve giriş; JWT üretir (tarayıcı bunu `localStorage`’a koyar).
 - API anahtarı üretir (`ele_live_` + rastgele). Gateway alışverişte ve cüzdan isteklerinde bu anahtarı sorar.
-- Webhook kaydı: sipariş değişince bildirim gidecek HTTPS adresini saklar. Hesap başına en fazla 10 kayıt olur. URL, DNS adı olan herkese açık bir HTTPS adresi olmalı; IP, localhost, tek etiketli ad ve kullanıcı:şifre içeren URL reddedilir. Silme kalıcıdır, secret da silinir.
+- Webhook kaydı: sipariş (`order.updated`) ya da fiyatlar (`price.updated`) değişince bildirim gidecek HTTPS adresini saklar. Hesap başına en fazla 10 kayıt olur. URL, DNS adı olan herkese açık bir HTTPS adresi olmalı; IP, localhost, tek etiketli ad ve kullanıcı:şifre içeren URL reddedilir. Silme kalıcıdır, secret da silinir.
 - Öğrenme: `GET/PUT /api/v1/auth/learning` keşif slug’larını ve tamamlanan rotaları tutar. Listede olmayan slug yazılmaz; izin listesi `known-compounds.json` + `lessons.json`.
 - Profil, veri indirme, şifre değiştirme ve hesap silme (`HESABIMI SİL` onayıyla).
 - Gateway için iç uç: `POST /api/v1/internal/api-keys/validate`.
@@ -37,7 +37,7 @@ Ayrı bir Learning Progress servisi yok; ilerleme bu servisin token’ında ve k
 ```
 web-app → gateway → identity (kayıt/giriş/öğrenme/anahtar)
 gateway → POST /internal/api-keys/validate (her çağrıda DB; önbellek yok)
-notification → GET /internal/webhooks (order.updated listesi)
+notification → GET /internal/webhooks (order.updated: müşterinin kayıtları; price.updated: herkes, after + limit ile sayfa sayfa)
 ```
 
 ## Nasıl açılır?
