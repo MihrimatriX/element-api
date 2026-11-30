@@ -60,6 +60,7 @@ public class HealthController {
                 "links", Map.of(
                         "wallet", "/api/v1/me/wallet",
                         "holdings", "/api/v1/me/holdings",
+                        "ledger", "/api/v1/me/ledger",
                         "desk_sell", "/api/v1/desk/sell",
                         "health", "/health"));
     }

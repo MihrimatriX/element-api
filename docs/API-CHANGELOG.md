@@ -3,6 +3,24 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — cüzdan hareket defteri: `GET /api/v1/me/ledger`
+
+Kırıcı değişiklik yok; yeni bir uç.
+
+- Eklendi: `GET /api/v1/me/ledger` cüzdanın KREDI hareketlerini en yeniden eskiye döner: hoş
+  geldin kredisi (`grant`), alış (`buy`), iade (`refund`) ve masaya satış (`sell`). Diğer
+  `/api/v1/me/*` uçları gibi API anahtarı ister.
+- Yanıt: `{"entries": [{"id": "…", "kind": "buy", "deltaElx": -12.5, "symbol": "FE", "grams": 25,
+  "orderId": "…", "compoundSlug": null, "createdAt": "2026-11-30T10:00:15.123456Z"}],
+  "nextCursor": "…", "currency": "KREDI"}`. `deltaElx` işaretlidir: alış eksi, diğerleri artıdır;
+  satırların toplamı bakiyeyi verir. Türün taşımadığı alanlar `null` gelir: `symbol` ve `grams` hoş
+  geldin kredisinde, `orderId` yalnız alış ve iadede, `compoundSlug` yalnız satışta doludur.
+- Sayfalama: `limit` (1 ile 100, varsayılan 50) ve `cursor`. Sonraki sayfa için yanıttaki
+  `nextCursor` değerini olduğu gibi `cursor` olarak geri ver; son sayfada `null` gelir. İmleç
+  opak bir metindir, içeriğine güvenme. Aralık dışı `limit` ya da geçersiz `cursor` `400` alır.
+- Hiç ödenmemiş bir siparişin iptali hareket sayılmaz ve listede görünmez.
+- Web: hesap sayfasında "Kredi hareketleri" bölümü bu ucu kullanır.
+
 ## 2026-11-30 — hesap silme cüzdanı, siparişleri ve kargo kayıtlarını da siler
 
 Kırıcı değişiklik yok. İstek ve yanıt biçimi aynı.

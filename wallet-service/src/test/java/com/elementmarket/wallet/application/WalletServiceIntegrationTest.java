@@ -260,6 +260,84 @@ class WalletServiceIntegrationTest {
         assertEquals(0, rowsOf(user));
     }
 
+    @Test
+    void theLedgerReadsNewestFirstAndPagesWithoutSkippingOrRepeatingALine() {
+        UUID user = UUID.randomUUID();
+        UUID paid = UUID.randomUUID();
+        UUID cancelled = UUID.randomUUID();
+        UUID neverCharged = UUID.randomUUID();
+        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", paid), user,
+                new BigDecimal("40"), "AU", Grams.of("2"));
+        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", paid), user,
+                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", cancelled), user,
+                new BigDecimal("15"), "FE", Grams.of("3"));
+        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", cancelled), user, "FE", Grams.of("3"));
+        // A refund for an order that was never charged leaves a zero tombstone, which is not a movement.
+        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", neverCharged), user, "AG", Grams.of("1"));
+        service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", null);
+        // Somebody else's lines must never show up.
+        service.chargeOrder(delivery("PaymentRequestedEvent"), UUID.randomUUID(), new BigDecimal("10"), "FE", Grams.of("1"));
+        // Every line in the same microsecond: only the id can order them now, the hardest case for a cursor.
+        jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123456Z' WHERE user_id = ?", user);
+
+        List<LedgerPage.Line> all = service.ledgerOf(user, null, 100).lines();
+        List<LedgerPage.Line> paged = new ArrayList<>();
+        LedgerPage.Cursor cursor = null;
+        int pages = 0;
+        do {
+            LedgerPage page = service.ledgerOf(user, cursor, 2);
+            assertTrue(page.lines().size() <= 2);
+            paged.addAll(page.lines());
+            cursor = page.next();
+            pages++;
+        } while (cursor != null);
+
+        // grant, buy, buy, refund and sell; the tombstone is left out.
+        assertEquals(5, all.size());
+        assertEquals(all, paged);
+        assertEquals(3, pages, "five lines in pages of two");
+        assertEquals(List.of("buy", "buy", "grant", "refund", "sell"),
+                all.stream().map(line -> line.kind().column()).sorted().toList());
+        assertTrue(all.stream().noneMatch(line -> line.amount().isZero()));
+        // The lines add up to the balance: 100 - 40 - 15 + 15 + 25.
+        BigDecimal sum = all.stream().map(LedgerPage.Line::delta).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, sum.compareTo(balanceOf(user)));
+        assertEquals(0, new BigDecimal("85").compareTo(sum));
+    }
+
+    @Test
+    void theLedgerIsNewestFirstAndKeepsTheStoredMicrosecond() {
+        UUID user = UUID.randomUUID();
+        service.walletOf(user);
+        service.chargeOrder(delivery("PaymentRequestedEvent"), user, new BigDecimal("10"), "FE", Grams.of("1"));
+        jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123456Z' WHERE user_id = ? AND kind = 'grant'", user);
+        jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123457Z' WHERE user_id = ? AND kind = 'buy'", user);
+
+        LedgerPage first = service.ledgerOf(user, null, 1);
+        LedgerPage second = service.ledgerOf(user, first.next(), 1);
+
+        assertEquals("buy", first.lines().getFirst().kind().column());
+        assertEquals(java.time.Instant.parse("2026-11-30T10:00:15.123457Z"), first.lines().getFirst().createdAt());
+        assertEquals("FE", first.lines().getFirst().symbol());
+        assertEquals(Grams.of("1"), first.lines().getFirst().grams());
+        assertEquals("grant", second.lines().getFirst().kind().column());
+        assertNull(second.lines().getFirst().symbol());
+        assertNull(second.lines().getFirst().grams());
+        assertNull(second.next(), "the oldest line ends the list");
+    }
+
+    @Test
+    void readingTheLedgerOfAUserWithoutAWalletOpensNone() {
+        UUID stranger = UUID.randomUUID();
+
+        LedgerPage page = service.ledgerOf(stranger, null, 50);
+
+        assertTrue(page.lines().isEmpty());
+        assertNull(page.next());
+        assertEquals(0, rowsOf(stranger));
+    }
+
     /** Rows that name the user: wallet, holdings, ledger and outbox events. */
     private static int rowsOf(UUID user) {
         return jdbc.queryForObject(

@@ -55,6 +55,7 @@ Hepsi kapıdan da çağrılabilir: `http://localhost:5000/...`
 |----------------------|--------|
 | Bakiyem | `GET /api/v1/me/wallet` |
 | Kasam (holdings) | `GET /api/v1/me/holdings` |
+| Kredi hareketlerim (defter) | `GET /api/v1/me/ledger?limit=50` (sonraki sayfa: `&cursor=<nextCursor>`) |
 | Masadan sat | `POST /api/v1/desk/sell` |
 
 Para birimini yanıttaki `currency: "KREDI"` alanından doğrula.

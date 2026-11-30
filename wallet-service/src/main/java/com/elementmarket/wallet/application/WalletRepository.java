@@ -51,6 +51,13 @@ public interface WalletRepository {
     List<Holding> holdings(UUID userId);
 
     /**
+     * Up to {@code limit} ledger lines of the user, newest first, starting after {@code before} (null for
+     * the newest). Zero-amount refunds are left out: they are the tombstones of orders that were never
+     * charged, a guard for the saga and not a movement of the balance.
+     */
+    List<LedgerPage.Line> ledger(UUID userId, LedgerPage.Cursor before, int limit);
+
+    /**
      * Deletes the user's wallet, holdings and ledger, and the already published outbox events that name
      * the user. Returns how many rows went; 0 when nothing was stored.
      */
