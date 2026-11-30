@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatFixed, formatGrams, formatKredi } from "../src/lib/format.ts";
+import {
+  formatDateTime,
+  formatFixed,
+  formatGrams,
+  formatKredi,
+  formatSigned,
+} from "../src/lib/format.ts";
 import { formulaParts } from "../src/lib/formula.ts";
 import { foldTurkish, matchesSearch, safeDecode } from "../src/lib/text.ts";
 import { isNavActive, siteMap } from "../src/productNav.ts";
@@ -36,6 +42,21 @@ describe("design-system helpers", () => {
     assert.equal(formatKredi(1234.5), "1.234,50 kredi");
     assert.equal(formatKredi(null), "—");
     assert.equal(formatGrams(12.5, 1), "12,5 g");
+  });
+
+  it("formats a signed kredi change and keeps the decimals a tiny amount needs", () => {
+    assert.equal(formatSigned(25), "+25,00");
+    assert.equal(formatSigned(-1234.5), "-1.234,50");
+    assert.equal(formatSigned(0.0034), "+0,0034");
+    assert.equal(formatSigned(0), "0,00");
+  });
+
+  it("formats a timestamp as date and time in the asked time zone", () => {
+    assert.equal(
+      formatDateTime("2026-11-30T10:00:15.123456Z", "Europe/Istanbul"),
+      "30 Kas 2026 13:00",
+    );
+    assert.equal(formatDateTime("not a date"), "—");
   });
 
   it("marks nav items active on their detail routes", () => {

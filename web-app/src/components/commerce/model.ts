@@ -3,7 +3,7 @@
  * board sorting and filtering, change formatting, order stages, cart totals
  * and sale checks. No React here so the rules are easy to test.
  */
-import type { BoardRow, CartItem, Holding } from "../../services/api.ts";
+import type { BoardRow, CartItem, Holding, LedgerEntry } from "../../services/api.ts";
 import { formatGrams, formatNumber } from "../../lib/format.ts";
 import { matchesSearch } from "../../lib/text.ts";
 import type { ElementItem } from "../../services/elementData.ts";
@@ -171,6 +171,87 @@ export function orderTone(status: string): "success" | "destructive" | "info" {
   if (status === "Completed") return "success";
   if (isOrderCancelled(status)) return "destructive";
   return "info";
+}
+
+/* ---------- Ledger ---------- */
+
+const LEDGER_KIND_LABEL: Record<string, string> = {
+  grant: "Hoş geldin kredisi",
+  buy: "Alış",
+  refund: "İade",
+  sell: "Satış",
+};
+
+/** Turkish name of a ledger kind; a kind this page does not know yet is shown as it came. */
+export function ledgerKindLabel(kind: string): string {
+  return LEDGER_KIND_LABEL[kind] ?? kind;
+}
+
+/** What a ledger line was about, for its table row. */
+export interface LedgerRowInfo {
+  label: string;
+  /** `null` for a line without a product (the welcome grant). */
+  product: ProductInfo | null;
+  /** Second line under the label: the order a purchase or refund belongs to, or the compound that was sold. */
+  note: string | null;
+}
+
+/**
+ * Describes a ledger line. The ledger stores only the element of a purchase, so the
+ * compound's formula comes from the order when it is among `orders`; an older order falls
+ * back to the element. A sale names its compound by slug only, which is shown as a note.
+ */
+export function describeLedgerEntry(
+  entry: LedgerEntry,
+  elements: readonly ElementItem[],
+  orders: readonly { id: string; compoundFormula?: string | null }[],
+): LedgerRowInfo {
+  const label = ledgerKindLabel(entry.kind);
+  if (!entry.symbol) return { label, product: null, note: null };
+  if (entry.orderId) {
+    const order = orders.find((row) => row.id === entry.orderId);
+    return {
+      label,
+      product: describeProduct(elements, {
+        symbol: entry.symbol,
+        compoundFormula: order?.compoundFormula,
+      }),
+      note: `Sipariş #${entry.orderId.slice(0, 8)}`,
+    };
+  }
+  return {
+    label,
+    product: describeProduct(elements, { symbol: entry.symbol }),
+    note: isElementalSlug(entry.compoundSlug) ? null : entry.compoundSlug,
+  };
+}
+
+/** The ledger lines on screen and the cursor of the page after them. */
+export interface LedgerList {
+  rows: LedgerEntry[];
+  nextCursor: string | null;
+}
+
+/**
+ * Puts a freshly read newest page on top of the lines already shown. Lines the page shares
+ * with the list are kept once and the list keeps its own cursor. When the two share nothing,
+ * more arrived than one page holds (or the ledger was emptied), so the older lines would sit
+ * below a gap: the fresh page replaces the list.
+ */
+export function mergeLedgerHead(shown: LedgerList, head: LedgerList): LedgerList {
+  const known = new Set(shown.rows.map((row) => row.id));
+  const fresh = head.rows.filter((row) => !known.has(row.id));
+  if (fresh.length === head.rows.length) return head;
+  return { rows: [...fresh, ...shown.rows], nextCursor: shown.nextCursor };
+}
+
+/** Adds an older page below the list, dropping any line that is already there. */
+export function appendLedgerPage(shown: readonly LedgerEntry[], older: LedgerList): LedgerList {
+  const known = new Set(shown.map((row) => row.id));
+  return {
+    rows: [...shown, ...older.rows.filter((row) => !known.has(row.id))],
+    nextCursor: older.nextCursor,
+  };
 }
 
 /* ---------- Cart ---------- */

@@ -27,6 +27,32 @@ export function formatKredi(
   return `${formatFixed(value, digits)} kredi`;
 }
 
+/**
+ * Signed KREDI change for a ledger line (`+25,00`, `−12,50`): 2 decimals, up to 4 when the
+ * amount needs them, so a sale worth 0,0034 kredi does not read as zero.
+ */
+export function formatSigned(value: number): string {
+  return formatNumber(value, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+    signDisplay: "exceptZero",
+  });
+}
+
+/**
+ * Date and time of an ISO timestamp (`30 Kas 2026 13:00`), in the viewer's time zone unless
+ * one is given; `—` when the value is not a date.
+ */
+export function formatDateTime(value: string, timeZone?: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(LOCALE, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(date);
+}
+
 /** Mass in grams (`12,5 g`) with at most `digits` decimals. */
 export function formatGrams(value: number, digits = 0): string {
   return `${formatNumber(value, { maximumFractionDigits: digits })} g`;

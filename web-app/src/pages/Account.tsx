@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { ApiKeysPanel } from "../components/commerce/ApiKeysPanel";
-import { useHoldings, useOrders } from "../components/commerce/data";
+import { useHoldings, useLedger, useOrders } from "../components/commerce/data";
 import { HoldingsTable } from "../components/commerce/HoldingsTable";
+import { LedgerTable } from "../components/commerce/LedgerTable";
 import { holdingValue } from "../components/commerce/model";
 import { OrdersTable } from "../components/commerce/OrdersTable";
 import { WebhooksPanel } from "../components/commerce/WebhooksPanel";
@@ -18,6 +19,8 @@ import { formatFixed, formatNumber } from "../lib/format";
 import { elementService, type BoardRow } from "../services/api";
 
 const ORDERS_POLL_MS = 15_000;
+/** The wallet writes a refund a moment after the order shows as failed; the ledger is read once more after this long. */
+const LEDGER_SETTLE_MS = 4_000;
 
 const GUEST_FACTS = [
   { term: "Cüzdan", detail: `${WELCOME_CREDIT} sanal KREDI ile açılır; gerçek para değil.` },
@@ -28,7 +31,7 @@ const GUEST_FACTS = [
   { term: "Veri API", detail: "Bilimsel v2 anahtar istemez; cüzdan ve siparişler (v1) ister." },
 ];
 
-/** /account: wallet, holdings, orders, API keys and webhooks for the signed-in user; a sign-in prompt for guests. */
+/** /account: wallet, holdings, orders, KREDI movements, API keys and webhooks for the signed-in user; a sign-in prompt for guests. */
 export default function Account() {
   const { isAuthenticated } = useSelectedElement();
   return (
@@ -75,11 +78,12 @@ function GuestAccount() {
   );
 }
 
-/** Signed-in console: wallet stats, holdings, orders and developer access. */
+/** Signed-in console: wallet stats, holdings, orders, KREDI movements and developer access. */
 function AccountOverview() {
   const { elements, walletElx, refreshWallet } = useCommerce();
   const holdings = useHoldings(true);
   const orders = useOrders(true, ORDERS_POLL_MS);
+  const ledger = useLedger(true);
   const [board, setBoard] = useState<BoardRow[]>([]);
 
   useEffect(() => {
@@ -102,6 +106,27 @@ function AccountOverview() {
       ? holdingRows.reduce((sum, row) => sum + (holdingValue(row, bidOf(row.symbol)) ?? 0), 0)
       : null;
   const delivered = orderRows?.filter((order) => order.status === "Completed").length;
+
+  // An order that is paid or rolled back writes a ledger line and moves the balance. The
+  // order poll already sees each step, so both are read again only when a status changed,
+  // not on a timer of their own.
+  const orderSteps = orderRows?.map((order) => `${order.id}:${order.status}`).join("|");
+  const refreshLedger = ledger.refresh;
+  const seenOrderSteps = useRef(orderSteps);
+  useEffect(() => {
+    if (seenOrderSteps.current === orderSteps) return;
+    const isFirstAnswer = seenOrderSteps.current === undefined;
+    seenOrderSteps.current = orderSteps;
+    // The first order list arrives together with the ledger's own first page.
+    if (isFirstAnswer) return;
+    const refresh = () => {
+      void refreshLedger();
+      refreshWallet();
+    };
+    refresh();
+    const settled = window.setTimeout(refresh, LEDGER_SETTLE_MS);
+    return () => window.clearTimeout(settled);
+  }, [orderSteps, refreshLedger, refreshWallet]);
 
   return (
     <>
@@ -173,6 +198,19 @@ function AccountOverview() {
           elements={elements}
           onRetry={() => void orders.reload()}
           emptyHint="Mağazadan bir ürün al; sipariş adımları burada görünür."
+        />
+      </Section>
+
+      <Section
+        title="Kredi hareketleri"
+        description="Bakiyeyi değiştiren her işlem: hoş geldin kredisi, alış, iade ve satış. En yenisi üstte."
+      >
+        <LedgerTable
+          state={ledger.state}
+          elements={elements}
+          orders={orderRows ?? []}
+          onRetry={ledger.retry}
+          onLoadMore={ledger.loadMore}
         />
       </Section>
 
