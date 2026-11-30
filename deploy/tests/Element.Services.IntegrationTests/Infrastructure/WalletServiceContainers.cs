@@ -29,18 +29,24 @@ public sealed class WalletServiceContainers : IAsyncLifetime
     /// Fixed tag that outlives the run, so Docker's layer cache makes the next build quick.
     /// Not "element-wallet-service", which is the image the local compose stack runs.
     /// </summary>
-    private readonly IFutureDockerImage _walletImage = new ImageFromDockerfileBuilder()
-        .WithDockerfileDirectory(Path.Combine(OrderNodeTestHost.FindRepoRoot(), "wallet-service"))
-        .WithName("element-wallet-service-it")
-        .WithDeleteIfExists(false)
-        .WithCleanUp(false)
-        .Build();
+    private readonly IFutureDockerImage _walletImage;
+
+    /// <summary>Docker build output of <see cref="_walletImage"/>, kept for the failure message.</summary>
+    private readonly BufferingLogger _imageBuildLog = new();
 
     private readonly IContainer _catalogStub;
     private readonly IContainer _wallet;
 
     public WalletServiceContainers()
     {
+        _walletImage = new ImageFromDockerfileBuilder()
+            .WithDockerfileDirectory(Path.Combine(OrderNodeTestHost.FindRepoRoot(), "wallet-service"))
+            .WithName("element-wallet-service-it")
+            .WithDeleteIfExists(false)
+            .WithCleanUp(false)
+            .WithLogger(_imageBuildLog)
+            .Build();
+
         _catalogStub = new ContainerBuilder("nginx:stable-alpine")
             .WithNetwork(Infrastructure.Network)
             .WithNetworkAliases(CatalogAlias)
@@ -74,9 +80,26 @@ public sealed class WalletServiceContainers : IAsyncLifetime
     /// <summary>Builds the image while the infrastructure starts, then starts the stub catalog and the wallet.</summary>
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(Infrastructure.InitializeAsync(), _walletImage.CreateAsync());
+        await Task.WhenAll(Infrastructure.InitializeAsync(), BuildWalletImageAsync());
         await _catalogStub.StartAsync();
         await _wallet.StartAsync();
+    }
+
+    /// <summary>
+    /// Builds the wallet image. When the build produces no image, Testcontainers only says so; this adds the
+    /// end of the docker build output, which is where Maven or the registry reports what went wrong.
+    /// </summary>
+    private async Task BuildWalletImageAsync()
+    {
+        try
+        {
+            await _walletImage.CreateAsync();
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new InvalidOperationException(
+                $"{error.Message} End of the docker build output:\n{_imageBuildLog.Tail(80)}", error);
+        }
     }
 
     /// <summary>

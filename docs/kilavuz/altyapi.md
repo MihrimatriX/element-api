@@ -486,6 +486,16 @@ Entegrasyon test projesi: xUnit, Testcontainers (Postgres, Redis, RabbitMQ), Mas
 ### `deploy/tests/Element.Services.IntegrationTests/Properties/AssemblyInfo.cs`
 Testlerin paralel çalışmasını kapatan tek satırlık assembly ayarı.
 
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/BufferingLogger.cs`
+Testcontainers'ın yazdığı satırları (docker derleme çıktısı dahil) bellekte tutan `ILogger`; `dotnet test` bu çıktıyı kendiliğinden göstermediği için fixture son satırları hata mesajına ekler.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `BeginScope(state)` | Kapsam tutmaz, boş döner. |
+| `IsEnabled(logLevel)` | Her düzeyi açık sayar; derleme çıktısı trace düzeyinde gelir. |
+| `Log(logLevel, eventId, state, exception, formatter)` | Biçimlenmiş satırı (varsa istisna metniyle) saklar; 400 satırı aşınca en eskileri atar. |
+| `Tail(count)` | Saklanan son `count` satırı eskiden yeniye, satır satır döner. |
+
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IntegrationTestContainers.cs`
 Test sınıfı başına geçici Postgres, Redis ve RabbitMQ konteynerlerini açan xUnit fixture'ı. Postgres ve RabbitMQ ayrıca sınıfa özel bir Docker ağına katılır; konteynerde çalışan servis (wallet-service) onlara compose'taki adlarıyla (`postgres`, `rabbitmq`) ulaşır.
 
@@ -555,6 +565,7 @@ Gerçek Java wallet-service'i `wallet-service/Dockerfile`'dan derleyip ortak Pos
 | `WelcomeGrant` | Servise `WALLET_WELCOME_GRANT` olarak verilen hoş geldin Kredisi (10000). |
 | `Infrastructure` | Ortak Postgres, Redis ve RabbitMQ fixture'ı (`element_wallet_db` diğer veritabanlarıyla birlikte oluşur). |
 | `InitializeAsync()` | Altyapı açılırken imajı derler, sonra catalog taklidini ve wallet'ı başlatıp `/health` 200 dönene kadar (en çok 2 dk) bekler. |
+| `BuildWalletImageAsync()` | İmajı derler. Derleme imaj üretmezse Testcontainers yalnız "has not been created" der; bu fonksiyon hataya docker derleme çıktısının son 80 satırını ekler (`BufferingLogger`), Maven ya da kayıt defteri hatası orada görünür. |
 | `CreateClient(userId)` | Gateway gibi `INTERNAL_API_KEY` ve `X-User-Id` başlıklarını ekleyen HttpClient döndürür. |
 | `DisposeAsync()` | Konteynerleri siler; imaj önbellek için kalır. |
 
