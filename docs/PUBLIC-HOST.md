@@ -177,4 +177,4 @@ curl -s https://elements-api.ahmetfuzunkaya.com/api/v2/elements/fe | head -c 200
 
 Matrix self-check: `node deploy/tests/public-env-matrix.test.mjs`
 
-Auth JWT stays in `localStorage` (same origin). Gateway rate limiting trusts `X-Forwarded-For` from loopback or `TRUSTED_PROXY_CIDRS` / RFC1918 peers (in-compose Caddy).
+The web session lives in two httpOnly, `SameSite=Strict` cookies (same origin, `Secure` on https); nothing secret is kept in `localStorage` (ADR 0009). The gateway and identity-service need the same `JWT_SECRET`. Gateway rate limiting trusts `X-Forwarded-For` from loopback or `TRUSTED_PROXY_CIDRS` / RFC1918 peers (in-compose Caddy).

@@ -48,6 +48,13 @@ These processes exit in prod when `INTERNAL_API_KEY` is weak: order-service (`NO
 - [ ] First deploy that includes the API-key cache ([adr/0007](./adr/0007-api-key-cache-with-revoked-mark.md)): identity-service reads `RedisConnection` from compose and must reach the gateway's Redis. Deploy identity-service with or before the gateway. A new gateway in front of an old identity-service remembers keys that nobody marks, so a revoked key works for up to 30 more seconds.
 - [ ] Afterwards revoke a test key and send one more request with it: the answer is 401. A warning `Could not mark ... revoked API keys in Redis` in the identity-service log means it cannot reach Redis.
 
+## One-time: the web session moves to httpOnly cookies
+
+- [ ] First deploy that includes the cookie session ([adr/0009](./adr/0009-web-session-in-httponly-cookies.md)): the gateway now validates the access token itself and refuses to start without `JwtSettings__Secret`. Both compose files pass `JWT_SECRET` to identity-service **and** the gateway; they must hold the same value. Deploy identity-service and the gateway together. identity-service applies one additive migration (`UserSessions`).
+- [ ] Every user is signed out once: tokens issued before this deploy carry no session and are refused.
+- [ ] `PUBLIC_WEB_ORIGIN` must be the https origin of the site: it sets the cookies' `Secure` flag and is one of the origins the gateway trusts for state-changing requests.
+- [ ] Afterwards sign in on the site, check in the browser's developer tools that `element_session` and `element_refresh` are `HttpOnly` and `Secure`, that `localStorage` holds no `token` or `apiKey`, and that signing out makes `GET /api/v1/me/wallet` answer 401.
+
 ## Captcha / SMTP / DNS
 
 - [ ] Turnstile: [ops/TURNSTILE.md](./ops/TURNSTILE.md). Empty means off (OK for beta)

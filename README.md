@@ -306,7 +306,7 @@ TLS, Caddy konteynerinde (`deploy/Caddyfile.elements-api`) yapılır. DNS A kayd
 | `PUBLIC_API_BASE` | Catalog HATEOAS (`X-Forwarded-Host` gelmezse). Gateway origin’i, `/api/v1` olmadan. |
 | `PUBLIC_SITE_URL` | Konteyner açılırken `robots.txt` / `sitemap.xml` içindeki `__SITE_URL__` yer tutucusunu doldurur (compose bunu `VITE_PUBLIC_SITE_URL` ile set eder). |
 
-JWT `localStorage`’da durur ve origin’e bağlıdır. Cookie auth yok.
+Web oturumu iki httpOnly, `SameSite=Strict` çerezdedir (`element_session`, `element_refresh`); tarayıcı deposunda token ya da API anahtarı durmaz. `PUBLIC_WEB_ORIGIN` https ise çerezler `Secure` olur ve gateway başka kökenden gelen çerezli değişiklik isteklerini reddeder. Gateway ile identity aynı `JWT_SECRET`'i kullanır (ADR 0009).
 
 Tek host kullanımı (bu repo böyle çalışır: `https://elements-api.ahmetfuzunkaya.com` adresinde UI `/`, API `/api` ve `/swagger` altında; ayrıntı [PUBLIC-HOST.md](docs/PUBLIC-HOST.md)):
 

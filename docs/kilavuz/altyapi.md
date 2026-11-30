@@ -60,7 +60,7 @@ Bu bölümün kendi HTTP uç noktası yoktur. Script'lerin çağırdığı adres
 | `./deploy/scripts/test-all.ps1 -Recovery` | Kalite kapısına yedekten geri yükleme provasını da ekler |
 | `./scripts/lint.ps1` | Web ESLint + sipariş servisi TypeScript derlemesi |
 | `./deploy/scripts/test-smoke.ps1 -WebBase http://localhost:6241` | Çalışan sisteme hızlı duman testi (katalog, yetki, satın alma, satış) |
-| `node deploy/scripts/test-e2e.mjs` | Uçtan uca regresyon: idempotent sipariş, saga, holding, eşzamanlı satış, sipariş iptali |
+| `node deploy/scripts/test-e2e.mjs` | Uçtan uca regresyon: idempotent sipariş, saga, holding, eşzamanlı satış, sipariş iptali, cüzdan defteri, çerezli web oturumu |
 | `node deploy/scripts/test-platform.mjs` | Her servisin health/info uçları, SPA sayfaları ve gateway üzerinden iki rota |
 | `node deploy/scripts/test-public.mjs https://<alan-adı>` | Yayındaki siteye salt-okunur duman testi (hesap açmaz): güvenlik başlıkları, açık bilimsel API, özel ve iç rotaların kapalı olması; `--rate-limit` ile 429 + `Retry-After` |
 | `node deploy/scripts/test-scientific-api.mjs` | Açık bilim API'si (v2) sözleşme kontrolü |
@@ -349,7 +349,9 @@ Yerel PostgreSQL kurtarma provası: her veritabanını yedekler, geçici veritab
 | `waitUntilSettled(read, isSettled, label)` | Bir değeri 500 ms arayla okur ve koşul art arda dört kez sağlanınca döner; mesajla gelen ve arkasından geç bir etki gelebilen sonuçlar içindir (iptalden sonra gelen tahsilat ve iadesi). |
 | `fetchLedger(key, pageSize)` | Cüzdan defterini `nextCursor` imlecini izleyerek `pageSize` satırlık sayfalarla baştan sona okur; hiçbir sayfanın sınırdan uzun olmadığını da doğrular. |
 | `fetchAllPages(firstPath)` | Sayfalı listenin `next` linklerini izleyerek bütün sonuçları toplar. |
-| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. Sonra iptali dener: teslim edilmiş sipariş 409 (`ORDER_NOT_CANCELLABLE`), başka hesabın siparişi 404, anahtarsız istek 401 alır; ardından bir sipariş verip hemen iptal eder. Bu istek saga ile yarışır ve iki sonuç da geçerlidir: iptal kazanırsa sipariş Failed kalır, bakiye eski değerine oturur ve varlık eklenmez; saga kazanırsa yanıt 409'dur, sipariş tamamlanır, gram varlıklara eklenir ve tutar bir kez çekilir. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. |
+| `setCookies(response)` | Yanıtın kurduğu çerezleri ad → değer ve küçük harfli özellikler olarak okur. |
+| `browserCall(path, options)` | Siteden gelen bir tarayıcı isteği gibi çağırır: verilen çerezleri `Cookie` başlığına koyar ve `Sec-Fetch-Site` (varsayılan `same-origin`) ekler; ham yanıtı döner. |
+| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. Sonra iptali dener: teslim edilmiş sipariş 409 (`ORDER_NOT_CANCELLABLE`), başka hesabın siparişi 404, anahtarsız istek 401 alır; ardından bir sipariş verip hemen iptal eder. Bu istek saga ile yarışır ve iki sonuç da geçerlidir: iptal kazanırsa sipariş Failed kalır, bakiye eski değerine oturur ve varlık eklenmez; saga kazanırsa yanıt 409'dur, sipariş tamamlanır, gram varlıklara eklenir ve tutar bir kez çekilir. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. Son olarak web oturumunu dener (ADR 0009): giriş `HttpOnly`, `SameSite=Strict` iki çerez kurar ve yenileme çerezinin yolu `/api/v1/auth/session`'dır; erişim çereziyle cüzdan anahtarsız açılır; çerezle başka siteden ya da kaynağı belirsiz gelen POST 403 alır; yenileme iki çerezi de değiştirir; çıkış 204 döner ve sonrasında erişim çerezi gateway'de, yenileme çerezi identity'de 401 alır. |
 
 ### `deploy/scripts/test-platform.mjs`
 Her servisin health/info uçlarını, derlenmiş SPA sayfalarını ve gateway üzerinden iki rotayı kontrol eder.
@@ -600,6 +602,20 @@ Gateway + gerçek identity + Redis: açık rotalar anonim kalır, korumalı rota
 | `CreateGatewayFactory(identityBase)` / `CreateGatewayFactory(link)` | Redis konteynerine bağlı gateway test sunucusunu kurar; ikincisi anahtarları testin identity sunucusuna sorar. |
 | `IdentityLink` (sınıf) | Gateway'in identity bağlantısı: test sunucusunun istemcisini verir, geçen anahtar doğrulamalarını sayar (`Validations`) ve identity kesintisini oynamak için kapatılabilir (`Down`). |
 
+### `deploy/tests/Element.Services.IntegrationTests/WebSessionIntegrationTests.cs`
+Web oturumu (ADR 0009) gerçek PostgreSQL ve Redis üzerinde: identity tek başına, saati ileri alınabilir (`ShiftedClock`), ve gerçek gateway önünde. Testlerin adları denetlenen davranışı söyler (giriş çerezleri, yenileme ve 10 saniyelik tolerans, geç gelen eski token'ın oturumu kapatması, 14 ve 90 günlük sınır, çıkış, yeni şifre, 21. giriş, gateway üzerinden çerezle korumalı rotalar, çıkış ve silmenin gateway'de hemen etkisi, başka siteden gelen değişikliğin 403'ü, tarayıcısız betiğin gövdedeki token'la çalışması).
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `SetCookies(response)` | Yanıtın `Set-Cookie` satırlarını döner. |
+| `RegisterAsync(identity)` | Yeni bir hesap açar ve e-postasını döner. |
+| `SignInAsync(identity, email)` | identity'ye doğrudan giriş yapıp çerezleriyle bir `Browser` döner. |
+| `SignInThroughGatewayAsync(...)` | Aynı girişi gateway üzerinden yapar; gateway identity'ye süreç içinde (`InProcessIdentity`) ulaşır. |
+| `ScalarAsync<T>(sql, id)` | `UserSessions` tablosundan tek bir değer okur (satır kaldı mı, ne zaman yenilendi). |
+| `InProcessIdentity` (sınıf) | Gateway'in YARP ve HTTP istemcilerini süreç içindeki identity'ye bağlar. |
+| `ShiftedClock` (sınıf) | Gerçek saatin ileri alınabilen hâli; 14 ve 90 günlük sınırları ve 10 saniyelik toleransı beklemeden sınar. |
+| `Browser` (sınıf) | Çerez kavanozu: yanıtların çerezlerini yolu ve silinmesiyle saklar, isteğe yalnız yolu tutan çerezleri koyar; GET dışındaki isteklere tarayıcı gibi sayfanın `Origin`'ini ekler; `Copy` aynı çerezlerin ikinci bir sahibini (başka sekme ya da çerezleri kopyalayan biri) taklit eder, `PostFromAsync` isteği verilen kökenden (null ise `Origin`'siz) gönderir. |
+
 ### `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`
 Identity servisinin gerçek veritabanında kayıt → giriş → anahtar → iç doğrulama ve webhook CRUD akışı.
 
@@ -681,7 +697,7 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | `postgres` / `<yerel-varsayılan>` | Postgres süper kullanıcısı: ilk kurulum betiği, yedek ve elle bakım için. Servisler bununla bağlanmaz. |
 | `DB_PASSWORD_IDENTITY`, `_CATALOG`, `_COMPOUND`, `_ORDER`, `_WALLET`, `_INVENTORY`, `_SHIPMENT` | `<yerel-varsayılan>` (public'te zorunlu) | Her servisin kendi veritabanı rolünün şifresi. Yedi ayrı sır: biri sızarsa diğer veritabanları açılmaz. |
 | `POSTGRES_HOST_PORT` | `5432` | Postgres'in host'ta yayınlandığı port (dolu ise ör. 5434). |
-| `JWT_SECRET` | yerelde `<yerel-varsayılan>`; public'te zorunlu | Identity'nin JWT imza anahtarı. |
+| `JWT_SECRET` | yerelde `<yerel-varsayılan>`; public'te zorunlu | Identity'nin JWT imza anahtarı; compose aynı değeri gateway'e de verir, gateway web oturumunun token'ını bununla doğrular. |
 | `INTERNAL_API_KEY` | yerelde `<yerel-varsayılan>`; public'te zorunlu | Servisler arası iç uçların anahtarı. |
 | `WEB_HOST_PORT` | `6241` | Web uygulamasının host portu; compose'taki CORS listesi ve origin varsayılanları bunu izler. |
 | `PUBLIC_WEB_ORIGIN` | `http://localhost:${WEB_HOST_PORT:-6241}` | Identity ve gateway'in CORS ve e-posta linklerinde kullandığı web adresi. |

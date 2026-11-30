@@ -3,6 +3,35 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — web oturumu httpOnly çerezlerde; gateway erişim token'ını kendisi doğrular
+
+Kırıcı değişiklikler var; ayrıntı ve gerekçe ADR 0009'da.
+
+- Değişti: `POST /api/v1/auth/login` yanıtı iki httpOnly çerez kurar: `element_session` (erişim
+  token'ı, 15 dakika, `Path=/api/v1`) ve `element_refresh` (yenileme token'ı,
+  `Path=/api/v1/auth/session`). İkisi de `SameSite=Strict`, https'te `Secure`. Gövdedeki `token`
+  hâlâ gelir ama artık **15 dakika** yaşar (önceden 120). Gövdeye `userId`, `expiresInSeconds` ve
+  `sessionExpiresAt` eklendi.
+- Eklendi: `POST /api/v1/auth/session/refresh` yenileme çereziyle yeni bir çerez çifti verir;
+  yanıt `{"userId": "…", "expiresInSeconds": 900, "sessionExpiresAt": "…"}`. Oturum bittiyse `401`
+  döner ve çerezleri siler. Her yenilemede yenileme token'ı değişir; yerine yenisi verilmiş bir
+  token 10 saniye sonra yeniden gelirse oturum kapanır.
+- Eklendi: `POST /api/v1/auth/session/logout` oturumu kapatır ve çerezleri siler; her zaman `204`.
+- Değişti: cüzdan, sipariş ve masa uçları (`/api/v1/me/*`, `/api/v1/orders*`, `/api/v1/desk/*`)
+  API anahtarının yanında oturum çerezini de kabul eder. İkisi birden gelirse anahtar geçerlidir.
+  Çerezle gelen istekler hesap başına saniyede 10 istekle sınırlıdır. `Authorization: Bearer`
+  bu uçlarda kabul edilmez (önceden de edilmiyordu).
+- Değişti (kırıcı): GET, HEAD ve OPTIONS dışındaki bir istek başka bir siteden geliyorsa
+  (`Sec-Fetch-Site`, yoksa `Origin` izinli kaynaklar listesinde değilse) ya da oturum çereziyle
+  gelip ikisini de taşımıyorsa `403` alır. API anahtarıyla ve çerezsiz çağıran betikler ve
+  sunucular etkilenmez.
+- Değişti (kırıcı): identity-service artık oturumu kapanmış ya da `session_id` taşımayan bir
+  token'ı reddeder. Bu sürümden önce verilmiş bütün token'lar çalışmaz; kullanıcılar bir kez
+  yeniden giriş yapar. Şifre değişimi ve sıfırlaması hesabın bütün oturumlarını hemen kapatır.
+- Web: tarayıcı deposunda token ya da API anahtarı tutulmaz; site kendine `Web Dashboard Key`
+  üretmez. Eskiden üretilmiş olanlar hesap sayfasında "Eski web anahtarı" olarak işaretlenir ve
+  iptal edilebilir.
+
 ## 2026-11-30 — sipariş iptali: `POST /api/v1/orders/{id}/cancel`
 
 Kırıcı değişiklik yok; yeni bir uç ve hesap silmede bir davranış değişikliği.

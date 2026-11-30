@@ -1,34 +1,29 @@
-# Auth XSS runbook — localStorage JWT / API key
+# Auth XSS runbook — cookie session
 
 ## Risk
 
-The web app stores session material in `localStorage`:
+Since [ADR 0009](../adr/0009-web-session-in-httponly-cookies.md) the web session is two httpOnly cookies (`element_session`, `element_refresh`) that no script can read. `localStorage` holds only `elementapi:session`: the user id and two expiry times, which give nobody access.
 
-- `token`: JWT after login
-- `apiKey`: user API key (`ele_live_…`)
-
-Any XSS in the origin can read `localStorage` and exfiltrate credentials. HttpOnly cookies are not used today (see backlog below).
+What an XSS on the origin can still do: **act as the signed-in user while the page is open.** It can call any endpoint the page can, with the user's cookies, including `POST /api/v1/api-keys/generate`. An API key created that way outlives the session and works from anywhere. httpOnly stops token theft, not that.
 
 ## Detection
 
-- Unexpected API usage (orders, wallet) for a user who is idle
-- User reports account takeover after clicking a link on the site
+- API keys the user did not create (account page, "API anahtarları"), or a key used from an unknown IP
+- Unexpected API usage (orders, desk sales) for a user who is idle
+- An identity-service warning that a replaced refresh token was presented again: either a lost answer or a copied cookie jar
 - CSP / browser console violations after a deploy
 
 ## Immediate response
 
-1. Contain: Rotate identity secrets if you suspect mass leak (`JWT_SECRET` revoke-all sessions; regenerate user API keys via identity).
-2. User: Force logout UI clears `token` + `apiKey` (`session.ts` / `api.ts`). Ask affected users to sign out everywhere and change password when SMTP exists.
-3. Patch XSS: Identify injection (unsanitized HTML, markdown, open redirects). Prefer textContent/React escaping; avoid `dangerouslySetInnerHTML` on user input.
-4. CSP: Production Caddy sends a stricter CSP (see `deploy/Caddyfile.elements-api`). Confirm headers on `https://…`.
-5. Postmortem: Note vector, time window, whether API keys were used; revoke those keys in identity.
+1. **Contain one user:** a password change or reset ends every session of the account at once (rows deleted, Redis `session:<id>` marks written for the gateway). Revoke the API keys the user did not create; revocation reaches the gateway at once (ADR 0007).
+2. **Contain everyone:** rotate `JWT_SECRET` on identity-service **and** the gateway together. Every access token stops working; browsers renew with their refresh cookie, so to end those sessions too, delete the rows: `DELETE FROM "UserSessions";` in the identity database.
+3. **Patch the XSS:** find the injection (unsanitized HTML, markdown, open redirects). Prefer React escaping; avoid `dangerouslySetInnerHTML` on user input.
+4. **CSP:** production Caddy sends a strict CSP (see `deploy/Caddyfile.elements-api`). Confirm the headers on `https://…`.
+5. **Postmortem:** note the vector, the time window and which keys were created or used; revoke them.
 
-## Hardening already in place
+## Hardening in place
 
+- httpOnly, `SameSite=Strict`, `Secure` session cookies; access token 15 minutes; refresh rotation with reuse detection
+- The gateway refuses state-changing requests from other sites (`CrossOriginGuardMiddleware`)
 - Caddy: `X-Content-Type-Options`, `X-Frame-Options DENY`, `Referrer-Policy`, `Permissions-Policy`, CSP (see Caddyfile)
-- Gateway rate limits on auth
-- Optional Turnstile on register/login
-
-## Backlog (medium term)
-
-Target decision date: 2026-12-31. Migrate the session to an httpOnly Secure SameSite cookie (or short-lived access token + refresh cookie). Track in [AUTH-COOKIE-BACKLOG.md](./AUTH-COOKIE-BACKLOG.md). Until then treat XSS as credential theft.
+- Gateway rate limits on auth; optional Turnstile on register and login
