@@ -34,7 +34,7 @@ public sealed class IntegrationTestContainers : IAsyncLifetime
             .WithPassword("postgres")
             .Build();
 
-        RabbitMq = new RabbitMqBuilder("rabbitmq:3-management-alpine")
+        RabbitMq = new RabbitMqBuilder("rabbitmq:4.4-management-alpine")
             .WithNetwork(Network)
             .WithNetworkAliases(RabbitMqAlias)
             .WithUsername("guest")

@@ -9,6 +9,7 @@ import com.elementmarket.wallet.domain.Holding;
 import com.elementmarket.wallet.domain.Money;
 import com.elementmarket.wallet.web.MarketClient.CompoundQuote;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -143,9 +144,10 @@ public class WalletController {
             String error = "no_holding".equals(sale.failure())
                     ? "No holdings for this symbol."
                     : "Insufficient holdings.";
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", error,
-                    "reason", sale.failure()));
+            ProblemDetail refusal = problem(HttpStatus.BAD_REQUEST, error);
+            // Machine-readable cause (no_holding or over_holding) next to the sentence.
+            refusal.setProperty("reason", sale.failure());
+            return ResponseEntity.of(refusal).build();
         }
         return ResponseEntity.ok(Map.of(
                 "symbol", upperSymbol,
@@ -184,11 +186,21 @@ public class WalletController {
         return MessageDigest.isEqual(expectedBytes, providedBytes);
     }
 
-    private static ResponseEntity<Map<String, String>> badRequest(String error) {
-        return ResponseEntity.badRequest().body(Map.of("error", error));
+    private static ResponseEntity<ProblemDetail> badRequest(String detail) {
+        return ResponseEntity.of(problem(HttpStatus.BAD_REQUEST, detail)).build();
     }
 
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
+    private static ResponseEntity<ProblemDetail> unauthorized() {
+        return ResponseEntity.of(problem(HttpStatus.UNAUTHORIZED, "Unauthorized")).build();
+    }
+
+    /**
+     * Builds the RFC 9457 error body every service answers with (application/problem+json).
+     * The sentence is repeated in "error", the only member this service sent before, so older clients keep working.
+     */
+    private static ProblemDetail problem(HttpStatus status, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setProperty("error", detail);
+        return problem;
     }
 }

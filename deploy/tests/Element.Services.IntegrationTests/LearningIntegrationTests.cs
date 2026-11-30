@@ -49,7 +49,7 @@ public sealed class LearningIntegrationTests(IntegrationTestContainers container
         Assert.Equal(1, merged.GetProperty("lessons").GetArrayLength());
 
         var unknownSlug = await first.PutAsJsonAsync(LearningUrl, new { discoveries = new[] { "fiction" }, lessons = Array.Empty<string>() });
-        Assert.Equal(HttpStatusCode.BadRequest, unknownSlug.StatusCode);
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(unknownSlug, HttpStatusCode.BadRequest, "message");
 
         var other = app.CreateClient();
         var otherAccount = await Register(other);
@@ -113,7 +113,7 @@ public sealed class LearningIntegrationTests(IntegrationTestContainers container
         (await client.PostAsJsonAsync("/api/v1/api-keys/generate", new GenerateKeyRequest("browser two"))).EnsureSuccessStatusCode();
 
         var wrongCurrentPassword = await client.PostAsJsonAsync("/api/v1/auth/password/change", new { currentPassword = "wrong", password = "Replacement1!" });
-        Assert.Equal(HttpStatusCode.BadRequest, wrongCurrentPassword.StatusCode);
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(wrongCurrentPassword, HttpStatusCode.BadRequest, "message");
         (await client.PostAsJsonAsync("/api/v1/auth/password/change", new { currentPassword = Password, password = "Replacement1!" })).EnsureSuccessStatusCode();
 
         // The old JWT carries the previous security stamp and must be rejected now.

@@ -136,9 +136,9 @@ Müşteri uçlarının yetki kontrolü: iç servis anahtarı ve kullanıcı kiml
 | Fonksiyon | Ne yapar |
 |---|---|
 | `readUserId(req)` | `X-User-Id` başlığını okur ve küçük harfe çevirir (PostgreSQL'in UUID metin biçimi; sahiplik karşılaştırmaları birebir tutar); geçerli UUID değilse `undefined` döner. |
-| `requireUser(req, res)` | Önce iç anahtarı, sonra `X-User-Id`'yi ister; eksikse 401 yollayıp `null` döner. |
+| `requireUser(req, res)` | Önce iç anahtarı, sonra `X-User-Id`'yi ister; eksikse 401 problem yanıtı yollayıp `null` döner. |
 | `keysMatch(provided, expected)` | İki anahtarı sabit sürede (timing-safe) karşılaştırır; boş veya farklı uzunluktaki anahtarlar reddedilir. |
-| `requireInternal(req, res)` | `INTERNAL_API_KEY` başlığı yapılandırılan anahtarla eşleşmezse 401 yollar. |
+| `requireInternal(req, res)` | `INTERNAL_API_KEY` başlığı yapılandırılan anahtarla eşleşmezse 401 problem yanıtı yollar. |
 
 ### `src/schemas.ts`
 Sipariş isteği için zod şemaları.
@@ -331,7 +331,7 @@ catalog, inventory ve compound servislerinden fiyat, stok ve bileşik bilgisini 
 | `resolveCompound(symbol, slug)` | Bileşiği ve fiyat çarpanını bulur; saf element için çarpan 1; bilinmeyen, ana elementi belirtilmemiş veya başka elemente ait ya da geçersiz çarpanlı bileşikte `null` (çarpan ana elementin ask fiyatına göredir, bu yüzden ana elementi olmayan bileşik reddedilir). |
 
 ### `src/http.validation.test.ts`
-`keysMatch`, `createOrderBodySchema`, `idempotencyKeySchema`, `problem` (problem+json) ve `isQuantity` için birim testleri.
+`keysMatch`, `requireUser` (401'in problem+json olması), `createOrderBodySchema`, `idempotencyKeySchema`, `problem` (problem+json) ve `isQuantity` için birim testleri.
 
 ### `src/domain/order.test.ts`
 `Order` aggregate'inin kurallarını veritabanısız test eder (önce bu testler yazıldı, sonra kod): yeni siparişin Submitted başlaması ve olayları, tutar/gram sınırları, ödeme ve kargo isteği, tavan aşımında Failed, takip numarasıyla Completed, hata olaylarında tek telafi, Failed siparişe geç gelen rezervasyon/tahsilatın yalnızca kendi telafisini alması, bayat ve son durum sonrası olayların hiçbir şey değiştirmemesi, her durum × olay çiftinde geçiş matrisine uyulması ve zaman aşımı.
@@ -396,7 +396,7 @@ Kuyruk adı `order-service-saga` sabittir (ortam değişkeni değildir). docker-
 
 ## Testler
 
-- Birim testleri: `src/domain/order.test.ts`, `src/domain/sagaTransitions.test.ts`, `src/domain/paymentDecision.test.ts`, `src/http.validation.test.ts`, `src/routes/orders.test.ts` (Node yerleşik test koşucusu, 33 test). `Order` aggregate'inin kurallarını, saga geçiş matrisini (geç telafiler ve zaman aşımı dahil), kredi tavanını, anahtar karşılaştırmayı, istek şemalarını, problem+json biçimini, gram hassasiyetini, rota korumalarını (iç anahtar, `Idempotency-Key`, `q` uzunluğu) ve bileşik fiyatlama korumasını doğrular. Alan (domain) kuralları önce test yazılarak geliştirilir.
+- Birim testleri: `src/domain/order.test.ts`, `src/domain/sagaTransitions.test.ts`, `src/domain/paymentDecision.test.ts`, `src/http.validation.test.ts`, `src/routes/orders.test.ts` (Node yerleşik test koşucusu, 42 test). `Order` aggregate'inin kurallarını, saga geçiş matrisini (geç telafiler ve zaman aşımı dahil), kredi tavanını, anahtar karşılaştırmayı, istek şemalarını, problem+json biçimini, gram hassasiyetini, rota korumalarını (iç anahtar, `Idempotency-Key`, `q` uzunluğu) ve bileşik fiyatlama korumasını doğrular. Alan (domain) kuralları önce test yazılarak geliştirilir.
 - Hızlı kontroller: `src/domain/paymentDecision.check.ts`, `src/compoundPrice.check.ts`, `src/http.check.ts`. Kredi tavanını, satır fiyat hesabını ve async hata yakalamayı doğrular.
 - Entegrasyon kontrolü: `src/saga.integration.check.ts` (11 kontrol, `deploy/scripts/test-saga.ps1` çalıştırır). Yalnızca yerel bir PostgreSQL ile çalışır (`localhost`/`127.0.0.1` dışını reddeder), geçici bir şema açıp sonunda siler; RabbitMQ gerekmez. İşlem garantilerini (durum, gelen kutusu ve outbox'ın birlikte yazılması veya birlikte geri alınması) gerçek veritabanında kanıtlar.
 

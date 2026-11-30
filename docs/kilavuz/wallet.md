@@ -231,15 +231,16 @@ Kullanıcıya dönük cüzdan API'sinin HTTP adaptörü: yetki, girdi doğrulama
 |---|---|
 | `wallet(key, userId)` | Yetkiyi kontrol eder, bakiyeyi `{balanceElx, currency, updatedAt}` olarak döner. |
 | `holdings(key, userId)` | Yetkiyi kontrol eder, holding'leri kablo biçimine çevirip liste olarak döner. |
-| `sell(key, userId, idempotencyKey, body)` | `Idempotency-Key` başlığı doluysa UUID olmasını şart koşar (değilse 400). Girdiyi (sembol, gram aralığı, `compoundSlug` biçimi) doğrular, fiyatı ve ürünü işlem açılmadan önce bulur, aşağı kesilmiş tutar 0 ise reddeder, satışı `WalletService.sell` ile yapar ve satış özetini döner. |
+| `sell(key, userId, idempotencyKey, body)` | `Idempotency-Key` başlığı doluysa UUID olmasını şart koşar (değilse 400). Girdiyi (sembol, gram aralığı, `compoundSlug` biçimi) doğrular, fiyatı ve ürünü işlem açılmadan önce bulur, aşağı kesilmiş tutar 0 ise reddeder, satışı `WalletService.sell` ile yapar ve satış özetini döner. Reddedilen satışın problem gövdesi nedeni `reason` alanında da taşır (`no_holding`, `over_holding`). |
 | `toHoldingJson(holding)` | Holding'i `{symbol, grams, avgCostElx, compoundSlug, productLabel}` biçimine çevirir; etiket yoksa sembolü kullanır. |
 | `isAuthorized(key, userId)` | İç servis anahtarı doğruysa ve `X-User-Id` geçerli bir UUID ise doğru döner. |
 | `secretsEqual(expected, provided)` | İki anahtarı sabit sürede karşılaştırır, böylece yanıt süresi anahtarı sızdırmaz. |
-| `badRequest(error)` | `{error}` gövdeli 400 yanıtı üretir. |
-| `unauthorized()` | `{error: "Unauthorized"}` gövdeli 401 yanıtı üretir. |
+| `badRequest(detail)` | Verilen cümleyle 400 problem yanıtı üretir. |
+| `unauthorized()` | `Unauthorized` cümlesiyle 401 problem yanıtı üretir. |
+| `problem(status, detail)` | Bütün servislerin kullandığı `application/problem+json` gövdesini kurar (`title`, `status`, `detail`); cümleyi eski istemciler için `error` alanına da koyar. |
 
 ### `wallet-service/src/main/resources/application.yml`
-Port, veritabanı, RabbitMQ, cüzdan ayarları ve Actuator ayarlarını ortam değişkenlerine bağlayan yapılandırma dosyası. Ayrıca: şema hatasında açılış durur (`continue-on-error: false`), kapanış adımı başına 5 sn sınır (`timeout-per-shutdown-phase`), katalog/bileşik HTTP çağrıları için 2 sn bağlantı ve 5 sn okuma zaman aşımı, dinleyici için 5 denemeli yeniden deneme (1 sn başlangıç, ×2 artış).
+Port, veritabanı, RabbitMQ, cüzdan ayarları ve Actuator ayarlarını ortam değişkenlerine bağlayan yapılandırma dosyası. Ayrıca: şema hatasında açılış durur (`continue-on-error: false`), kapanış adımı başına 5 sn sınır (`timeout-per-shutdown-phase`), katalog/bileşik HTTP çağrıları için 2 sn bağlantı ve 5 sn okuma zaman aşımı, dinleyici için 5 denemeli yeniden deneme (1 sn başlangıç, ×2 artış), çerçevenin kendi ürettiği hatalar (okunamayan gövde, bilinmeyen yol, yanlış metot) da problem+json döner (`spring.mvc.problemdetails.enabled`).
 
 ### `wallet-service/src/main/resources/schema.sql`
 Açılışta çalışan şema: `wallets`, `holdings`, `ledger`, `processed_messages` ve `outbox` tabloları, sipariş başına tek `buy` / tek `refund` kaydını garanti eden benzersiz indeksler ve kod yanlış olsa bile veritabanının uyguladığı CHECK kısıtları (bakiye, gram ve defter tutarı negatif olamaz; defter türü dört değerden biridir). Kısıtlar `NOT VALID` eklenir: her yeni yazımı denetler ama eski satırları taramaz, böylece eski bir satır açılışı yeniden başlatma döngüsüne sokamaz. Yayınlanmış outbox satırları 7 gün sonra silinir.
@@ -278,6 +279,7 @@ Domain testleri önce yazıldı (TDD): kural testi kırmızıyken kod yazıldı,
 - `application/WalletServiceIntegrationTest.java`: Testcontainers ile gerçek PostgreSQL'e karşı ACID garantileri. Aynı cüzdana eşzamanlı 20 ödemeden tam 10'u geçer ve bakiye 0'da kalır (izolasyon). Outbox yazımı başarısız olursa bakiye, defter ve tekrar işareti birlikte geri alınır (atomiklik). Veritabanı negatif bakiyeyi reddeder (tutarlılık). Aynı teslim ikinci kez uygulanmaz. Relay her satırı satır kimliğiyle bir kez yollar, yayınlanamayan satırı beklemede bırakır. Docker yoksa bu testler atlanır.
 - `MassTransitMessageTest.java`: zarftan olay adı, camelCase/PascalCase alanlar, `decimal` okuma ve verilen `messageId`'nin `publishBody` çıktısında korunması.
 - `config/RabbitConfigTest.java`: deneme hakkı bitince ne olduğu. Veritabanı kesintisinde mesaj kuyruğa geri konur; kendi başına bozuk mesaj `wallet-service_failed` kuyruğuna park edilir.
+- `web/WalletControllerTest.java`: hata yanıtlarının `application/problem+json` olduğu ve cümlenin `error` alanında da durduğu. Yalnız web katmanı açılır (cüzdan ve piyasa istemcisi sahtedir, veritabanı gerekmez): anahtarsız çağrı 401, gramsız satış 400, reddedilen satışta `reason`, okunamayan gövde 400.
 - `config/ListenerRetryConfigTest.java`: `application.yml`'deki dinleyici yeniden deneme ayarının gerçekten bağlandığı (ilk teslim + 4 yeniden deneme = 5 deneme). Spring Boot 4 eski `max-attempts` anahtarını hata vermeden yok sayar ve varsayılana döner; bu test o sessiz kaymayı yakalar.
 
 Uçtan uca akış (kayıt, cüzdan, alış, saga, holdings, masadan satış) `deploy/scripts/test-smoke.ps1` ile sınanır.

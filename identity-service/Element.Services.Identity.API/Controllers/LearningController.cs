@@ -42,7 +42,7 @@ public sealed class LearningController(IdentityAppDbContext database) : Controll
     {
         if (!IsKnownProgress(progress))
         {
-            return BadRequest(new { message = "İlerleme kaydı geçersiz." });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, "İlerleme kaydı geçersiz.");
         }
 
         var userId = CurrentUserId;

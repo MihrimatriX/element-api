@@ -7,7 +7,7 @@
 | Teknoloji | PowerShell 7 (pwsh) script'leri, Node.js ESM (`.mjs`) script'leri, Docker Compose, Caddy 2.9, GitHub Actions, Jenkins (Groovy pipeline), .NET 10 + xUnit + Testcontainers |
 | Port | gateway 5000 · identity 5001 · catalog 5002 · order 5003 · shipment 5004 · wallet 5005 · notification 5006 · compound 5007 · inventory 5008 · web 6241 (`WEB_HOST_PORT`) · atlas 5080 · public Dev/Test/Prod 8080/8081/8082 · Jenkins 8085 · Postgres 5432 · Redis 6380 · RabbitMQ 5672/15672 (gateway ve web dışındakiler yalnız 127.0.0.1'e bağlı) |
 | Klasör | `deploy/scripts/`, `scripts/`, `docker/`, `deploy/tests/`, `.github/`, kökte `docker-compose*.yml`, `Jenkinsfile`, `deploy/Caddyfile*` |
-| Veri | Postgres 16 (tek sunucu, servis başına veritabanı), Redis 7, RabbitMQ 3; Docker volume'ları; script'lerin yazdığı JSON snapshot'lar ve `artifacts/local/` raporları |
+| Veri | Postgres 16 (tek sunucu, servis başına veritabanı), Redis 7, RabbitMQ 4.4; Docker volume'ları; script'lerin yazdığı JSON snapshot'lar ve `artifacts/local/` raporları |
 | Mesajlaşma | yok (RabbitMQ'yu yalnız ayağa kaldırır) · yalnız entegrasyon testi yayınlar: PaymentProcessedEvent |
 
 ## Ne işe yarar?
@@ -436,7 +436,7 @@ Değişen yollardan hangi CI işlerinin gerektiğini çıkarır.
 | (ana akış) | `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
 
 ### `docker-compose.yml`
-Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq_data. Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz.
+Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz.
 
 ### `docker-compose.public.yml`
 Public overlay: bütün host portlarını kapatır, Production ayarlarını ve zorunlu sırları (`${VAR:?}`; `INTERNAL_API_KEY` shipment'a da verilir) ister, wallet'a `ELEMENT_ENV` geçirir (zayıf sır korumasının prod'u tanıması için), yalnız Caddy'yi (80/443 veya CADDY_HTTP_PORT/CADDY_HTTPS_PORT) yayınlar. Caddy web-app ve gateway'in yalnız "başladı" olmasını bekler, log'ları 3×10 MB ile döner; volume'lar caddy_data, caddy_config.
@@ -520,6 +520,14 @@ Node sipariş servisini test konteynerlerine bağlı ayrı bir süreç olarak ç
 | `GetFreePort()` | İşletim sisteminden boş bir loopback portu alır. |
 | `FindRepoRoot()` | Test dosyalarından yukarı çıkarak `order-service` klasörünü içeren depo kökünü bulur (wallet fixture'ı da Dockerfile'ı bununla bulur). |
 | `DisposeAsync()` | Node süreç ağacını öldürür. |
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/ProblemAssert.cs`
+Bir hata yanıtının bütün servislerin söz verdiği tek biçimde (`application/problem+json`) olduğunu denetleyen test yardımcısı.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `IsProblemAsync(response, expectedStatus)` | Durum kodunu, içerik türünü ve gövdedeki `status` ile `title` alanlarını denetler; gövdeyi döner. |
+| `IsProblemWithLegacyMemberAsync(response, expectedStatus, legacyMember)` | Aynı denetimi yapar ve `detail` içindeki cümlenin eski alanda da (`message` ya da `error`) durduğunu doğrular. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/SagaEventPublisher.cs`
 Testin, çalışmayan bir servisin yerine MassTransit uyumlu olay yayınlamasını sağlar.
@@ -613,7 +621,7 @@ Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başın
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 aldığını doğrular. |
+| `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
 | `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
 | `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |
 

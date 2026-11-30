@@ -118,7 +118,7 @@ public sealed class AccountSecurityController(
 
         if (request.Confirmation != DeleteConfirmationPhrase)
         {
-            return BadRequest(new { message = WrongDeleteConfirmationMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, WrongDeleteConfirmationMessage);
         }
 
         if (await ConfirmPasswordAsync(user, request.Password, WrongDeleteConfirmationMessage) is { } problem)
@@ -129,7 +129,7 @@ public sealed class AccountSecurityController(
         var result = await userManager.DeleteAsync(user);
         if (!result.Succeeded)
         {
-            return Conflict(new { message = "Hesap silinemedi. Yeniden deneyebilirsin." });
+            return this.ProblemWithMessage(StatusCodes.Status409Conflict, "Hesap silinemedi. Yeniden deneyebilirsin.");
         }
 
         return Ok(new { message = "Hesabın ve öğrenme kayıtların silindi. Oturumların ve API anahtarların kapatıldı." });
@@ -156,9 +156,9 @@ public sealed class AccountSecurityController(
     {
         if (!mailer.Enabled)
         {
-            return StatusCode(
+            return this.ProblemWithMessage(
                 StatusCodes.Status503ServiceUnavailable,
-                new { message = "E-postasız beta: e-posta ile şifre kurtarma henüz yapılandırılmadı." });
+                "E-postasız beta: e-posta ile şifre kurtarma henüz yapılandırılmadı.");
         }
 
         var user = await userManager.FindByEmailAsync(request.Email);
@@ -184,7 +184,7 @@ public sealed class AccountSecurityController(
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null)
         {
-            return BadRequest(new { message = "Bağlantı geçersiz veya süresi dolmuş." });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, "Bağlantı geçersiz veya süresi dolmuş.");
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync();
@@ -192,7 +192,7 @@ public sealed class AccountSecurityController(
         var result = await userManager.ResetPasswordAsync(user, request.Token, request.Password);
         if (!result.Succeeded)
         {
-            return BadRequest(new { message = "Bağlantı geçersiz, süresi dolmuş veya şifre koşulları sağlanmıyor." });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, "Bağlantı geçersiz, süresi dolmuş veya şifre koşulları sağlanmıyor.");
         }
 
         await userManager.ResetAccessFailedCountAsync(user);
@@ -228,7 +228,7 @@ public sealed class AccountSecurityController(
         var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.Password);
         if (!result.Succeeded)
         {
-            return BadRequest(new { message = WrongPasswordChangeMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, WrongPasswordChangeMessage);
         }
 
         await apiKeyService.RevokeAllAsync(user.Id);
@@ -259,9 +259,9 @@ public sealed class AccountSecurityController(
     {
         if (!mailer.Enabled)
         {
-            return StatusCode(
+            return this.ProblemWithMessage(
                 StatusCodes.Status503ServiceUnavailable,
-                new { message = "E-posta doğrulama bu kurulumda yapılandırılmadı." });
+                "E-posta doğrulama bu kurulumda yapılandırılmadı.");
         }
 
         var user = await FindCurrentUserAsync();
@@ -288,13 +288,13 @@ public sealed class AccountSecurityController(
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null)
         {
-            return BadRequest(new { message = InvalidVerificationLinkMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, InvalidVerificationLinkMessage);
         }
 
         var result = await userManager.ConfirmEmailAsync(user, request.Token);
         if (!result.Succeeded)
         {
-            return BadRequest(new { message = InvalidVerificationLinkMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, InvalidVerificationLinkMessage);
         }
 
         return Ok(new { message = "E-posta adresin doğrulandı." });
@@ -316,12 +316,12 @@ public sealed class AccountSecurityController(
         var check = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (check.IsLockedOut)
         {
-            return StatusCode(
+            return this.ProblemWithMessage(
                 StatusCodes.Status429TooManyRequests,
-                new { message = "Çok fazla hatalı şifre denemesi. Yaklaşık 15 dakika sonra yeniden dene." });
+                "Çok fazla hatalı şifre denemesi. Yaklaşık 15 dakika sonra yeniden dene.");
         }
 
-        return check.Succeeded ? null : BadRequest(new { message = wrongPasswordMessage });
+        return check.Succeeded ? null : this.ProblemWithMessage(StatusCodes.Status400BadRequest, wrongPasswordMessage);
     }
 
     /// <summary>

@@ -3,6 +3,27 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — tek hata biçimi kalan uçlarda
+
+Kırıcı değişiklik yalnız kayıt (`register`) doğrulama hatasında. Durum kodları ve v2 kayıt şeması değişmedi.
+
+- Düzeltme: 14 Kasım'da duyurulan tek hata biçimi dört yerde eksik kalmıştı. Artık oralarda da
+  gövde `application/problem+json` (`title`, `status`, `detail`): cüzdan
+  (`/api/v1/me/wallet`, `/api/v1/me/holdings`, `/api/v1/desk/sell`), stok
+  (`/api/v1/stock/{symbol}`), kimlik uçlarında `{"message": "…"}` dönen hatalar (hesap silme,
+  şifre, e-posta doğrulama, öğrenme ilerlemesi, anahtar ve webhook sınırı) ve sipariş
+  servisinin 401 yanıtları.
+- Uyumluluk: eski alanlar yerinde durur. Cüzdan, stok ve sipariş cümleyi `error` alanında,
+  kimlik `message` alanında da gönderir; masa satışındaki `reason` değişmedi. Yalnız bu
+  alanları okuyan istemcinin bir şey yapması gerekmez.
+- Değişti (kırıcı): `POST /api/v1/auth/register` Identity kurallarına takılınca hata kodları
+  gövdenin kökünde değil `errors` alanında gelir (`{"errors": {"DuplicateEmail": ["…"]}}`;
+  önceden `{"DuplicateEmail": ["…"]}`).
+- Göç: kayıt hatasını okuyan istemci kodları `errors` nesnesinden okumalı.
+- Değişti: cüzdan ve stok servislerinde çerçevenin kendi ürettiği hatalar (okunamayan gövde,
+  yanlış metot) da problem gövdesi döner. Önceden Spring'in
+  `{timestamp, status, error, path}` gövdesiydi; bu yanıtlarda `error` alanı artık yok.
+
 ## 2026-11-14 — tek hata biçimi, masa satışı, stok takviyesi
 
 Kırıcı değişiklik (yalnız v1 hata gövdeleri). Durum kodları ve v2 kayıt şeması değişmedi.

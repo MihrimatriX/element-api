@@ -34,7 +34,7 @@ Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir 
 
 | Yöntem | Yol | Yetki | Ne yapar |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | Herkese açık (captcha açıksa token gerekir) | Yeni hesap açar; captcha yanlışsa veya Identity kuralları sağlanmazsa `400`. |
+| POST | `/api/v1/auth/register` | Herkese açık (captcha açıksa token gerekir) | Yeni hesap açar; captcha yanlışsa veya Identity kuralları sağlanmazsa `400` (Identity'nin hata kodları `errors` alanında). |
 | POST | `/api/v1/auth/login` | Herkese açık (captcha açıksa token gerekir) | E-posta ve şifreyi kontrol edip JWT döner; yanlışsa `401`; 5. hatalı denemede hesap 15 dk kilitlenir ve o andan itibaren `429` döner. |
 | GET | `/api/v1/auth/profile` | JWT | Oturumdaki kullanıcının e-posta, ad, soyad, doğrulama durumu ve kayıt tarihini döner. |
 | GET | `/api/v1/auth/export` | JWT | Hesabın bu servisteki tüm verisini (profil, öğrenme kayıtları, maskeli anahtarlar, webhook adresleri) JSON olarak verir; şifre özeti ve ham anahtar içermez. |
@@ -61,6 +61,8 @@ Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir 
 | GET | `/health/ready` | Herkese açık | PostgreSQL erişilebilir mi. |
 | GET | `/info` | Herkese açık | Servis adı, sürüm, ortam ve bağlantılar. |
 | GET | `/swagger` | Herkese açık (yalnızca Development) | Etkileşimli API belgesi. |
+
+Not: Hata yanıtları `application/problem+json` biçimindedir (`title`, `status`, `detail`). Eskiden `{ "message": ... }` dönen hatalarda cümle `message` alanında da durur.
 
 ## Kod haritası
 
@@ -96,6 +98,13 @@ Tüm denetleyicilerin oturumdaki kullanıcı kimliğini JWT'den aynı yolla okum
 | Fonksiyon | Ne yapar |
 |---|---|
 | `IsAuthorized(request, configuration)` | `INTERNAL_API_KEY` ayarı doluysa ve istek başlığındaki değer onunla birebir aynıysa `true` döner; karşılaştırma sabit sürelidir (`CryptographicOperations.FixedTimeEquals`), boş ayar hiçbir isteği geçirmez. |
+
+### `identity-service/Element.Services.Identity.API/ProblemResults.cs`
+Hata yanıtlarını bütün servislerin kullandığı tek biçimde (`application/problem+json`) üreten yardımcı.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `ProblemWithMessage(controller, statusCode, message)` | Cümlesi `detail` alanında duran bir problem yanıtı kurar; aynı cümleyi, bu uçların eskiden döndürdüğü tek alan olan `message` içine de koyar, böylece eski istemciler çalışmaya devam eder. |
 
 ### `identity-service/Element.Services.Identity.API/Controllers/AccountSecurityController.cs`
 Kullanıcının kendi hesabını yönettiği uçlar: profil, veri indirme, silme, şifre işlemleri ve e-posta doğrulama. İstek gövdeleri bu dosyadaki `DeleteRequest`, `EmailRequest`, `VerifyRequest`, `ResetRequest`, `ChangeRequest` kayıtlarıdır; uzunluk sınırları kayıt/giriş ile aynıdır (e-posta 254, şifre 1024, token 2048, onay 64 karakter).
@@ -140,7 +149,7 @@ Herkese açık kayıt ve giriş uçları.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `Register(request, ct)` | Captcha'yı kontrol eder, hesabı oluşturur; Identity hatalarını `400` ile alan bazında döner. |
+| `Register(request, ct)` | Captcha'yı kontrol eder, hesabı oluşturur; Identity hatalarını `400` doğrulama problemi olarak döner: hata kodları (`DuplicateEmail`, `PasswordTooShort` gibi) gövdenin `errors` alanındadır. |
 | `Login(request, ct)` | Captcha ve şifreyi (kilit sayacıyla) kontrol eder; başarılıysa JWT, e-posta ve tam adı döner. |
 
 ### `identity-service/Element.Services.Identity.API/Controllers/InternalKeysController.cs`
@@ -311,8 +320,8 @@ Birim testleri (`deploy/tests/Element.Services.UnitTests/Identity/`):
 
 Entegrasyon testleri (Docker gerekir; gerçek bir PostgreSQL konteyneri açılır. Ortak test altyapısı Redis'i de başlatır ama kimlik servisi onu kullanmaz):
 
-- `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`: kayıt → giriş → anahtar üretme → iç uçla doğrulama ve webhook ekleme/listeleme/silme akışı; ikinci silmede `404`, iç adrese webhook'ta `400`, eşzamanlı 11 kayıtta 10 başarı ve bir `409`, yanlış iç anahtarla `401`, iç listenin 10 kayıt dönmesi.
-- `deploy/tests/Element.Services.IntegrationTests/LearningIntegrationTests.cs`: iki cihazdan eşzamanlı ilerleme birleştirme ve başka hesabın görememesi, 5. hatalı girişte kilit ve `429`, silme ve şifre değiştirmenin giriş kilidini paylaşması, şifre değişince oturum ve anahtarların kapanması, e-posta bağlantılarının tek kullanımlık olması ve 2 dakika içinde ikinci yenileme mailinin gitmemesi, veri indirmenin sır içermemesi ve hesap silme, eşzamanlı anahtar üretiminde 20 sınırı, iptal edilmiş anahtar geçmişinin 20 kayıtla sınırlanması.
+- `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`: kayıt → giriş → anahtar üretme → iç uçla doğrulama ve webhook ekleme/listeleme/silme akışı; ikinci silmede `404`, iç adrese webhook'ta `400`, eşzamanlı 11 kayıtta 10 başarı ve bir `409`, yanlış iç anahtarla `401`, iç listenin 10 kayıt dönmesi. Aynı adresle ikinci kaydın `errors` alanlı doğrulama problemi, `409` ve `401` yanıtlarının da `application/problem+json` olduğu denetlenir.
+- `deploy/tests/Element.Services.IntegrationTests/LearningIntegrationTests.cs`: iki cihazdan eşzamanlı ilerleme birleştirme ve başka hesabın görememesi, 5. hatalı girişte kilit ve `429`, silme ve şifre değiştirmenin giriş kilidini paylaşması, şifre değişince oturum ve anahtarların kapanması, e-posta bağlantılarının tek kullanımlık olması ve 2 dakika içinde ikinci yenileme mailinin gitmemesi, veri indirmenin sır içermemesi ve hesap silme, eşzamanlı anahtar üretiminde 20 sınırı, iptal edilmiş anahtar geçmişinin 20 kayıtla sınırlanması. Katalogda olmayan keşif ve yanlış mevcut şifre için dönen `400` yanıtlarının problem+json olduğu ve cümlenin `message` alanında da durduğu denetlenir.
 
 Komutlar (depo kökünden):
 

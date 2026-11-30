@@ -51,7 +51,9 @@ public class WebhooksController(IdentityAppDbContext database) : ControllerBase
             .CountAsync(subscription => subscription.UserId == userId && subscription.IsActive);
         if (!WebhookSubscription.CanAddAnother(activeSubscriptionCount))
         {
-            return Conflict(new { message = $"En fazla {WebhookSubscription.MaxActivePerUser} webhook kaydedebilirsin. Kullanmadıklarını sil." });
+            return this.ProblemWithMessage(
+                StatusCodes.Status409Conflict,
+                $"En fazla {WebhookSubscription.MaxActivePerUser} webhook kaydedebilirsin. Kullanmadıklarını sil.");
         }
 
         var subscription = WebhookSubscription.Create(userId, request.Url, request.Secret, events, DateTime.UtcNow);
