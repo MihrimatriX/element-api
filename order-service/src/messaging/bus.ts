@@ -11,14 +11,18 @@ const SAGA_PREFETCH_COUNT = 16;
 /** Parking queue for saga messages that still failed after every retry. */
 export const FAILED_SAGA_QUEUE = `${config.sagaQueue}_failed`;
 
-/** Events the saga reacts to; each event's fanout exchange is bound to the saga queue. */
-const SAGA_EVENT_TYPES: MessageType[] = [
+/**
+ * Events this service consumes: the saga replies, and identity-service's account deletions.
+ * Each event's fanout exchange is bound to the saga queue.
+ */
+const CONSUMED_EVENT_TYPES: MessageType[] = [
   "StockReservedEvent",
   "StockReservationFailedEvent",
   "PaymentProcessedEvent",
   "PaymentFailedEvent",
   "ShipmentDispatchedEvent",
   "ShipmentFailedEvent",
+  "UserDeletedEvent",
 ];
 
 let connection: AmqpConnection;
@@ -45,7 +49,7 @@ function onBrokerClose(err?: Error): void {
 
 /**
  * Connects to RabbitMQ with a confirm channel, declares the saga queue and its failed queue,
- * and binds the saga queue to every saga event exchange.
+ * and binds the saga queue to the exchange of every consumed event.
  */
 export async function connectMessaging(): Promise<amqp.ConfirmChannel> {
   const user = encodeURIComponent(config.rabbitUser);
@@ -64,7 +68,7 @@ export async function connectMessaging(): Promise<amqp.ConfirmChannel> {
   await channel.assertQueue(config.sagaQueue, { durable: true });
   await channel.assertQueue(FAILED_SAGA_QUEUE, { durable: true });
 
-  for (const type of SAGA_EVENT_TYPES) {
+  for (const type of CONSUMED_EVENT_TYPES) {
     const exchange = exchangeName(type);
     await channel.assertExchange(exchange, "fanout", { durable: true });
     await channel.bindQueue(config.sagaQueue, exchange, "");

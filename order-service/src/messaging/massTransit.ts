@@ -21,7 +21,8 @@ export type MessageType =
   | "ShipmentFailedEvent"
   | "UpdateOrderStatusEvent"
   | "OrderStockReleaseEvent"
-  | "OrderCompletedEvent";
+  | "OrderCompletedEvent"
+  | "UserDeletedEvent";
 
 /** Fanout exchange MassTransit uses for an event type, e.g. "Element.Shared.Events:OrderSubmittedEvent". */
 export function exchangeName(type: MessageType): string {

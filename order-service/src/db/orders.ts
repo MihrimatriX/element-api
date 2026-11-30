@@ -172,6 +172,45 @@ export async function isSagaStillExpired(
   return Boolean(result.rowCount);
 }
 
+/**
+ * Seconds a finished order is kept before a deleted account's orders may be removed. A saga reply can
+ * still arrive for a Failed order, and it needs the order row to release its stock or refund its payment.
+ */
+export const ERASE_SETTLED_AFTER_SECONDS = 600;
+
+/**
+ * Deletes the finished orders of a deleted account, with their saga rows, dedupe marks and the already
+ * published events that name them, as one transaction. An order still in flight, or finished less than
+ * ERASE_SETTLED_AFTER_SECONDS ago, stays: identity-service announces the deletion a second time later,
+ * and that call removes it. Returns how many orders were deleted; a repeat deletes nothing.
+ */
+export async function eraseCustomerOrders(customerId: string): Promise<number> {
+  return inTransaction(async (client) => {
+    const erased = await client.query<{ id: string }>(
+      `DELETE FROM orders o
+        WHERE o.customer_id = $1
+          AND o.status IN ('Completed', 'Failed')
+          AND NOT EXISTS (
+            SELECT 1 FROM saga_state s
+             WHERE s.order_id = o.id AND s.updated_at > NOW() - make_interval(secs => $2))
+        RETURNING o.id`,
+      [customerId, ERASE_SETTLED_AFTER_SECONDS],
+    );
+    const orderIds = erased.rows.map((row) => row.id);
+    if (orderIds.length === 0) return 0;
+
+    await client.query(`DELETE FROM saga_state WHERE order_id = ANY($1::uuid[])`, [orderIds]);
+    await client.query(`DELETE FROM processed_messages WHERE order_id = ANY($1::uuid[])`, [orderIds]);
+    // An unpublished event still has to go out; the retention rule in initDb removes it later.
+    await client.query(
+      `DELETE FROM outbox_messages
+        WHERE published_at IS NOT NULL AND payload->>'orderId' = ANY($1::text[])`,
+      [orderIds],
+    );
+    return orderIds.length;
+  });
+}
+
 /** Loads one order by id, or null when it does not exist. */
 export async function getOrderById(id: string): Promise<OrderRow | null> {
   const result = await pool.query(`SELECT * FROM orders WHERE id = $1`, [id]);
