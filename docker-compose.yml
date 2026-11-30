@@ -151,11 +151,16 @@ services:
       RabbitMQ__Port: "5672"
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:-guest}
       RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
+      # The gateway's Redis: a revoked API key is marked there so the gateway stops accepting it at once (ADR 0007).
+      RedisConnection: redis:6379
     depends_on:
       postgres:
         condition: service_healthy
       # Started, not healthy: identity must come up even while the broker is still booting or down.
       rabbitmq:
+        condition: service_started
+      # Same for Redis: without it a revoked key is refused up to 30 seconds late, nothing else changes.
+      redis:
         condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]

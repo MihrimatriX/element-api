@@ -58,6 +58,18 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 
 ## Kod haritası
 
+### `shared-lib/ApiKeys/ApiKeyCacheEntry.cs`
+Gateway'in doğruladığı API anahtarı için Redis'te tuttuğu kaydın ve identity'nin iptalde üzerine yazdığı işaretin tek tanımı (ADR 0007). İki servis de buradan okur; iki ayrı kopya ayrışırsa iptal edilen anahtar çalışmaya devam eder.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `Revoked` (sabit) | identity'nin iptal edilen ya da hesabı silinen anahtar için yazdığı değer: `revoked`. |
+| `ActiveFor` | Gateway'in doğrulanmış anahtara güvendiği süre: 30 saniye. İşaret yazılamadığında iptal edilmiş bir anahtarın en çok bu kadar çalışabileceği anlamına da gelir. |
+| `RevokedFor` | İptal işaretinin kaldığı süre: 5 dakika. Gateway yalnız boş yere yazdığı için işaret dururken yolda olan bir doğrulama anahtarı geri getiremez. |
+| `RedisKey(keyHash)` | Kaydın Redis anahtarı: `apikey:<SHA-256 özeti>`. |
+| `Active(userId, rateLimitTps)` | Gateway'in doğrulanmış anahtar için yazdığı değer: `active:<kullanıcı kimliği>:<saniyelik kota>`. |
+| `TryReadActive(entry, out userId, out rateLimitTps)` | `Active` ile yazılmış değeri okur. İptal işareti, boş değer, bozuk kimlik, sıfır ya da eksi kota ve başka her şey için `false` döner ve çağırana kullanıcı kimliği bırakmaz. |
+
 ### `shared-lib/Events/IntegrationEvents.cs`
 Sipariş, stok, ödeme, fiyat, desk satışı, stok düzeyi ve hesap silme olaylarının (`OrderSubmittedEvent` … `UserDeletedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir; `ElementPriceItem` de `ElementPricesChangedEvent` içindeki tek elementin fiyatıdır.
 
@@ -159,6 +171,7 @@ Proje dosyası: `Element.Shared.csproj` (paket bağımlılıkları). `README.md`
 ## Testler
 
 - `deploy/tests/Element.Services.UnitTests/Element/ScientificCatalogTests.cs`: kimlik eşleştirme (Fe, FE, 26, fe-26), projeksiyonun null değerleri koruduğunu, hatalı sorguların 400 aldığını, sayfa bağlantılarının filtreleri koruduğunu, `include` ile özetin genişlediğini, ETag ile 304 döndüğünü ve `Cache-Control: public, max-age=3600` yazıldığını, `Page`/`PageSize` gibi farklı harf büyüklüklü anahtarlarla bile `next` bağlantısının geçerli kaldığını, Türkçe/ASCII aramanın çalıştığını ve filtrelerle birleştiğini, aspirin kaydının doğru olduğunu denetler.
+- `deploy/tests/Element.Services.UnitTests/Shared/ApiKeyCacheEntryTests.cs`: yazılan kaydın sahibi ve kotasıyla geri okunduğunu; iptal işaretinin, boş, eksik, fazla alanlı, tiresiz kimlikli, büyük harfli ya da eksi kotalı değerlerin kayıt sayılmadığını ve kullanıcı kimliği bırakmadığını; iptal işaretinin kayıttan ve gateway'in 5 saniyelik identity beklemesinden uzun yaşadığını; Redis anahtarının `apikey:` ön ekiyle özet olduğunu denetler.
 - `deploy/tests/Element.Services.UnitTests/Shipment/ShipmentRequestedConsumerTests.cs`: shared-lib olay tiplerini kullanan tüketiciyi denetler; catalog ve shipment olaylarının MassTransit zarfı (`messageId`, `messageType[0]`) `CatalogOutboxIntegrationTests` ve `ShipmentOutboxIntegrationTests` içinde gerçek RabbitMQ üzerinden doğrulanır.
 - Diğer parçalar (loglama, sağlık uçları, hata yakalama, veritabanı hazırlığı, RabbitMQ ayarı) servislerin entegrasyon testlerinde dolaylı olarak çalışır.
 

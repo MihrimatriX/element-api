@@ -37,7 +37,8 @@ Ayrı bir Learning Progress servisi yok; ilerleme bu servisin token’ında ve k
 
 ```
 web-app → gateway → identity (kayıt/giriş/öğrenme/anahtar)
-gateway → POST /internal/api-keys/validate (her çağrıda DB; önbellek yok)
+gateway → POST /internal/api-keys/validate (gateway olumlu cevabı Redis'te 30 sn hatırlar)
+identity → Redis (gateway'inki): iptal edilen anahtarın kaydına `revoked` yazar (ADR 0007)
 notification → GET /internal/webhooks (order.updated: müşterinin kayıtları; price.updated: herkes, after + limit ile sayfa sayfa)
 ```
 

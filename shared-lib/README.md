@@ -22,6 +22,7 @@ Kütüphaneyi kullanan .NET servisleri: gateway, identity, catalog, compound, sh
 | `Extensions/RabbitMqExtensions` | `ConfigureRabbitMqHost` (MassTransit 8.3.4) |
 | `Science/` | v2 `fields` / ETag yardımcısı (catalog + compound + science host) |
 | `Middleware/` | genel hata yakalama |
+| `ApiKeys/` | Gateway'in Redis'te hatırladığı API anahtarı kaydı ve identity'nin iptalde yazdığı işaret (anahtar adı, değerler, süreler) |
 | `Extensions/LoggingExtensions` | JSON konsol log |
 
 ## Sağlık ucunu takmak

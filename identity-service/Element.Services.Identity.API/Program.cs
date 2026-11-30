@@ -58,6 +58,8 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
 
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<ApiKeyService>();
+// The gateway remembers a validated API key in Redis; a revoked key is marked there at once (ADR 0007).
+builder.Services.AddSingleton<IGatewayKeyCache, RedisGatewayKeyCache>();
 
 // Account deletion is announced to the other services (UserDeletedEvent), now and once more later.
 builder.Services.TryAddSingleton(TimeProvider.System);

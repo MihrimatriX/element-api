@@ -20,15 +20,18 @@ public enum IssueKeyOutcome
 /// <summary>
 /// API key use cases: issue, list, revoke, revoke all, validate. The only writer of the ApiKeys table
 /// (account deletion cascades separately). The rules themselves live on <see cref="ApiKey"/>.
+/// The gateway remembers a validated key for 30 seconds, so every revocation is also marked in its cache.
 /// </summary>
 public class ApiKeyService
 {
     private readonly IdentityAppDbContext _context;
+    private readonly IGatewayKeyCache _gatewayKeys;
 
-    /// <summary>Creates the service on top of the identity database.</summary>
-    public ApiKeyService(IdentityAppDbContext context)
+    /// <summary>Creates the service on top of the identity database and the gateway's key cache.</summary>
+    public ApiKeyService(IdentityAppDbContext context, IGatewayKeyCache gatewayKeys)
     {
         _context = context;
+        _gatewayKeys = gatewayKeys;
     }
 
     /// <summary>
@@ -106,13 +109,14 @@ public class ApiKeyService
 
         apiKey.Revoke();
         await _context.SaveChangesAsync();
-        // No cache to evict: gateway validates every call against the database via /internal/api-keys/validate.
+        await _gatewayKeys.MarkRevokedAsync([apiKey.KeyHash]);
         return true;
     }
 
     /// <summary>
     /// Deactivates every active key of the user with one set-based UPDATE (same rule as <see cref="ApiKey.Revoke"/>).
     /// Joins the caller's transaction, so a password change and the revocation commit or roll back together.
+    /// The caller tells the gateway with <see cref="MarkRevokedKeysAsync"/> once that transaction is committed.
     /// </summary>
     public Task RevokeAllAsync(Guid userId)
     {
@@ -121,7 +125,25 @@ public class ApiKeyService
             .ExecuteUpdateAsync(update => update.SetProperty(key => key.IsActive, false));
     }
 
-    /// <summary>Returns the active key matching the raw value, or null. Reads the database every time so revocation is immediate.</summary>
+    /// <summary>
+    /// Marks every revoked key of the user in the gateway's cache. It reads the keys after the commit instead
+    /// of taking a list from <see cref="RevokeAllAsync"/>: whatever that transaction deactivated is covered,
+    /// and marking a key that was revoked earlier once more does nothing.
+    /// </summary>
+    public async Task MarkRevokedKeysAsync(Guid userId)
+    {
+        var revokedKeyHashes = await _context.ApiKeys
+            .AsNoTracking()
+            .Where(key => key.UserId == userId && !key.IsActive)
+            .Select(key => key.KeyHash)
+            .ToListAsync();
+        await _gatewayKeys.MarkRevokedAsync(revokedKeyHashes);
+    }
+
+    /// <summary>
+    /// Returns the active key matching the raw value, or null. Reads the database every time; the gateway
+    /// calls this only for a key it has not confirmed in the last 30 seconds.
+    /// </summary>
     public async Task<ApiKey?> ValidateKeyAsync(string rawKey)
     {
         if (string.IsNullOrWhiteSpace(rawKey))
