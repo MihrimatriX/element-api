@@ -3,6 +3,40 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — hesap silme cüzdanı, siparişleri ve kargo kayıtlarını da siler
+
+Kırıcı değişiklik yok. İstek ve yanıt biçimi aynı.
+
+- Değişti: `POST /api/v1/auth/delete` artık yalnız kimlik verilerini (profil, öğrenme kayıtları,
+  API anahtarları, webhook'lar) değil, cüzdanı (bakiye, holdings, hareket defteri), siparişleri ve
+  kargo kayıtlarını da sildirir. Yanıttaki `message` cümlesi bunu söyler.
+- Zamanlama: kimlik verileri yanıtla birlikte silinmiştir. Diğer servisler birkaç saniye içinde
+  siler. Silme anında süren bir sipariş varsa o sipariş tamamlanır ya da iptal olur ve kayıtları
+  yaklaşık yarım saat sonra silinir.
+- API anahtarı silmeyle birlikte kapanır; silinen hesabın anahtarıyla gelen her çağrı `401` alır.
+- `GET /api/v1/auth/export` hâlâ yalnız kimlik servisindeki verileri içerir; `scope` alanı bunu ve
+  diğer verilerin hesapla birlikte silindiğini söyler.
+- Bu değişiklikten önce silinmiş hesapların cüzdan, sipariş ve kargo kayıtları kendiliğinden
+  silinmez.
+
+## 2026-11-30 — `price.updated` webhook'u artık gönderiliyor
+
+Kırıcı değişiklik yok. `order.updated` aynı çalışır.
+
+- Eklendi: `price.updated` olayına kayıtlı her webhook, fiyatlar değiştikçe imzalı bir POST alır
+  (yaklaşık 15 saniyede bir). Olay adı zaten kabul ediliyordu ama hiç gönderilmiyordu; hesap
+  sayfasındaki form artık iki olayı da seçtirir.
+- Gövde: `{"ChangedAt": "2026-11-30T10:00:15Z", "Prices": [{"Symbol": "Au", "Price": 75.6}],
+  "Timestamp": 1796032817}`. `Prices` önceki gönderimden beri değişen her elementin son gram
+  fiyatıdır (simülatör turunda bütün elementler). Başlıklar `order.updated` ile aynıdır:
+  `X-Element-Event`, `X-Element-Signature` (gövdenin HMAC-SHA256'sı), `X-Element-Delivery`.
+- Teslim: adres başına tek deneme, yeniden deneme yok; kaçan gönderimi bir sonraki telafi eder.
+  Art arda 3 kez başarısız olan (2xx dönmeyen ya da 4 saniyede yanıt vermeyen) adres 10 dakika
+  atlanır, sonra yeniden denenir. Sipariş webhook'unun kuralları (10 sn sonra bir yeniden deneme)
+  değişmedi.
+- Daha önce `price.updated` ile kaydedilmiş webhook'lar da gönderim almaya başlar. İstemiyorsan
+  kaydı sil.
+
 ## 2026-11-30 — canlı fiyat akışı
 
 Kırıcı değişiklik yok. Var olan uçlar aynı çalışır.

@@ -57,8 +57,9 @@ export function DeleteAccountSettings() {
     <SettingsSection title="Hesabı sil" description="Bu işlem geri alınamaz.">
       <div className="rounded-xl border border-danger/30 bg-danger-soft p-5 sm:p-6">
         <p className="text-sm leading-6 text-ink-2">
-          {CONSEQUENCES} Simülasyon siparişleri ve teknik günlükler otomatik
-          silinmez; bunlar kullanıcı numarasıyla kalabilir.
+          {CONSEQUENCES} Cüzdanın, siparişlerin ve kargo kayıtların da
+          silinir; süren bir siparişin varsa bu yarım saat kadar sürebilir.
+          Teknik günlükler kullanıcı numaranla kalabilir.
         </p>
         <ConfirmDialog
           trigger={

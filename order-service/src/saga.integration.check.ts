@@ -226,6 +226,68 @@ try {
   check("private status events always carry their owner", () =>
     assert.ok(notifications.rows.every((r) => r.payload.customerId === userId)),
   );
+  // A deleted account (UserDeletedEvent from identity-service, announced twice).
+  const leaver = randomUUID();
+  const [settledDone, settledFailed, justFailed, inFlight] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  for (const id of [settledDone, settledFailed, justFailed, inFlight])
+    await place({ id, customerId: leaver, elementSymbol: "AU", quantity: 1, totalPrice: 100 });
+  for (const type of ["StockReservedEvent", "PaymentProcessedEvent", "ShipmentDispatchedEvent"])
+    await handleSagaMessage(event(type, settledDone));
+  for (const id of [settledFailed, justFailed])
+    await handleSagaMessage(event("StockReservationFailedEvent", id));
+  const settle = (ids: string[]) =>
+    pool.query("UPDATE saga_state SET updated_at = NOW() - INTERVAL '11 minutes' WHERE order_id = ANY($1::uuid[])", [ids]);
+  await settle([settledDone, settledFailed]);
+  // The dispatcher has sent the completed order's events; the failed order's are still waiting.
+  await pool.query("UPDATE outbox_messages SET published_at = NOW() WHERE payload->>'orderId' = $1", [settledDone]);
+  const userDeleted = () =>
+    Buffer.from(
+      JSON.stringify({
+        messageId: randomUUID(),
+        messageType: ["urn:message:Element.Shared.Events:UserDeletedEvent"],
+        message: { userId: leaver.toUpperCase(), deletedAt: new Date().toISOString() },
+      }),
+    );
+  const ordersOf = async (customerId: string) =>
+    (await pool.query("SELECT id FROM orders WHERE customer_id = $1", [customerId])).rows.map((r) => r.id as string).sort();
+  const tracesOf = async (orderId: string) =>
+    (
+      await pool.query(
+        `SELECT (SELECT count(*) FROM saga_state WHERE order_id = $1)::int AS sagas,
+                (SELECT count(*) FROM processed_messages WHERE order_id = $1)::int AS marks,
+                (SELECT count(*) FROM outbox_messages WHERE payload->>'orderId' = $2)::int AS events`,
+        [orderId, orderId],
+      )
+    ).rows[0] as { sagas: number; marks: number; events: number };
+  const othersBefore = await ordersOf(userId);
+
+  await handleSagaMessage(userDeleted());
+  const afterFirst = await ordersOf(leaver);
+  check("a deleted account loses its settled orders; a fresh or in-flight one stays", () =>
+    assert.deepEqual(afterFirst, [justFailed, inFlight].sort()),
+  );
+  const doneTraces = await tracesOf(settledDone);
+  const failedTraces = await tracesOf(settledFailed);
+  check("their saga rows, dedupe marks and published events go; an unpublished event still goes out", () => {
+    assert.deepEqual(doneTraces, { sagas: 0, marks: 0, events: 0 });
+    assert.equal(failedTraces.sagas, 0);
+    assert.ok(failedTraces.events > 0);
+  });
+  const othersAfter = await ordersOf(userId);
+  check("nobody else's orders are touched", () => assert.deepEqual(othersAfter, othersBefore));
+
+  // A late reply for the order that failed a moment ago still finds it. Then everything ends and settles.
+  await handleSagaMessage(event("StockReservedEvent", justFailed));
+  const lateRelease = await outboxCount("OrderStockReleaseEvent", justFailed);
+  check("a late reservation for a just-failed order of a deleted account is still released", () =>
+    assert.ok(lateRelease >= 1),
+  );
+  await handleSagaMessage(event("StockReservationFailedEvent", inFlight));
+  await settle([justFailed, inFlight]);
+  await handleSagaMessage(userDeleted());
+  const afterSecond = await ordersOf(leaver);
+  check("the second announcement removes what was in flight", () => assert.deepEqual(afterSecond, []));
+
   console.log(`\n${count} PostgreSQL saga regression checks passed.`);
 } finally {
   await pool.end();

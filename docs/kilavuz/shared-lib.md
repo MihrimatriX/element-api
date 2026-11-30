@@ -54,11 +54,12 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 | Tanımlar | `ShipmentRequestedEvent` | Ödeme alındıktan sonra order-service yayınlar. | shipment-service dinler ve kargoyu oluşturur. |
 | Tanımlar | `ShipmentDispatchedEvent` | shipment-service kargoyu yola çıkardığında yayınlar. | order-service saga'sı dinler, takip numarasını kaydeder ve siparişi tamamlar. |
 | Tanımlar | `ShipmentFailedEvent` | shipment-service kargoyu oluşturamadığında yayınlar. | order-service saga'sı dinler, siparişi başarısız sayar, stoğu bıraktırır ve iade ister. |
+| Tanımlar | `UserDeletedEvent` | identity-service bir hesabı sildiğinde yayınlar ve yaklaşık yarım saat sonra bir kez daha yayınlar. | Hesabın kimliğini (`UserId`) ve silinme zamanını (`DeletedAt`) taşır. wallet-service cüzdanı, holdings'i ve defteri; shipment-service kargo kayıtlarını; order-service bitmiş siparişleri siler. Dinleyenler yalnızca sildiği için tekrar zararsızdır. |
 
 ## Kod haritası
 
 ### `shared-lib/Events/IntegrationEvents.cs`
-Sipariş, stok, ödeme, fiyat, desk satışı ve stok düzeyi olaylarının (`OrderSubmittedEvent` … `StockLevelsChangedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir; `ElementPriceItem` de `ElementPricesChangedEvent` içindeki tek elementin fiyatıdır.
+Sipariş, stok, ödeme, fiyat, desk satışı, stok düzeyi ve hesap silme olaylarının (`OrderSubmittedEvent` … `UserDeletedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir; `ElementPriceItem` de `ElementPricesChangedEvent` içindeki tek elementin fiyatıdır.
 
 ### `shared-lib/Events/ShipmentEvents.cs`
 Kargo olaylarının (`ShipmentRequestedEvent`, `ShipmentDispatchedEvent`, `ShipmentFailedEvent`) yalnızca veri taşıyan record tanımlarıdır.

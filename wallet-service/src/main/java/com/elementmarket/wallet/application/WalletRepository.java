@@ -50,5 +50,11 @@ public interface WalletRepository {
     /** Non-empty holdings ordered by symbol and compound. */
     List<Holding> holdings(UUID userId);
 
+    /**
+     * Deletes the user's wallet, holdings and ledger, and the already published outbox events that name
+     * the user. Returns how many rows went; 0 when nothing was stored.
+     */
+    int erase(UUID userId);
+
     record WalletView(Money balance, Instant updatedAt) {}
 }

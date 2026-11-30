@@ -10,13 +10,21 @@ namespace Element.Services.Notification.API.Webhooks;
 
 /// <summary>
 /// Delivers one event to the matching webhooks registered in the identity service:
-/// loads the subscriptions, signs the JSON body with each hook's secret and POSTs it in parallel
-/// (at most <see cref="MaxHooksPerEvent"/> hooks), refusing any destination that is not public HTTPS (SSRF protection).
+/// loads the subscriptions, signs the JSON body with each hook's secret and POSTs it in parallel,
+/// refusing any destination that is not public HTTPS (SSRF protection). An event of one customer goes to
+/// at most <see cref="MaxHooksPerEvent"/> hooks (<see cref="PublishAsync"/>); an event for everyone walks
+/// every subscription page by page (<see cref="BroadcastAsync"/>).
 /// </summary>
 public class WebhookFanout
 {
-    /// <summary>Upper bound on hooks one event is delivered to; extra subscriptions are skipped with a warning.</summary>
+    /// <summary>Upper bound on hooks one customer's event is delivered to; extra subscriptions are skipped with a warning.</summary>
     public const int MaxHooksPerEvent = 10;
+
+    /// <summary>Subscriptions a broadcast asks the identity service for at a time.</summary>
+    public const int BroadcastPageSize = 100;
+
+    /// <summary>Deliveries of one broadcast that are in flight at the same time.</summary>
+    public const int BroadcastParallelism = 20;
 
     /// <summary>Named HttpClient for customer webhooks; its handler only connects to public addresses.</summary>
     public const string PublicClientName = "webhooks";
@@ -35,13 +43,19 @@ public class WebhookFanout
     private readonly IHttpClientFactory _httpFactory;
     private readonly IConfiguration _configuration;
     private readonly ILogger<WebhookFanout> _logger;
+    private readonly HookCoolOff _coolOff;
 
-    /// <summary>Creates the fan-out with the HTTP client factory, configuration and logger.</summary>
-    public WebhookFanout(IHttpClientFactory httpFactory, IConfiguration configuration, ILogger<WebhookFanout> logger)
+    /// <summary>Creates the fan-out with the HTTP client factory, configuration, logger and the clock the cool-off of failing hooks reads.</summary>
+    public WebhookFanout(
+        IHttpClientFactory httpFactory,
+        IConfiguration configuration,
+        ILogger<WebhookFanout> logger,
+        TimeProvider? clock = null)
     {
         _httpFactory = httpFactory;
         _configuration = configuration;
         _logger = logger;
+        _coolOff = new HookCoolOff(clock ?? TimeProvider.System);
     }
 
     /// <summary>
@@ -66,6 +80,79 @@ public class WebhookFanout
         // Capped and parallel: one event costs at most one hook's worst case (4s + 10s + 4s), so a
         // customer with many slow hooks cannot pin a consumer slot (and everyone's deliveries) for minutes.
         await Task.WhenAll(hooks.Take(MaxHooksPerEvent).Select(hook => DeliverWithRetryAsync(hook, eventName, delivery, body, ct)));
+    }
+
+    /// <summary>
+    /// Sends <paramref name="payload"/> as event <paramref name="eventName"/> to every subscribed webhook of
+    /// every customer: reads the subscriptions <see cref="BroadcastPageSize"/> at a time and delivers each page
+    /// with at most <see cref="BroadcastParallelism"/> POSTs in flight. Meant for events that are replaced by
+    /// the next one within seconds, so each hook gets one attempt and nothing is retried: a subscription page
+    /// that cannot be loaded ends the walk and is reported in the result instead of thrown. A hook that keeps
+    /// failing is left out for a while (<see cref="HookCoolOff"/>), so dead endpoints do not slow every
+    /// broadcast down. Only a cancelled <paramref name="ct"/> throws.
+    /// </summary>
+    public async Task<BroadcastResult> BroadcastAsync(string eventName, object payload, CancellationToken ct = default, Guid? deliveryId = null)
+    {
+        var body = JsonSerializer.Serialize(payload);
+        var delivery = (deliveryId ?? Guid.NewGuid()).ToString();
+        var hooks = 0;
+        var failed = 0;
+        var paused = 0;
+        var pageStarts = new HashSet<Guid>();
+        Guid? after = null;
+
+        while (true)
+        {
+            List<Hook> page;
+            try
+            {
+                page = await LoadHooksAsync(eventName, customerId: null, ct, after, BroadcastPageSize);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Subscriptions for {Event} could not be read after {Hooks} hooks; the rest miss this delivery", eventName, hooks);
+                return new BroadcastResult(hooks, failed, paused, Complete: false);
+            }
+
+            hooks += page.Count;
+            await Parallel.ForEachAsync(
+                page,
+                new ParallelOptions { MaxDegreeOfParallelism = BroadcastParallelism, CancellationToken = ct },
+                async (hook, token) =>
+                {
+                    if (_coolOff.IsPaused(hook.Id))
+                    {
+                        Interlocked.Increment(ref paused);
+                        return;
+                    }
+
+                    if (await TrySendAsync(hook, eventName, delivery, body, token))
+                    {
+                        _coolOff.Succeeded(hook.Id);
+                        return;
+                    }
+
+                    token.ThrowIfCancellationRequested();
+                    Interlocked.Increment(ref failed);
+                    _coolOff.Failed(hook.Id);
+                });
+
+            if (page.Count < BroadcastPageSize)
+            {
+                return new BroadcastResult(hooks, failed, paused, Complete: true);
+            }
+
+            // The next page starts after the last id of this one. An identity service that sends no ids, or the
+            // same page again, would keep this loop on one page for ever: stop instead.
+            var last = page[^1].Id;
+            if (last == Guid.Empty || !pageStarts.Add(last))
+            {
+                _logger.LogWarning("Subscription pages for {Event} do not advance; stopped after {Hooks} hooks", eventName, hooks);
+                return new BroadcastResult(hooks, failed, paused, Complete: false);
+            }
+
+            after = last;
+        }
     }
 
     /// <summary>
@@ -166,16 +253,26 @@ public class WebhookFanout
     }
 
     /// <summary>
-    /// Asks the identity service for the active hooks of this event (and customer).
-    /// Any failure throws: MassTransit retries, then parks the event in notification-order-updates_error
-    /// instead of it being silently dropped.
+    /// Asks the identity service for one page of the active hooks of this event (and customer): the first
+    /// page, or the one after the hook <paramref name="after"/>. Any failure throws. For a customer's event
+    /// MassTransit then retries and parks the event in notification-order-updates_error instead of it being
+    /// silently dropped; a broadcast catches it.
     /// </summary>
-    private async Task<List<Hook>> LoadHooksAsync(string eventName, Guid? customerId, CancellationToken ct)
+    private async Task<List<Hook>> LoadHooksAsync(string eventName, Guid? customerId, CancellationToken ct, Guid? after = null, int? limit = null)
     {
         var identityUrl = _configuration["IdentityServiceInternalUrl"] ?? DefaultIdentityUrl;
         var internalApiKey = _configuration["INTERNAL_API_KEY"] ?? "";
         var requestUrl =
             $"{identityUrl.TrimEnd('/')}/api/v1/internal/webhooks?event={Uri.EscapeDataString(eventName)}&customerId={customerId}";
+        if (after is not null)
+        {
+            requestUrl += $"&after={after}";
+        }
+
+        if (limit is not null)
+        {
+            requestUrl += $"&limit={limit}";
+        }
 
         var client = _httpFactory.CreateClient(InternalClientName);
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
@@ -258,6 +355,9 @@ public class WebhookFanout
     /// <summary>One webhook subscription as returned by the identity service.</summary>
     private sealed class Hook
     {
+        /// <summary>The subscription's id; empty when the identity service is a version that does not send it.</summary>
+        public Guid Id { get; set; }
+
         public string Url { get; set; } = "";
 
         public string Secret { get; set; } = "";

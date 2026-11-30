@@ -24,7 +24,7 @@ Veri dört kaynaktan gelir:
 
 - Bilim API'si (v2): `src/services/science.ts`. `useScience(kind, id)` tek kaydı ya da bütün listeyi, `listScience(kind)` listeyi `pageSize=100&view=summary` ile bütün sayfaları paralel isteyerek getirir. Adres `SCIENCE_BASE_URL`'dir (geliştirmede Vite vekili üzerinden `/api/v2`, derlemede gateway kökeninde `/api/v2`, bağımsız atlasta aynı kökende `/api/v2`). Yanıtlar yol başına bellekte tutulur, başarısız istek önbellekten atılır, istek 15 sn'de zaman aşımına uğrar.
 - Paketteki veriler: API'ye ulaşılamazsa `src/services/scienceCatalog.ts` devreye girer: catalog-service ve compound-service'in depodaki bilimsel JSON dosyalarından kurulan yaklaşık 1,4 MB'lık ayrı bir parça. Yerel kayıt önce ekrana gelir, API yanıtı gelince onun yerine geçer; hata yalnız iki kaynakta da kayıt yoksa gösterilir. Ayrıca `src/services/elementData.ts` içindeki `STATIC_ELEMENTS` (118 elementin tablo konumu, ağ olmadan da çalışır), `src/data/known-compounds.json` (laboratuvar kataloğu, 214 bileşik), `src/data/lessons.json` (altı öğrenme rotası; identity-service de okur) ve derleme script'lerinin ürettiği `src/data/coverage.json` ile `src/data/guide.json` kullanılır. `guide.json` pakete gömülmez, `/kilavuz` açılınca ayrı dosya olarak çekilir.
-- Gateway (v1): `src/services/api.ts`, adres `API_BASE_URL`. Giriş ve kayıt, API anahtarları, webhook'lar, element fiyatları (`/elements`, `/market/board`, `/market/movers`, ticker), mağaza ürünleri (`/compounds`), cüzdan ve varlıklar (`/me/wallet`, `/me/holdings`), geri satış (`/desk/sell`) ve siparişler (`/orders`) buradan gider. JWT localStorage'da `token` anahtarında durur. Cüzdan, sipariş ve satış uçları (`/me`, `/orders`, `/desk`) ayrıca API anahtarı istediği için uygulama ilk ihtiyaçta kendine "Web Dashboard Key" adlı, saniyede 10 isteklik bir anahtar üretir (`apiKey`); 20 anahtarlık kota doluysa en eski panel anahtarını iptal edip yeniden dener, başka yerde iptal edilmiş anahtarı 401'de bir kez yeniler. Hesap ayarları `src/components/auth/accountApi.ts` üzerinden `/auth/profile`, `/auth/password/*`, `/auth/email/*`, `/auth/export` ve `/auth/delete` uçlarını, `src/hooks/useAuthCapabilities.ts` de `GET /auth/capabilities` ile sunucunun e-posta ve captcha yeteneklerini kullanır. Bu istemcilerin hepsi, defter eşitlemesi ve geliştirici deneme alanı tek HTTP çekirdeğinden geçer: `src/lib/http.ts` içindeki `fetchJson` (JSON gövde, gövdeyi de kapsayan zaman aşımı, çağıranın iptali); her istemci kendi adresini, başlıklarını ve süresini verir.
+- Gateway (v1): `src/services/api.ts`, adres `API_BASE_URL`. Giriş ve kayıt, API anahtarları, webhook'lar, element fiyatları (`/elements`, `/market/board`, `/market/movers`, ticker; canlı değişimler `/market/stream` akışından, `src/hooks/usePriceStream.ts`), mağaza ürünleri (`/compounds`), cüzdan ve varlıklar (`/me/wallet`, `/me/holdings`), geri satış (`/desk/sell`) ve siparişler (`/orders`) buradan gider. JWT localStorage'da `token` anahtarında durur. Cüzdan, sipariş ve satış uçları (`/me`, `/orders`, `/desk`) ayrıca API anahtarı istediği için uygulama ilk ihtiyaçta kendine "Web Dashboard Key" adlı, saniyede 10 isteklik bir anahtar üretir (`apiKey`); 20 anahtarlık kota doluysa en eski panel anahtarını iptal edip yeniden dener, başka yerde iptal edilmiş anahtarı 401'de bir kez yeniler. Hesap ayarları `src/components/auth/accountApi.ts` üzerinden `/auth/profile`, `/auth/password/*`, `/auth/email/*`, `/auth/export` ve `/auth/delete` uçlarını, `src/hooks/useAuthCapabilities.ts` de `GET /auth/capabilities` ile sunucunun e-posta ve captcha yeteneklerini kullanır. Bu istemcilerin hepsi, defter eşitlemesi ve geliştirici deneme alanı tek HTTP çekirdeğinden geçer: `src/lib/http.ts` içindeki `fetchJson` (JSON gövde, gövdeyi de kapsayan zaman aşımı, çağıranın iptali); her istemci kendi adresini, başlıklarını ve süresini verir.
 - Tarayıcıda öğrenme: `src/services/useLearning.ts` keşif defterini `elementapi:learning:<kullanıcı>:v1` (misafirde `guest`) anahtarında tutar; localStorage kapalıysa ilerleme sekme kapanana kadar bellekte kalır. Girişliyken her değişiklik `PUT /auth/learning` ile gönderilir ve sunucunun kopyasıyla birleşimi alınır, böylece cihazlar aynı deftere varır; misafirken biriken ilerleme hesaba aktarılabilir. Diğer yerel anahtarlar: `elementapi:games:v1` (yan oyun skorları, defterden ayrı), `elementapi:lab:v1` (eski laboratuvar kaydı; misafir defterine devredilir), `elementapi:elementalCart` (mağaza sepeti), `elementapi:diagnostics:v1` ve `elementapi:diagnostics:enabled` (yalnız onay verilirse tutulan, hiçbir yere gönderilmeyen tanılama). Bütün erişim `src/lib/storage.ts` üzerinden yapılır; depolama kapalıysa hata fırlatılmaz.
 
 Sayfalar sunucuda üretilmez. Başlık, açıklama, kanonik adres, Open Graph ve `robots` etiketlerini her sayfa `Seo` bileşeniyle çalışma anında yazar; `index.html`, `robots.txt` ve `sitemap.xml` içindeki `__SITE_URL__` yer tutucusu Docker'da konteyner açılışında, bağımsız atlasta derleme sonunda gerçek adresle değiştirilir. Tam platformda derleme nginx ile sunulur; nginx `/health` ve `/info` uçlarına sabit JSON döner ve bilinmeyen her yolu `index.html`'e düşürür. Bağımsız atlas (`science-service`) aynı derlemeyi hesaplar kapalı olarak kendi `wwwroot` klasöründen sunar.
@@ -153,7 +153,7 @@ KREDI demosu sayfalarının (`/market`, `/shop`, `/account`) paylaştığı canl
 | Fonksiyon | Ne yapar |
 |---|---|
 | `fetchWalletBalance()` | API istemcisini tembel yükleyip cüzdanı okur ve `balanceElx` değerini sayı olarak döner; hata olursa `null` döner. |
-| `CommerceProvider({ children })` | Statik element tohumlarını sekme görünürken 30 sn'de bir canlı fiyat ve stokla birleştirir (istek düşerse tohumlar kalır, `dataAvailable` false olur), oturum açıkken cüzdan bakiyesini yükler ve seçili elementi listeden bulur. |
+| `CommerceProvider({ children })` | Statik element tohumlarını canlı fiyat ve stokla birleştirir: canlı fiyat akışı açıkken fiyatı her kareden (`applyElementPrices`) alır ve listenin tamamını yalnız 5 dakikada bir yeniden okur, akış yokken sekme görünürken 30 sn'de bir okur (istek düşerse tohumlar kalır, `dataAvailable` false olur), oturum açıkken cüzdan bakiyesini yükler ve seçili elementi listeden bulur. |
 | `refreshWallet()` (`CommerceProvider` içinde) | Jeton ve API anahtarı varsa bakiyeyi yeniden çeker; istek sürerken giriş/çıkış olduysa eski sonucu yazmaz. |
 | `useCommerce()` | Ticaret bağlamını döner; `CommerceProvider` dışında çağrılırsa hata fırlatır. |
 
@@ -177,11 +177,20 @@ identity servisinde hangi isteğe bağlı hesap özelliklerinin (şifre kurtarma
 | `useAuthCapabilities({ enabled })` | `GET /auth/capabilities` isteğini `fetchJson` ile (zaman aşımı olmadan) bir kez atar; yüklenirken ve istek başarısız olursa her yeteneği kapalı sayar, böylece sayfa sunucunun tamamlayamayacağı bir akışı önermez; `enabled: false` ile istek atlanır, bileşen kalkınca istek iptal edilir. |
 
 ### `web-app/src/hooks/usePolling.ts`
-Sekme görünürken bir işi düzenli aralıklarla çalıştıran kanca.
+Sekme görünürken bir işi düzenli aralıklarla çalıştıran kancalar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `usePolling(callback, intervalMs, { enabled })` | İşi hemen ve sonra her `intervalMs` milisaniyede bir çalıştırır; sekme gizlenince zamanlayıcıyı durdurur, geri gelince işi hemen çalıştırıp yeniden başlatır; en güncel `callback` zamanlayıcıyı yeniden kurmadan kullanılır (`useEffectEvent`). |
+| `useFallbackPolling(callback, { live, pollMs, resyncMs })` | `usePolling` gibi her `pollMs`'te bir çalışır, ama `live` doğruyken (aynı veriyi canlı akış getiriyorken) işi yalnız `resyncMs`'te bir yapar. Akışın açılması fazladan istek doğurmaz; akış düşünce en geç bir `pollMs` sonra yoklama kaldığı yerden sürer. |
+
+### `web-app/src/hooks/usePriceStream.ts`
+Canlı fiyat akışını (`GET /market/stream`) bileşenlere bağlayan kanca; sekme başına tek bağlantı paylaşılır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `stream` (sabit) | `createPriceStream`'i tarayıcının gerçek parçalarıyla kurar: `EventSource` (yoksa akış hiç açılmaz), `document.hidden`, `visibilitychange` ve `window.setTimeout`. |
+| `usePriceStream(onFrame)` | Bileşen ekrandayken akışa abone olur ve her fiyat karesinde en güncel `onFrame`'i çağırır. Akışın canlı olup olmadığını döner (`useSyncExternalStore`); çağıran taraf bu değere göre yoklamayı yavaşlatır. |
 
 ### `web-app/src/lib/captcha.ts`
 Cloudflare Turnstile site anahtarını derleme anında okur.
@@ -394,6 +403,17 @@ Laboratuvarın, oyunların ve bileşik sayfalarının formül motoru. Formülü 
 | `COMPOUND_GROUP_LABELS` (sabit) | Bileşik filtre gruplarının Türkçe etiketleri: Günlük, Organik, Tuzlar, Oksitler, Asitler, Malzemeler, Çevre. |
 | `compoundGroups(compound)` | Bileşiğin slug'ına, formülüne, adına ve kullanım alanlarına bakarak ait olduğu filtre gruplarını (sıfır ya da daha fazla) döner. |
 | `asScienceCompound(compound)` | Katalog bileşiğinden çevrimdışı kullanım için `/api/v2` biçiminde asgari bir bilim kaydı (adlar, PubChem bağlantısı, mol kütlesi, bileşim, kaynak bilgisi) üretir. |
+
+### `web-app/src/services/priceStream.ts`
+Canlı fiyat akışının React'siz ve tarayıcı nesnesi kullanmayan çekirdeği: kareyi okur, satırlara uygular ve bağlantıyı yönetir. Bağlantı, sekme görünürlüğü ve zamanlayıcılar dışarıdan verilir, bu yüzden kurallar testte elle oynatılır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `applyQuotes(rows, quotes)` | Karede adı geçen satırların `last`, `bid`, `ask` ve `change24hPct` alanlarını değiştirip yeni liste döner (sembol büyük/küçük harfe bakmadan eşlenir); hiçbir satır geçmiyorsa aynı listeyi döner, böylece başka elementlerin karesi yeniden çizim yapmaz. |
+| `applyElementPrices(elements, quotes)` | Karede adı geçen elementlerin `currentPrice` ve `pricePerGram` değerini yeni son fiyat yapar; hiçbiri geçmiyorsa aynı listeyi döner. |
+| `parseFrame(data)` | `prices` olayının gövdesini okur; sembolü ya da sayıları bozuk kalemi atar, metin kare değilse ya da kalem kalmadıysa `null` döner. 24 saatlik değişim yoksa `null` sayılır. |
+| `createPriceStream(deps)` | Sekmedeki bütün aboneler için tek bağlantı yönetir. Bağlantı yalnız en az bir abone varken ve sekme görünürken açıktır. `ready`, `ping` ya da `prices` gelince akış canlı sayılır. Kopan bağlantıyı tarayıcı kendisi yeniden kurar; sunucunun reddettiği (429, 503) ya da 45 sn (`SILENT_AFTER_MS`) sessiz kalan bağlantı 10, 30, sonra 60 sn (`REOPEN_AFTER_MS`) bekleyip yeniden açılır. `subscribe`, `onStatus` ve `isLive` döner. |
+| `PriceQuote` / `PriceFrame` / `StreamSource` / `PriceStreamDeps` / `PriceStream` (tipler) | Karedeki tek fiyat, karenin gövdesi, `EventSource`'un kullanılan kısmı, tarayıcıdan istenenler ve akışın dışarıya açtığı üç fonksiyon. |
 
 ### `web-app/src/services/elementData.ts`
 118 elementin tablo konumunu taşıyan çevrimdışı tohum listesi ve aile etiketleri. Uygulamadaki tek aile yardımcıları (`familyOf`, `familyColor`) ve gateway'den gelen canlı satırları bu tohumun üzerine bindiren birleştirici de burada.
@@ -860,7 +880,7 @@ E-posta ve şifreyle giriş; başarıda `?returnTo` adresine (yalnız aynı kök
 | Fonksiyon | Ne yapar |
 |---|---|
 | `holdingsOf(state, symbol)` | Satış formu için bir elementin varlıklarını döner: yüklenirken `null`, kasa yüklenemediyse boş liste. |
-| `Market()` | Tahtayı ve hareketlileri 20 sn'de bir yükler (aralığı `QuoteBoard`'a `pollMs` olarak verir); satış taslağı Hesabım'daki "Sat" bağlantısının `location.state.slug` değeriyle (ör. NaCl), yoksa saf elementle (`ELEMENTAL_SLUG`) başlar; seçili elementin fiyat kartını ve varlıkları getirir; girişliyse cüzdan bakiyesini, satış formunu ve "Satış için seç" düğmeli varlık tablosunu, misafire satış için giriş bağlantısını gösterir. |
+| `Market()` | Tahtayı ve hareketlileri yükler, sonra canlı fiyat akışının her karesini ikisine de uygular (`applyQuotes`). Akış canlıyken tahtayı yalnız 60 sn'de bir yeniden okur (stok ve yeni hareketliler için) ve `QuoteBoard` başlığı "canlı" yazar; akış yokken 20 sn'de bir yükler (aralığı `QuoteBoard`'a `pollMs` olarak verir); satış taslağı Hesabım'daki "Sat" bağlantısının `location.state.slug` değeriyle (ör. NaCl), yoksa saf elementle (`ELEMENTAL_SLUG`) başlar; seçili elementin fiyat kartını ve varlıkları getirir; girişliyse cüzdan bakiyesini, satış formunu ve "Satış için seç" düğmeli varlık tablosunu, misafire satış için giriş bağlantısını gösterir. |
 | `loadBoard()` (`Market` içinde) | En çok hareket eden 16 elementi ve bütün piyasa tahtasını çeker; tahta hatasında durumu "error" yapar. |
 | `bidOf(symbol)` (`Market` içinde) | Bir sembolün tahtadaki satış (bid) fiyatını döner. |
 | `selectForSale(row)` (`Market` içinde) | Varlık satırının elementini seçer, satış taslağını o ürün ve en fazla 10 gramla doldurur ve fiyat kartını görünür alana kaydırır. |
@@ -903,7 +923,7 @@ Hesap açma; CAPTCHA yoksa doğrudan giriş yapıp `?returnTo` adresine döner (
 | Fonksiyon | Ne yapar |
 |---|---|
 | `PICKS` / `PACK_OPTIONS` (veri) | Hızlı seçilen elementler (AU, AG, CU, FE, C, NA, AL, PT) ve paket boyları (1, 10, 100 g). |
-| `Shop()` | Fiyat tahtasını 15 sn'de bir, siparişleri girişliyse 4 sn'de bir yükler; ürün kataloğunu seçili elemente ve aramaya göre süzer, sepeti özetler (ara toplam, stok aşımı, bakiye yetersizliği), ürün kartlarını, sepet panelini ve sipariş durumu tablosunu (misafire giriş çağrısı) çizer. |
+| `Shop()` | Fiyat tahtasını yükler ve canlı fiyat akışının karelerini ona uygular; akış canlıyken tahtayı 60 sn'de bir (stok için), akış yokken 15 sn'de bir yeniden okur. Siparişleri girişliyse 4 sn'de bir yükler; ürün kataloğunu seçili elemente ve aramaya göre süzer, sepeti özetler (ara toplam, stok aşımı, bakiye yetersizliği), ürün kartlarını, sepet panelini ve sipariş durumu tablosunu (misafire giriş çağrısı) çizer. |
 | `quoteOf(symbol)` (`Shop` içinde) | Bir elementin tahtadaki alış fiyatını ve stoğunu döner. |
 | `showElement(symbol)` (`Shop` içinde) | `null` gelirse süzgeci kaldırır ("Tümü"), değilse elementi seçip kataloğu yalnız onunla sınırlar. |
 | `addSku(sku)` (`Shop` içinde) | Ürünü seçili paket gramıyla sepete ekler ve "Sepete eklendi" bildirimi gösterir. |
@@ -1874,7 +1894,7 @@ Hesabın tuttuğu her şeyi (`GET /auth/export`) `elementapi-hesabim.json` olara
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `DeleteAccountSettings()` | Sonuçları anlatır ve `ConfirmDialog` içinde şifre ile "HESABIMI SİL" alanını ister; onay düğmesi ikisi de geçerli olana kadar kapalı kalır (ifade Türkçe büyük harfe çevrilerek karşılaştırılır, "hesabımı sil" de geçer). |
+| `DeleteAccountSettings()` | Sonuçları anlatır (kimlik verileri hemen silinir; cüzdan, sipariş ve kargo kayıtları da silinir, süren bir sipariş varsa yarım saat kadar sürebilir; teknik günlükler kalabilir) ve `ConfirmDialog` içinde şifre ile "HESABIMI SİL" alanını ister; onay düğmesi ikisi de geçerli olana kadar kapalı kalır (ifade Türkçe büyük harfe çevrilerek karşılaştırılır, "hesabımı sil" de geçer). |
 | `deleteAccount()` | `/auth/delete`'e şifre ve ifadeyi gönderir; başarısızsa reddedip pencereyi hatayla açık tutar; başarıda bu cihazdaki defteri `forgetLearning` ile siler, bildirim gösterir, oturumu kapatıp ana sayfaya gider. |
 | `resetOnClose(open)` | Pencere kapanınca şifre, onay metni ve sonucu temizler. |
 
@@ -1959,7 +1979,7 @@ KREDI demosu sayfalarının veri hook'ları: fiyat, varlıklar (holdings), sipar
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `useTicker(symbol)` | Bir sembolün anlık fiyatını açılışta, sembol değişince ve sekme görünürken 12 sn'de bir (`usePolling`) çeker; önceki sembole geç gelen cevabı atar ve yalnız bu sembolün fiyatını döndürür. |
+| `useTicker(symbol)` | Bir sembolün anlık fiyatını açılışta ve sembol değişince çeker. Canlı fiyat akışı açıkken son fiyat, alış, satış ve 24 saatlik değişimi karelerden alır ve ticker'ı yalnız 60 sn'de bir (24 saatlik aralık, hacim, grafik ve stok için) yeniden okur; akış yokken sekme görünürken 12 sn'de bir çeker (`useFallbackPolling`); önceki sembole geç gelen cevabı atar ve yalnız bu sembolün fiyatını döndürür. |
 | `fetchHoldings()` | Cüzdandaki sıfırdan büyük varlıkları alır, bileşik ürünlerin fiyat çarpanını `compoundService.get` ile toplar (saf element 1, bilinmeyen `null`). |
 | `useHoldings(enabled)` | Varlık durumunu (`loading`/`error`/`ready`) tutar, etkinse yükler; `reload` ve iskeleti yeniden gösterip yükleyen `retry` döndürür. |
 | `useOrders(enabled, pollMs, onUpdate)` | Kullanıcının siparişlerini sekme görünürken `pollMs` aralığıyla yoklar (saga adımları canlı görünür), her başarılı yoklamadan sonra `onUpdate` çağırır, başarısız yoklamada son iyi listeyi korur. |
@@ -2028,7 +2048,7 @@ Tüm elementlerin yoğun, sıralanabilir fiyat tablosu: sembol ve ad, son fiyat,
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `QuoteBoard({ rows, elements, loading, failed, pollMs, selectedSymbol, onSelect, onRetry })` | Başlık altında yenileme aralığını `pollMs`'ten yazar ("20 saniyede bir yenilenir"); arama kutusunu ve sıralama durumunu tutar, satırları `filterBoard` ve `sortBoard` ile (`useMemo`) hazırlar; yüklenirken iskelet, eşleşme yoksa "Aramayı temizle" düğmeli boş durum, son yenileme başarısızsa eski satırlar dururken uyarı gösterir. |
+| `QuoteBoard({ rows, elements, loading, failed, pollMs, live, selectedSymbol, onSelect, onRetry })` | Başlık altında `live` doğruysa "canlı", değilse yenileme aralığını `pollMs`'ten yazar ("20 saniyede bir yenilenir"); arama kutusunu ve sıralama durumunu tutar, satırları `filterBoard` ve `sortBoard` ile (`useMemo`) hazırlar; yüklenirken iskelet, eşleşme yoksa "Aramayı temizle" düğmeli boş durum, son yenileme başarısızsa eski satırlar dururken uyarı gösterir. |
 | `changeSort(key)` | Sıralamayı `nextSort` ile günceller. |
 | `QuoteTable({ rows, elements, sort, onSort, selectedSymbol, onSelect })` | Satırları yüksekliği sınırlı, başlığı yapışık bir kaydırıcıda çizer; satırın tamamını kaplayan (`::after`) basılı/basılı değil düğmeyle tıklanan satırı seçer; telefonda alış/satış sütunlarını gizler. |
 | `SortableHead({ column, sort, onSort, numeric, className, children })` | Tıklanınca tabloyu o sütuna göre sıralayan başlık hücresi; yönü okla gösterir ve `aria-sort` ile ekran okuyucuya söyler. |
@@ -2086,9 +2106,10 @@ Hesabın webhook paneli: fiyat ve sipariş olayları için HMAC gizli anahtarlı
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `WebhooksPanel()` | Adres ve gizli anahtar formunu, her webhook'a verilen `order.updated` olay rozetini, hata kutusunu ve listeyi çizer; imzanın `X-Element-Signature` HMAC-SHA256 olduğunu yazar. |
+| `EVENT_OPTIONS` / `DEFAULT_EVENTS` | Seçilebilen olaylar (`order.updated`, `price.updated`) ve yeni webhook için baştan seçili gelen olay (`order.updated`). |
+| `WebhooksPanel()` | Adres ve gizli anahtar formunu, olay seçimini (çoklu çip; hiçbiri seçili değilse "En az bir olay seç." hatası ve istek gitmez), hata kutusunu ve listeyi çizer; imzanın `X-Element-Signature` HMAC-SHA256 olduğunu yazar. Kayıttan sonra seçim varsayılana döner. |
 | `reload()` | `webhookService.list()` ile webhook'ları yükler. |
-| `register(event)` | Adresi `webhookUrlProblem` ile denetler; uygunsa `webhookService.create` ile kaydeder, bildirim gösterir, formu temizleyip listeyi yeniler. |
+| `register(event)` | Adresi `webhookUrlProblem` ile denetler ve en az bir olay seçildiğine bakar; uygunsa seçilen olaylarla `webhookService.create` çağırır, bildirim gösterir, formu temizleyip listeyi yeniler. |
 | `remove(hook)` | Webhook'u siler; hatada bildirim gösterip reddeder (onay penceresi açık kalır), başarıda listeyi yeniler. |
 | `HookList({ state, onRetry, onRemove })` | Yüklenirken iskelet, hatada "Yeniden dene", boşken not, doluyken adres ve olaylarla listeyi çizer; her satıra onaylı "Sil" düğmesi koyar. |
 
@@ -2098,8 +2119,8 @@ API dokümanlarının anahtarlı v1 bölümleri: kimlik doğrulama ve webhook'la
 | Fonksiyon | Ne yapar |
 |---|---|
 | `KeyedEndpointsSection()` | `#v1-auth` bölümünde `X-API-Key` başlığını, anahtarın hesap sayfasında üretildiğini, anahtar başına saniyede 1 ile 10 arası istek sınırını ve `X-RateLimit-*` başlıklarını, anahtarın koda değil `API_KEY_ENV` ortam değişkenine konması gerektiğini anlatır. |
-| `WEBHOOK_EVENTS` | Gerçekten gönderilen tek webhook olayı ve gövdesi: `order.updated` (API `price.updated` adını da kabul eder ama o olay hiç gönderilmez). |
-| `WebhooksSection()` | `#webhooks` bölümünde olay tablosunu ve alıcı kurallarını listeler: `X-Element-Signature` HMAC-SHA256 imzası, 5 dakikadan eski `Timestamp`'i reddetme, `OrderId + Status` tekrarını yok sayma, yalnız herkese açık HTTPS adresi, hesap başına en çok 10 webhook ve 10 sn sonra bir yeniden deneme. |
+| `WEBHOOK_EVENTS` | Gönderilen iki webhook olayı ve gövdeleri: `order.updated` ve `price.updated`. |
+| `WebhooksSection()` | `#webhooks` bölümünde olay tablosunu ve alıcı kurallarını listeler: `X-Element-Signature` HMAC-SHA256 imzası, 5 dakikadan eski `Timestamp`'i reddetme, `OrderId + Status` tekrarını yok sayma ve tekrarın aynı `X-Element-Delivery` başlığını taşıması, `price.updated`'in yaklaşık 15 saniyede bir tek denemeyle gelmesi ve art arda 3 kez yanıt vermeyen adresin 10 dakika atlanması, yalnız herkese açık HTTPS adresi, hesap başına en çok 10 webhook ve başarısız `order.updated` için 10 sn sonra bir yeniden deneme. |
 
 ### `web-app/src/components/developer/ApiFacts.tsx`
 Bir v2 istemcisinin bilmesi gereken altı kural.
@@ -2424,7 +2445,7 @@ Kod `import.meta.env.DEV` değerini de okur: geliştirme sunucusunda `/_ui` rota
 
 ## Testler
 
-Birim testleri `tests/*.test.mjs` altındaki 23 dosyadır ve Node'un yerleşik test koşucusuyla (`node --experimental-strip-types --test`) çalışır; testler `.ts` kaynaklarını doğrudan içe aktarır. `npm test` önce şemaları ve `guide.json`'u yeniden yazar. Bir kısmı saf fonksiyonları sınar, bir kısmı kaynak dosyanın metnini okuyup sayfa sözleşmesini (rota yolu, `noindex`, eski sınıf adlarının yokluğu) denetler. Konulara göre:
+Birim testleri `tests/*.test.mjs` altındaki 24 dosyadır ve Node'un yerleşik test koşucusuyla (`node --experimental-strip-types --test`) çalışır; testler `.ts` kaynaklarını doğrudan içe aktarır. `npm test` önce şemaları ve `guide.json`'u yeniden yazar. Bir kısmı saf fonksiyonları sınar, bir kısmı kaynak dosyanın metnini okuyup sayfa sözleşmesini (rota yolu, `noindex`, eski sınıf adlarının yokluğu) denetler. Konulara göre:
 
 - Sistem kılavuzu (`system-guide.test.mjs`): ayrıştırıcının tablo satırını yalnız kaçırılmamış dikey çizgilerden böldüğünü (`\|` hücrede kalır), satır içi kod/kalın/bağlantıyı, başlık-özet-özellik tablosunu, olmayan sayfaya bağlantının düz metne döndüğünü, listeleri, kod haritası dosyalarını ve kod bloklarını, ilk `##`'den önceki metnin dosya:satır hatasıyla reddedildiğini denetler; ayrıca gerçek `docs/kilavuz` sayfalarının hepsinin ayrıştığını, her servis sayfasında özet, en az dört özellik ve amaçlı dosyalardan oluşan kod haritası bulunduğunu, bağlantıların benzersiz olduğunu ve aramanın `createOrderWithSaga` fonksiyonunu bulduğunu doğrular.
 - Periyodik tablo, kayıtlar, bileşikler: `periodic-swatches.test.mjs` (118 elementlik tohum ve `rawElements` metni, f-bloğunun 8. ve 9. satırlara ayrılması, aile jetonları ve `familyOf`'un yalnız bilinen aileleri kabul etmesi, gateway kategorisi eşlemesi, gezgin yerleşimi, Türkçe katlamalı arama, Enter ile tam eşleşme, tabloda ve kartlarda klavye gezinmesi ve tek Tab durağı, renk mercekleri ve aile merceğinde değer yazılmaması), `museum-preview-dialog.test.mjs` (önizleme penceresinin genişliği, adlı kapatma düğmesi, kendi içinde kayması, odağı karoya geri vermesi; kayıtların tam sayfa yüklemeden açılması, `data-symbol`, tek başlık), `record-detail.test.mjs` (boş değerin sıfır sayılmaması, bölüm listesi ve sayaçları, alan süzme, kafes `c` ile Celsius ayrımı, Türkçe sayı biçimi, JSON'un CodeBlock ile gösterilmesi, `#geometry` bağlantısı, bulunamadı ve hata görünümlerinde `noindex`), `compounds-grid.test.mjs` (bileşik süzgecinde aksansız Türkçe ad, İngilizce ad, formül ve PubChem CID araması, grupla birleşme; yapı küçük resminin mürekkep sınırı, yakınlaştırma, sığdırma ve ortalama; kayıt sayfasının hiç küçültmeyen kare levhası), `element-photos.test.mjs` (75 seçilmiş fotoğraf, Pm/Tc/H'nin bilerek boş kalması, önemli örneklerin dosyasının diskte ve katalogla eşit olması, S/Ga/Hg seçimleri).
@@ -2433,7 +2454,7 @@ Birim testleri `tests/*.test.mjs` altındaki 23 dosyadır ve Node'un yerleşik t
 - İçerik sayfaları: `product-landing-css.test.mjs` (adı eskidir, artık CSS denetlemez: açılış sloganı, kristal görsel, WebSite JSON-LD, sayıların `coverage.json`'dan okunması, jeton kullanımı ve API örneğinin paketteki Fe kaydıyla eşleşmesi), `about-page.test.mjs` (tasarım sistemi, SEO yolu, açıklanan her sayfaya bağlantı, dürüst sınırlar), `guide-cards.test.mjs` (el kitabının laboratuvar, oyun ve deftere derin bağlantıları, hesaplar kapalıyken hesap sayfasına göndermemesi, laboratuvarı bugünkü hâliyle anlatması; sözlükte benzersiz bağlantılar, Türkçe alfabe sırası ve hesaplar kapalıyken `/demo`'ya yönlendirme).
 - Geliştirici sayfaları (`docs-auth-chrome.test.mjs`): deneme alanında 304'ün not olarak gösterilmesi, açık API için anahtarsız, v1 için anahtarı ortam değişkeninden okuyan kod örnekleri, durum kodu tonları, `lib/http.ts` çekirdeği (`abortAfter`'ın zaman aşımında `TimeoutError` vermesi ve çağıranın iptalini iletmesi; `fetchJson`'un JSON gönderip okuması, düz metin hata gövdesini `text`'te tutması ve zaman aşımında `isTimeout`'un tanıdığı hatayla reddetmesi), JSON renklendirmesinin işaretlemeyi kaçırması, API sayfalarının SEO'su, CodeBlock kullanımı, korunan bağlantılar ve deneme sayacı.
 - Hesap, güvenlik, gizlilik: `safe-return-to.test.mjs` (`returnTo`'nun yalnız aynı kökenli yolu kabul etmesi), `captcha-config.test.mjs` (Turnstile'ın `VITE_CAPTCHA_SITE_KEY`'e bağlı, açık temalı olması, giriş ve kaydın `captchaToken` göndermesi ve sunucu captcha beklerken uyarması), `feedback-void-chrome.test.mjs` (tanılamanın onaydan önce hiçbir şey yazmaması, onay geri alınınca silinmesi, e-posta gibi serbest metni saklamaması; geri bildirim sayfasının ağ çağrısı yapmayıp yalnız JSON indirmesi).
-- KREDI demosu: `commerce-model.test.mjs` (fiyat panosu sıralama ve süzme, işaretli Türkçe yüzdeler, ürün tanımları, varlık değerinin bid × çarpan olması ve imkânsız satışın engellenmesi, saga durumundan ilerleme ve rozet tonu, sepette ask × çarpan fiyatı ve stok aşımı, anahtar maskeleme ve yalnız https webhook adresi), `demo-vitrin-chrome.test.mjs` (demo sayfasının sanal kredi olduğunu açıkça söylemesi ve bağlantıları, ticaret sayfalarının tek PageHeader'lı ortak çerçevesi, SEO yolları, hesap sayfasının `noindex` olması, eski CSS ve satır içi stil olmaması).
+- KREDI demosu: `commerce-model.test.mjs` (fiyat panosu sıralama ve süzme, işaretli Türkçe yüzdeler, ürün tanımları, varlık değerinin bid × çarpan olması ve imkânsız satışın engellenmesi, saga durumundan ilerleme ve rozet tonu, sepette ask × çarpan fiyatı ve stok aşımı, anahtar maskeleme ve yalnız https webhook adresi), `demo-vitrin-chrome.test.mjs` (demo sayfasının sanal kredi olduğunu açıkça söylemesi ve bağlantıları, ticaret sayfalarının tek PageHeader'lı ortak çerçevesi, SEO yolları, hesap sayfasının `noindex` olması, eski CSS ve satır içi stil olmaması). `price-stream.test.mjs` canlı fiyat akışını tarayıcı olmadan dener (sahte `EventSource`, elle ilerletilen zamanlayıcılar): kare yalnız adı geçen satırların fiyat alanlarını değiştirir ve hiçbir satır geçmiyorsa aynı listeyi döner; bozuk kalem atılır, kare olmayan metin `null` olur; bütün aboneler tek bağlantıyı paylaşır ve son abone ayrılınca bağlantı kapanır; akış `ready` gelince canlı sayılır ve her kare her aboneye gider; tarayıcı kopan bağlantıyı yeniden kurarken ikinci bağlantı açılmaz; sunucu reddedince 10, 30, 60 sn bekleyip yeniden denenir; 45 sn sessiz kalan bağlantı bırakılır; gizli sekmede bağlantı kapanır, sekme görününce açılır; `EventSource` yoksa akış hiç canlı olmaz ve sayfalar yoklamayı sürdürür.
 - SEO (`seo-static.test.mjs`): `robots.txt` ve `sitemap.xml`'deki `__SITE_URL__` yer tutucusu ve kapalı yollar, `index.html`'deki Open Graph, Twitter ve JSON-LD etiketleri, `og.jpg`, `index.html`'deki `theme-color`'ın tuval rengi (`#f9fafb`) olması, giriş ve hesap sayfalarında `noindex`.
 
 Tarayıcı testleri Playwright ile üç yapılandırmada koşar:

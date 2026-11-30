@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\..\catalog-service\Element.Services.Element.API\Element.Services.Element.API.csproj" />
     <ProjectReference Include="..\..\..\identity-service\Element.Services.Identity.API\Element.Services.Identity.API.csproj" />
     <ProjectReference Include="..\..\..\shipment-service\Element.Services.Shipment.API\Element.Services.Shipment.API.csproj" />
+    <ProjectReference Include="..\..\..\notification-service\Element.Services.Notification.API\Element.Services.Notification.API.csproj" />
   </ItemGroup>
 
 </Project>

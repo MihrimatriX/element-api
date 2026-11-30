@@ -146,9 +146,17 @@ services:
       # Empty = Turnstile off. Set with VITE_CAPTCHA_SITE_KEY for public prod.
       CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY:-}
       JwtSettings__Secret: ${JWT_SECRET:-ChangeMeInProduction_UseLongRandomSecretKey123!}
+      # Only for UserDeletedEvent (account deletion). Sign-in works without the broker; the event waits in the outbox.
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Port: "5672"
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
     depends_on:
       postgres:
         condition: service_healthy
+      # Started, not healthy: identity must come up even while the broker is still booting or down.
+      rabbitmq:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 15s

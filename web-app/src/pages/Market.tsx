@@ -14,11 +14,15 @@ import Seo from "../components/Seo";
 import { WELCOME_CREDIT } from "../config";
 import { useCommerce } from "../context/commerce";
 import { useSelectedElement } from "../context/selection";
-import { usePolling } from "../hooks/usePolling";
+import { useFallbackPolling } from "../hooks/usePolling";
+import { usePriceStream } from "../hooks/usePriceStream";
 import { formatFixed } from "../lib/format";
 import { ELEMENTAL_SLUG, elementService, type BoardRow } from "../services/api";
+import { applyQuotes } from "../services/priceStream";
 
 const BOARD_POLL_MS = 20_000;
+/** While the live stream delivers the prices, the board is re-read only for what the stream lacks (stock, new movers). */
+const BOARD_RESYNC_MS = 60_000;
 const MOVERS_LIMIT = 16;
 
 /** Holdings of one element for the sell form: `null` while loading, empty when the vault failed to load. */
@@ -60,7 +64,11 @@ export default function Market() {
       () => setBoardStatus("error"),
     );
   };
-  usePolling(loadBoard, BOARD_POLL_MS);
+  const live = usePriceStream((frame) => {
+    setBoard((rows) => applyQuotes(rows, frame.prices));
+    setMovers((rows) => applyQuotes(rows, frame.prices));
+  });
+  useFallbackPolling(loadBoard, { live, pollMs: BOARD_POLL_MS, resyncMs: BOARD_RESYNC_MS });
 
   const bidBySymbol = useMemo(
     () => new Map(board.map((row) => [row.symbol.toUpperCase(), row.bid])),
@@ -119,6 +127,7 @@ export default function Market() {
           loading={boardStatus === "loading"}
           failed={boardStatus === "error"}
           pollMs={BOARD_POLL_MS}
+          live={live}
           selectedSymbol={selectedSymbol}
           onSelect={setSelectedSymbol}
           onRetry={loadBoard}

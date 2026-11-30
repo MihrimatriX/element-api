@@ -22,6 +22,7 @@ public sealed class AccountSecurityController(
     IConfiguration configuration,
     IdentityAppDbContext database,
     ApiKeyService apiKeyService,
+    AccountErasureService accountErasure,
     ICaptchaVerifier captchaVerifier,
     ILogger<AccountSecurityController> logger) : ControllerBase
 {
@@ -31,7 +32,7 @@ public sealed class AccountSecurityController(
     private const string DeleteConfirmationPhrase = "HESABIMI SİL";
 
     private const string ExportScopeNote =
-        "Identity and learning data. Simulation wallet, orders and shipments are separate technical records.";
+        "Identity and learning data. The simulation wallet, orders and shipments are kept by other services and are not in this file; deleting the account deletes them too.";
 
     private const string InvalidVerificationLinkMessage = "Doğrulama bağlantısı geçersiz veya süresi dolmuş.";
     private const string WrongDeleteConfirmationMessage = "Şifre veya silme onayı yanlış.";
@@ -104,7 +105,8 @@ public sealed class AccountSecurityController(
     }
 
     /// <summary>
-    /// Deletes the account once the confirmation phrase and the password match; keys, webhooks and progress cascade with it.
+    /// Deletes the account once the confirmation phrase and the password match; keys, webhooks and progress cascade with it,
+    /// and the deletion is announced to the services that keep the wallet, the orders and the shipments.
     /// Wrong passwords count toward the login lockout (429 once locked).
     /// </summary>
     [Authorize, HttpPost("delete")]
@@ -126,13 +128,16 @@ public sealed class AccountSecurityController(
             return problem;
         }
 
-        var result = await userManager.DeleteAsync(user);
+        var result = await accountErasure.DeleteAsync(user);
         if (!result.Succeeded)
         {
             return this.ProblemWithMessage(StatusCodes.Status409Conflict, "Hesap silinemedi. Yeniden deneyebilirsin.");
         }
 
-        return Ok(new { message = "Hesabın ve öğrenme kayıtların silindi. Oturumların ve API anahtarların kapatıldı." });
+        return Ok(new
+        {
+            message = "Hesabın ve öğrenme kayıtların silindi. Oturumların ve API anahtarların kapatıldı. Cüzdan, sipariş ve kargo kayıtların da siliniyor.",
+        });
     }
 
     /// <summary>Tells the web app which optional features (mail recovery, e-mail verification, captcha) this deployment has.</summary>

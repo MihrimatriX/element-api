@@ -436,7 +436,7 @@ Değişen yollardan hangi CI işlerinin gerektiğini çıkarır.
 | (ana akış) | `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
 
 ### `docker-compose.yml`
-Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz.
+Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz. Identity'ye hesap silme duyurusu için `RabbitMQ__*` ayarları verilir ve RabbitMQ'ya `service_started` koşuluyla bağlanır (`service_healthy` değil): broker açılırken ya da kapalıyken de identity ayağa kalkmalıdır, duyurular outbox'ta bekler.
 
 ### `docker-compose.public.yml`
 Public overlay: bütün host portlarını kapatır, Production ayarlarını ve zorunlu sırları (`${VAR:?}`; `INTERNAL_API_KEY` shipment'a da verilir) ister, wallet'a `ELEMENT_ENV` geçirir (zayıf sır korumasının prod'u tanıması için), yalnız Caddy'yi (80/443 veya CADDY_HTTP_PORT/CADDY_HTTPS_PORT) yayınlar. Caddy web-app ve gateway'in yalnız "başladı" olmasını bekler, log'ları 3×10 MB ile döner; volume'lar caddy_data, caddy_config.
@@ -613,7 +613,7 @@ Hesap özellikleri: öğrenme ilerlemesi, kilitleme, şifre değiştirme/sıfır
 | `CapturingMailer.SendAsync(...)` / `CapturingMailer.Token` / `CapturingMailer.Count` | Son e-postayı saklar, gönderim sayısını tutar ve içindeki linkten token'ı çıkarır. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/OrderServiceIntegrationTests.cs`
-Gerçek Node sipariş servisi: sahiplik, yetki ve sağlık. Cüzdan davranışı wallet-service'te olduğu için `WalletServiceIntegrationTests` içinde test edilir.
+Gerçek Node sipariş servisi: sahiplik, yetki, sağlık ve hesap silme. Cüzdan davranışı wallet-service'te olduğu için `WalletServiceIntegrationTests` içinde test edilir.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -621,6 +621,8 @@ Gerçek Node sipariş servisi: sahiplik, yetki ve sağlık. Cüzdan davranışı
 | `PostOrder_WithoutUser_Returns401()` | Kullanıcısız siparişin 401 aldığını doğrular. |
 | `GetOrder_WrongUser_Returns404()` | Başkasının siparişinin 404, kendi siparişinin 200 döndüğünü doğrular. |
 | `Health_ReturnsHealthy_WhenDependenciesUp()` | `/health` ucunun sağlıklı cevap verdiğini doğrular. |
+| `DeletedAccount_LosesItsFinishedOrders_AndAnOrderInFlightStays()` | Bir müşteriye Completed, Failed ve Shipping siparişleri yazar, `UserDeletedEvent` yayınlar; bitmiş iki siparişin silindiğini, süren siparişin ve başka müşterinin siparişinin kaldığını doğrular. |
+| `OrdersOfAsync(host, customerId)` | Müşterinin siparişlerini API'den okur. |
 | `InsertOrderAsync(orderId, customerId, status)` | API'yi atlayıp sipariş tablosuna 1 g altın siparişi yazar. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/SagaFlowIntegrationTests.cs`
@@ -635,13 +637,18 @@ Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sını
 | `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
-Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç ve masaya satış sınırı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
+Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, masaya satış sınırı ve gerçek identity-service'in sildiği hesabın cüzdanı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
+| `DeletedAccount_LosesItsWallet_WhenIdentityServiceAnnouncesIt()` | Aynı broker'a bağlı gerçek identity-service'te iki hesap açar, ikisinin cüzdanını oluşturur ve birini API'den siler; MassTransit'in yayınladığı `UserDeletedEvent`'i Java dinleyicisinin okuyup o hesabın cüzdan ve defter satırlarını sildiğini, diğer hesabınkilerin kaldığını doğrular. |
 | `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
 | `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |
+| `WalletRowsOfAsync(userId)` | Wallet veritabanında kullanıcıyı anan cüzdan, varlık ve defter satırlarını sayar. |
+| `CreateIdentityFactory()` | Wallet'ın kullandığı Postgres ve RabbitMQ konteynerlerine bağlı identity test sunucusunu kurar. |
+| `RegisterAsync(client)` | Bir hesap açıp oturum açar; kullanıcı numarasını identity veritabanından okur. |
+| `DeleteAccountAsync(client, token)` | `POST /api/v1/auth/delete` çağrısını parola ve onay cümlesiyle yapar. |
 
 Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (editoryal metinler), `deploy/data/atlas-media.json` (medya manifesti) ve `deploy/data/atlas-photo-selections.json` (küratör fotoğraf seçimleri) yukarıdaki atlas script'lerinin girdi/çıktısıdır; `deploy/jenkins/` gece işi ve Job DSL tanımlarını tutar.
 

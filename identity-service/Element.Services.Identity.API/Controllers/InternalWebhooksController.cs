@@ -11,15 +11,23 @@ public class InternalWebhooksController(IdentityAppDbContext database, IConfigur
 {
     private const string OrderUpdatedEvent = "order.updated";
 
-    /// <summary>The notification service delivers to at most this many hooks per event.</summary>
-    private const int MaxDeliveredSubscriptions = 10;
+    /// <summary>Rows in one page when the caller does not ask for a size.</summary>
+    public const int DefaultPageSize = 100;
+
+    /// <summary>The largest page a caller can ask for.</summary>
+    public const int MaxPageSize = 200;
 
     /// <summary>
-    /// Lists up to 10 active subscriptions (URL, signing secret, events) for an event, oldest first;
-    /// requires the INTERNAL_API_KEY header.
+    /// Lists one page of the active subscriptions (id, URL, signing secret, events) for an event, ordered by id;
+    /// requires the INTERNAL_API_KEY header. The next page starts after the last id of this one
+    /// (<paramref name="after"/>); a page shorter than <paramref name="limit"/> is the last one.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? @event, [FromQuery] Guid? customerId)
+    public async Task<IActionResult> List(
+        [FromQuery] string? @event,
+        [FromQuery] Guid? customerId,
+        [FromQuery] Guid? after,
+        [FromQuery] int? limit)
     {
         if (!InternalApiKey.IsAuthorized(Request, configuration))
         {
@@ -47,13 +55,21 @@ public class InternalWebhooksController(IdentityAppDbContext database, IConfigur
             subscriptions = subscriptions.Where(subscription => subscription.Events.ToLower().Contains(normalizedEvent));
         }
 
-        // ponytail: for broadcast price.updated this is 10 platform-wide (oldest first);
-        // page or fan out per user before price.updated is ever published.
+        // Keyset paging on the primary key: a page costs the same wherever it starts, and a subscription
+        // added or removed while the caller walks the pages cannot put a row into two pages.
+        if (after is { } lastSeen)
+        {
+            subscriptions = subscriptions.Where(subscription => subscription.Id.CompareTo(lastSeen) > 0);
+        }
+
         var rows = await subscriptions
-            .OrderBy(subscription => subscription.CreatedAt)
-            .Take(MaxDeliveredSubscriptions)
-            .Select(subscription => new { subscription.Url, subscription.Secret, events = subscription.Events })
+            .OrderBy(subscription => subscription.Id)
+            .Take(PageSize(limit))
+            .Select(subscription => new { subscription.Id, subscription.Url, subscription.Secret, events = subscription.Events })
             .ToListAsync();
         return Ok(rows);
     }
+
+    /// <summary>The page size for a requested <paramref name="limit"/>: the default when absent, otherwise between 1 and <see cref="MaxPageSize"/>.</summary>
+    public static int PageSize(int? limit) => limit is { } requested ? Math.Clamp(requested, 1, MaxPageSize) : DefaultPageSize;
 }

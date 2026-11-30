@@ -9,7 +9,7 @@ Kapı genel listeyi dışarı açmaz; takip sorgusu anahtar ister. Worker kuyruk
 | **Port** | `5004` |
 | **Teknoloji** | .NET 10, MassTransit |
 | **Veri** | Postgres `element_shipment_db` · RabbitMQ |
-| **Komşular** | order (ShipmentRequested, Dispatched) · gateway (track, API anahtarı) |
+| **Komşular** | order (ShipmentRequested, Dispatched) · identity (UserDeleted) · gateway (track, API anahtarı) |
 
 ## Bu kutu ne yapar?
 
@@ -17,6 +17,8 @@ Kapı genel listeyi dışarı açmaz; takip sorgusu anahtar ister. Worker kuyruk
 2. Bu worker kayıt açar ve takip numarası üretir (`TRK-` + 16 hex, 64 bit rastgele). Her sipariş için tek kayıt olur (`OrderId` unique index); aynı istek iki kez gelirse ilk kaydın sonucu yeniden yayınlanır.
 3. `ShipmentDispatchedEvent` yayınlar ve order saga’sı Completed durumuna geçer.
 4. Ardından inventory’deki kalıcı düşüm, wallet holdings güncellemesi ve catalog fiyat nudge’ı ayrı event’lerle yürür.
+
+Hesap silinince identity `UserDeletedEvent` yayınlar (iki kez: silme anında ve yaklaşık yarım saat sonra). Bu servis `shipment-user-deleted` kuyruğundan alır ve o müşterinin kargo kayıtlarını siler; tekrar zararsızdır.
 
 REST uçları (doğrudan `:5004` üzerinden veya kapıdaki track ucuyla):
 
@@ -34,6 +36,7 @@ Adrese mal göndermez. Ödeme almaz (wallet). Bildirim göndermez (o iş notific
 
 ```
 order --ShipmentRequested--> shipment --ShipmentDispatched--> order
+identity --UserDeleted--> shipment (o müşterinin kayıtları silinir)
 istemci --API key--> gateway --> GET …/shipments/track/{no}
 ```
 

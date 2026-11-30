@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 interface PollingOptions {
   /** Polling runs only while true. Default `true`. */
@@ -37,4 +37,32 @@ export function usePolling(
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [enabled, intervalMs]);
+}
+
+interface FallbackPollingOptions {
+  /** True while something else (the live price stream) keeps the data current. */
+  live: boolean;
+  /** Pace while not live. */
+  pollMs: number;
+  /** Pace while live: often enough to pick up what the stream does not carry. */
+  resyncMs: number;
+}
+
+/**
+ * Polls like `usePolling` every `pollMs`, but while `live` is true the callback runs
+ * only once per `resyncMs`. Going live does not trigger a call (the data was just read),
+ * and losing the stream costs at most one `pollMs` before polling takes over again.
+ */
+export function useFallbackPolling(
+  callback: () => void,
+  { live, pollMs, resyncMs }: FallbackPollingOptions,
+): void {
+  const lastRun = useRef(0);
+
+  usePolling(() => {
+    const now = Date.now();
+    if (live && now - lastRun.current < resyncMs) return;
+    lastRun.current = now;
+    callback();
+  }, pollMs);
 }

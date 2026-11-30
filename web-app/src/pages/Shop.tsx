@@ -21,7 +21,8 @@ import Seo from "../components/Seo";
 import { WELCOME_CREDIT } from "../config";
 import { useCommerce } from "../context/commerce";
 import { useSelectedElement } from "../context/selection";
-import { usePolling } from "../hooks/usePolling";
+import { useFallbackPolling } from "../hooks/usePolling";
+import { usePriceStream } from "../hooks/usePriceStream";
 import { formatFixed } from "../lib/format";
 import { ApiHttpError } from "../lib/http";
 import { matchesSearch } from "../lib/text";
@@ -32,12 +33,15 @@ import {
   type BoardRow,
   type CompoundSku,
 } from "../services/api";
+import { applyQuotes } from "../services/priceStream";
 
 const PICKS = ["AU", "AG", "CU", "FE", "C", "NA", "AL", "PT"];
 const PACKS = ["1", "10", "100"] as const;
 type Pack = (typeof PACKS)[number];
 const PACK_OPTIONS = PACKS.map((grams) => ({ value: grams, label: `${grams} g` }));
 const BOARD_POLL_MS = 15_000;
+/** While the live stream delivers the prices, the board is re-read only for the stock. */
+const BOARD_RESYNC_MS = 60_000;
 const ORDERS_POLL_MS = 4_000;
 
 /**
@@ -62,12 +66,16 @@ export default function Shop() {
   const [submitting, setSubmitting] = useState(false);
   const [checkoutNote, setCheckoutNote] = useState("");
 
-  usePolling(() => {
-    elementService.getBoard().then(
-      (rows) => setBoard(rows ?? []),
-      () => setBoard([]),
-    );
-  }, BOARD_POLL_MS);
+  const live = usePriceStream((frame) => setBoard((rows) => applyQuotes(rows, frame.prices)));
+  useFallbackPolling(
+    () => {
+      elementService.getBoard().then(
+        (rows) => setBoard(rows ?? []),
+        () => setBoard([]),
+      );
+    },
+    { live, pollMs: BOARD_POLL_MS, resyncMs: BOARD_RESYNC_MS },
+  );
 
   const quoteOf = (symbol: string) => quoteFor(board, elements, symbol);
   const filterSymbol = onlySelected ? selectedSymbol : null;

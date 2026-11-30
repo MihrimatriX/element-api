@@ -37,6 +37,12 @@ These processes exit in prod when `INTERNAL_API_KEY` is weak: order-service (`NO
 
 - [ ] First deploy that includes the RabbitMQ 4.4 image: follow [runbooks/RABBITMQ-4.md](./runbooks/RABBITMQ-4.md). Check that the queues are empty before running `server-up.sh`; the broker starts empty on a new volume.
 
+## One-time: account deletion reaches every service
+
+- [ ] First deploy that includes `UserDeletedEvent` ([adr/0006](./adr/0006-account-deletion-reaches-every-service.md)): deploy the whole stack in one go, so wallet, order and shipment are bound to the event before identity publishes one. identity-service now reads `RabbitMQ__*` from compose and applies one additive migration (`AccountErasures` plus the MassTransit outbox tables).
+- [ ] Afterwards `rabbitmqctl list_queues name messages consumers` shows `shipment-user-deleted` with a consumer, and `rabbitmqctl list_bindings | grep UserDeletedEvent` lists `wallet-service`, `order-service-saga` and `shipment-user-deleted`.
+- [ ] Accounts deleted before this deploy were never announced. Their wallet, order and shipment rows stay until someone removes them by hand.
+
 ## Captcha / SMTP / DNS
 
 - [ ] Turnstile: [ops/TURNSTILE.md](./ops/TURNSTILE.md). Empty means off (OK for beta)

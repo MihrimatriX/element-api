@@ -4,11 +4,11 @@
 
 | Özellik | Değer |
 |---|---|
-| Teknoloji | .NET 10, ASP.NET Core, ASP.NET Identity, EF Core (Npgsql), JWT |
+| Teknoloji | .NET 10, ASP.NET Core, ASP.NET Identity, EF Core (Npgsql), JWT, MassTransit + RabbitMQ |
 | Port | `5001` (Docker host) → konteyner içinde `8080`; `dotnet run` ile `5268` |
 | Klasör | `identity-service/` |
-| Veri | PostgreSQL `element_identity_db` (Identity tabloları + `ApiKeys` + `WebhookSubscriptions`; öğrenme ilerlemesi ve e-posta gönderim zamanları `AspNetUserTokens` içinde) · Data Protection anahtar klasörü |
-| Mesajlaşma | yok |
+| Veri | PostgreSQL `element_identity_db` (Identity tabloları + `ApiKeys` + `WebhookSubscriptions` + `AccountErasures`; öğrenme ilerlemesi ve e-posta gönderim zamanları `AspNetUserTokens` içinde; MassTransit `InboxState` / `OutboxMessage` / `OutboxState` tabloları) · Data Protection anahtar klasörü |
+| Mesajlaşma | yayınlar: UserDeletedEvent · dinlemez |
 
 ## Ne işe yarar?
 
@@ -18,17 +18,21 @@ Tarayıcıdan gelen istek önce gateway'e (`http://localhost:5000`) gelir. Gatew
 
 Market API'sini kullanacak geliştirici burada `ele_live_…` biçiminde bir API anahtarı üretir. Veritabanında anahtarın kendisi tutulmaz, yalnızca SHA-256 özeti tutulur. Gateway her API çağrısında anahtarı `POST /api/v1/internal/api-keys/validate` iç ucuyla bu servise sorar. Önbellek yoktur, her çağrı veritabanından okunur, bu yüzden bir iptal hemen geçerli olur. Her web girişi bir anahtar ürettiği için yeni anahtar üretilirken kullanıcının iptal edilmiş anahtarlarından yalnızca en yeni 20'si kalır, eskileri silinir.
 
-Webhook kayıtları da burada durur. Bir olay olduğunda notification servisi kime haber vereceğini `GET /api/v1/internal/webhooks` ile buradan öğrenir. Bir hesap en fazla 10 webhook kaydedebilir. Adres, DNS adı olan ve herkese açık bir HTTPS adresi olmalıdır (IP, `localhost`, tek etiketli Docker servis adı veya `kullanıcı:şifre` içeren adres reddedilir).
+Webhook kayıtları da burada durur. Bir olay olduğunda notification servisi kime haber vereceğini `GET /api/v1/internal/webhooks` ile buradan öğrenir. Liste sayfalıdır: `order.updated` tek müşterinin en çok 10 kaydını döner, ama `price.updated` herkese gider ve abone sayısının üst sınırı yoktur. Sayfalar birincil anahtara göre sıralıdır ve sonraki sayfa "şu kimlikten sonrası" diye istenir (`after`); böylece sayfa nereden başlarsa başlasın aynı maliyetle okunur ve notification sayfaları gezerken eklenen ya da silinen bir kayıt başka bir kaydı iki sayfaya düşürmez. Bir hesap en fazla 10 webhook kaydedebilir. Adres, DNS adı olan ve herkese açık bir HTTPS adresi olmalıdır (IP, `localhost`, tek etiketli Docker servis adı veya `kullanıcı:şifre` içeren adres reddedilir).
 
 Kurallar tek yerde durur. API anahtarının kuralları (biçim, özet, maskeleme, 1-10 hız sınırı, hesap başına en fazla 20 etkin anahtar, iptal edilen anahtarın bir daha açılamaması) `ApiKey` varlığındadır. Webhook kuralları (geçerli adres, desteklenen olaylar, hesap başına en fazla 10 kayıt) `WebhookSubscription` varlığındadır. Bu iki varlığın alanları dışarıdan değiştirilemez; yeni kayıt yalnızca `ApiKey.Issue` ve `WebhookSubscription.Create` ile oluşur. Denetleyiciler isteği okur, kuralı varlığa sorar ve cevabı yazar. Anahtar üretme tek bir veritabanı işlemidir (`ApiKeyService.IssueKeyAsync`): hesap satırı kilitlenir, sınır sayılır, eski iptal kayıtları silinir ve yeni anahtar eklenir; biri başarısız olursa hiçbiri kalmaz. Şifre değişince veya sıfırlanınca anahtarların kapanması da şifre değişikliğiyle aynı işlemin içindedir.
 
-E-postanın benzersizliğini yalnızca uygulama değil veritabanı da korur: kayıtta kullanıcı adı e-postayla aynı yazılır ve `AspNetUsers` tablosundaki `UserNameIndex` benzersiz bir indekstir. Anahtar özeti (`KeyHash`) de benzersiz indekslidir. Bu servis olay yayınlamadığı için outbox gerekmez.
+E-postanın benzersizliğini yalnızca uygulama değil veritabanı da korur: kayıtta kullanıcı adı e-postayla aynı yazılır ve `AspNetUsers` tablosundaki `UserNameIndex` benzersiz bir indekstir. Anahtar özeti (`KeyHash`) de benzersiz indekslidir. Servisin yayınladığı tek olay hesap silme duyurusudur ve outbox ile gider (aşağıda).
+
+Hesap silme diğer servislere de ulaşır. Cüzdan, siparişler ve kargo kayıtları başka veritabanlarındadır ve bu servis onlara dokunamaz; bunun yerine silmeyi `UserDeletedEvent` (hesabın kimliği ve silinme zamanı) ile duyurur, her servis kendi satırlarını siler. Olay MassTransit outbox'ı ile gider: `OutboxMessage` satırı, hesabı silen `SaveChanges` ile aynı yazımdadır. Hesap silindiyse duyuru da kaydedilmiştir ve RabbitMQ o an kapalı olsa bile broker dönünce gönderilir; silme reddedilirse hiçbir şey duyurulmaz. Her silme için `AccountErasures` tablosuna bir satır yazılır ve arka plandaki `AccountErasureFollowUp` işi aynı olayı `AccountErasure:FollowUpAfter` (30 dakika) sonra bir kez daha yayınlar. Sebep şudur: gateway her istekte anahtarı bu servise sorduğu için silinmiş hesap yeni bir iş başlatamaz, ama silme anında süren bir sipariş çalışmaya devam eder ve ilk duyurudan sonra cüzdana, kargoya ve sipariş tablosuna yazar. İkinci duyuru bunları temizler. Dinleyenler yalnızca sildiği için tekrar zararsızdır. Bitmiş `AccountErasures` satırı 30 gün sonra silinir; silinen hesaptan bu serviste kalan tek iz bu kimliktir. Gerekçe ve elenen seçenekler: [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md).
+
+Giriş broker'a bağlı değildir. MassTransit'in sağlık kontrolü bu serviste en fazla `Degraded` bildirir: RabbitMQ yokken `/health` yine `200` döner, kayıt, giriş ve silme çalışır, duyurular outbox'ta bekler.
 
 Öğrenme ilerlemesi (keşfedilen bileşikler ve tamamlanan dersler) için ayrı tablo yoktur. Identity'nin `AspNetUserTokens` tablosunda her başarı ayrı bir satır olarak saklanır.
 
 Şifre isteyen hesap işlemleri (hesap silme, şifre değiştirme) girişle aynı kilit sayacını kullanır: toplam 5 hatalı şifreden sonra hesap yaklaşık 15 dakika kilitlenir ve bu uçlar da `429` döner. Böylece çalınmış bir JWT ile sınırsız şifre denenemez. Şifre yenileme ve e-posta doğrulama mailleri hesap ve amaç başına 2 dakikada en fazla bir kez gider; bu durumda da cevap aynıdır. Gönderim zamanı `AspNetUserTokens` tablosunda `ElementMail.v1` sağlayıcısıyla tutulur ve veri indirmede yer almaz.
 
-Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir (wallet, order, shipment). RabbitMQ olayı yayınlamaz ve dinlemez. Webhook'ları kendisi göndermez, yalnızca listeyi verir. E-posta ayarı (`Mail:*`) yoksa şifre kurtarma ve e-posta doğrulama `503` döner, "gönderildi" cevabı vermez. Captcha anahtarı yoksa captcha kontrolü kapalıdır.
+Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir (wallet, order, shipment); hesap silinince onları kendisi silmez, yalnızca duyurur. RabbitMQ'dan olay dinlemez. Veri indirme yalnız bu servisteki verileri kapsar. Webhook'ları kendisi göndermez, yalnızca listeyi verir. E-posta ayarı (`Mail:*`) yoksa şifre kurtarma ve e-posta doğrulama `503` döner, "gönderildi" cevabı vermez. Captcha anahtarı yoksa captcha kontrolü kapalıdır.
 
 ## Uç noktalar
 
@@ -38,7 +42,7 @@ Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir 
 | POST | `/api/v1/auth/login` | Herkese açık (captcha açıksa token gerekir) | E-posta ve şifreyi kontrol edip JWT döner; yanlışsa `401`; 5. hatalı denemede hesap 15 dk kilitlenir ve o andan itibaren `429` döner. |
 | GET | `/api/v1/auth/profile` | JWT | Oturumdaki kullanıcının e-posta, ad, soyad, doğrulama durumu ve kayıt tarihini döner. |
 | GET | `/api/v1/auth/export` | JWT | Hesabın bu servisteki tüm verisini (profil, öğrenme kayıtları, maskeli anahtarlar, webhook adresleri) JSON olarak verir; şifre özeti ve ham anahtar içermez. |
-| POST | `/api/v1/auth/delete` | JWT | Şifre ve `HESABIMI SİL` onayı doğruysa hesabı siler; anahtarlar, webhook'lar ve ilerleme de silinir. Yanlışsa `400`; hatalı şifre giriş kilidine sayılır, kilitliyse `429`. |
+| POST | `/api/v1/auth/delete` | JWT | Şifre ve `HESABIMI SİL` onayı doğruysa hesabı siler; anahtarlar, webhook'lar ve ilerleme de silinir, silme `UserDeletedEvent` ile duyurulur (cüzdan, sipariş ve kargo kayıtları kendi servislerinde silinir). Yanlışsa `400`; hatalı şifre giriş kilidine sayılır, kilitliyse `429`. |
 | GET | `/api/v1/auth/capabilities` | Herkese açık | Bu kurulumda e-posta ile kurtarma, e-posta doğrulama ve captcha açık mı, onu söyler. |
 | POST | `/api/v1/auth/password/forgot` | Herkese açık | Hesap varsa (ve son 2 dakikada mail gitmediyse) şifre yenileme bağlantısı e-postalar; maili beklemez, her durumda aynı `202` cevabı verir, e-posta kapalıysa `503`. |
 | POST | `/api/v1/auth/password/reset` | Herkese açık (e-postadaki token) | Bağlantıdaki token ile yeni şifre koyar, kilidi kaldırır, tüm API anahtarlarını kapatır. |
@@ -54,11 +58,11 @@ Bu servisin yapmadıkları: cüzdan, sipariş ve sevkiyat başka servislerdedir 
 | GET | `/api/v1/webhooks` | JWT | Kullanıcının etkin webhook'larını listeler; sır hiç dönmez. |
 | DELETE | `/api/v1/webhooks/{id}` | JWT | Webhook'u kalıcı olarak siler (sırrı da gider); bulunamazsa veya başkasınınsa `404`. |
 | POST | `/api/v1/internal/api-keys/validate` | İç servis anahtarı (`INTERNAL_API_KEY` başlığı) | Gateway'in sorduğu ham anahtarın sahibini ve hız sınırını döner; iç anahtar yanlışsa veya ham anahtar geçersizse `401`. |
-| GET | `/api/v1/internal/webhooks?event=&customerId=` | İç servis anahtarı (`INTERNAL_API_KEY` başlığı) | Bir olay için en eski 10 etkin webhook'u (adres, sır, olaylar) döner; `order.updated` için yalnızca o müşterinin kayıtları. İç anahtar yanlışsa `401`. |
+| GET | `/api/v1/internal/webhooks?event=&customerId=&after=&limit=` | İç servis anahtarı (`INTERNAL_API_KEY` başlığı) | Bir olay için etkin webhook'ların bir sayfasını (`id`, adres, sır, olaylar) kimliğe göre sıralı döner; `order.updated` için yalnızca o müşterinin kayıtları. `limit` verilmezse 100, en az 1, en çok 200; `after` bir önceki sayfanın son `id`'sidir. `limit`'ten kısa gelen sayfa sonuncudur. İç anahtar yanlışsa `401`. |
 | GET | `/api/v1` | Herkese açık | Servisin ana uç noktalarının tam adreslerini listeler (yalnızca doğrudan 5001 portundan; gateway bu yolu başka servise yönlendirir). |
-| GET | `/health` | Herkese açık | PostgreSQL kontrolüyle hazır olma durumu (`/health/ready` ile aynı). |
+| GET | `/health` | Herkese açık | Hazır olma durumu (`/health/ready` ile aynı). |
 | GET | `/health/live` | Herkese açık | Süreç ayakta mı; bağımlılıkları kontrol etmez. |
-| GET | `/health/ready` | Herkese açık | PostgreSQL erişilebilir mi. |
+| GET | `/health/ready` | Herkese açık | PostgreSQL erişilebilir mi (değilse `503`). RabbitMQ'ya ulaşılamıyorsa durum `Degraded` olur ama yanıt yine `200`'dür. |
 | GET | `/info` | Herkese açık | Servis adı, sürüm, ortam ve bağlantılar. |
 | GET | `/swagger` | Herkese açık (yalnızca Development) | Etkileşimli API belgesi. |
 
@@ -67,7 +71,7 @@ Not: Hata yanıtları `application/problem+json` biçimindedir (`title`, `status
 ## Kod haritası
 
 ### `identity-service/Element.Services.Identity.API/Program.cs`
-Servisin başlangıç noktası: veritabanı, Identity kuralları, JWT doğrulama, sağlık kontrolü (yalnızca PostgreSQL) ve ara katmanları kurar, sonra migrasyonları uygulayıp sunucuyu başlatır.
+Servisin başlangıç noktası: veritabanı, Identity kuralları, JWT doğrulama, hesap silme duyurusu için MassTransit (outbox + RabbitMQ), sağlık kontrolleri (PostgreSQL; RabbitMQ kontrolü en fazla `Degraded` bildirir) ve ara katmanları kurar, sonra migrasyonları uygulayıp sunucuyu başlatır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -112,7 +116,7 @@ Kullanıcının kendi hesabını yönettiği uçlar: profil, veri indirme, silme
 | Fonksiyon | Ne yapar |
 |---|---|
 | `Export()` | Kullanıcının profilini, öğrenme kayıtlarını, maskeli anahtarlarını ve webhook adreslerini tek JSON'da döner. |
-| `Delete(request)` | Onay cümlesi yanlışsa `400`; sonra şifreyi kilit sayacıyla kontrol eder (yanlışsa `400`, kilitliyse `429`), doğruysa hesabı siler; silme başarısızsa `409`. |
+| `Delete(request)` | Onay cümlesi yanlışsa `400`; sonra şifreyi kilit sayacıyla kontrol eder (yanlışsa `400`, kilitliyse `429`), doğruysa `AccountErasureService.DeleteAsync` ile hesabı siler ve silmeyi duyurur; silme başarısızsa `409`. |
 | `Capabilities()` | E-posta kurtarma, e-posta doğrulama ve captcha özelliklerinin açık olup olmadığını döner. |
 | `Forgot(request)` | Hesap varsa ve 2 dakikalık gönderim hakkı alınabildiyse şifre yenileme bağlantısını gönderir; maili beklemez (SMTP gecikmesi veya hatası hesabın varlığını ele vermesin diye), hata yalnızca uyarı olarak loglanır. Hesabın var olup olmadığını belli etmez. |
 | `Reset(request)` | Token ile yeni şifreyi koyar, hatalı giriş sayacını ve kilidi sıfırlar, `ApiKeyService.RevokeAllAsync` ile API anahtarlarını kapatır (tek işlem içinde). |
@@ -164,7 +168,9 @@ Notification servisinin bir olay için hangi webhook'lara gönderim yapacağın�
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `List(event, customerId)` | Etkin abonelikleri olaya göre süzer; `order.updated` için yalnızca ilgili müşterinin kayıtlarını, müşteri yoksa boş liste döner. Notification olay başına en fazla 10 adrese gönderdiği için en eski 10 kaydı döner (yayın türü `price.updated` için bu sınır platform genelidir). |
+| `DefaultPageSize` / `MaxPageSize` | `limit` verilmediğinde sayfa boyu (100) ve istenebilecek en büyük sayfa (200). |
+| `List(event, customerId, after, limit)` | Etkin abonelikleri olaya göre süzer; `order.updated` için yalnızca ilgili müşterinin kayıtlarını, müşteri yoksa boş liste döner. Kimliğe göre sıralar, `after` verilmişse o kimlikten sonrasını alır ve bir sayfa (`id`, adres, sır, olaylar) döner. |
+| `PageSize(limit)` | İstenen `limit` için sayfa boyu: verilmemişse 100, verilmişse 1 ile 200 arasına çekilir. |
 
 ### `identity-service/Element.Services.Identity.API/Controllers/LearningController.cs`
 Kullanıcının öğrenme ilerlemesini cihazlar arasında saklayan uçlar; yalnızca web uygulamasının kataloğundaki keşif ve dersleri kabul eder. Gövde biçimi bu dosyadaki `Progress(Discoveries, Lessons)` kaydıdır.
@@ -193,7 +199,7 @@ Giriş yapmış kullanıcının webhook ekleme, listeleme ve silme uçları.
 | `ToDto(subscription)` | Kaydı sırrı içermeyen cevap biçimine çevirir ve olay metnini listeye böler. |
 
 ### `identity-service/Element.Services.Identity.API/Element.Services.Identity.API.csproj`
-Web projesinin tanımı; ayrıca `web-app/src/data/known-compounds.json` ve `lessons.json` dosyalarını derleme çıktısının `Data` klasörüne kopyalar.
+Web projesinin tanımı (MassTransit RabbitMQ taşıyıcısı dahil); ayrıca `web-app/src/data/known-compounds.json` ve `lessons.json` dosyalarını derleme çıktısının `Data` klasörüne kopyalar.
 
 ### `identity-service/Element.Services.Identity.API/Dockerfile`
 Önce yalnızca proje dosyalarını kopyalayıp paketleri geri yükler, sonra `shared-lib`, `identity-service` ve öğrenme izin listesi JSON'larını (`web-app/src/data/known-compounds.json`, `lessons.json`) kopyalayıp .NET 10 SDK ile yayımlar; sonucu `curl` eklenmiş ASP.NET çalışma imajında `8080` portunda başlatır. Mevcut `identity_keys` birimi root'a ait olduğu için bilerek root ile çalışır.
@@ -224,6 +230,15 @@ Bir API anahtarı kaydı ve kuralları: sahibi, SHA-256 özeti, maskeli görün�
 | `Hash(rawKey)` | Ham anahtarın küçük harfli SHA-256 onaltılık özetini hesaplar; veritabanında aranan ve saklanan tek biçim budur. |
 | `Revoke()` | Anahtarı kalıcı olarak pasif yapar; iki kez çağrılması zararsızdır. |
 
+### `identity-service/Element.Services.Identity.Core/Entities/AccountErasure.cs`
+Silinmiş bir hesabın duyuru kaydı: hesabın kimliği, silinme zamanı ve ikinci duyurunun ne zaman kuyruğa yazıldığı. Kişiye ait başka hiçbir şey taşımaz. `KeptFor` (30 gün) bitmiş kaydın ne kadar tutulacağını söyler.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `For(userId, deletedAt)` | Kaydı oluşturur; zamanı mikrosaniyeye keser, çünkü PostgreSQL mikrosaniye saklar ve iki duyuru da bu satırdan aynı değeri taşımalıdır. |
+| `IsFollowUpDue(now, after)` | İkinci duyuru henüz yazılmadıysa ve silmenin üzerinden `after` kadar süre geçtiyse `true` döner. |
+| `MarkFollowUpSent(now)` | İkinci duyurunun kuyruğa yazıldığı zamanı kaydeder; kayıt bundan sonra bir daha duyurulmaz. |
+
 ### `identity-service/Element.Services.Identity.Core/Entities/ApplicationUser.cs`
 Standart Identity kullanıcısına ad, soyad ve oluşturulma zamanı ekleyen hesap kaydı.
 
@@ -241,15 +256,33 @@ Bir webhook aboneliği ve kuralları: sahibi, HTTPS adresi, imza sırrı, virgü
 Varlık ve DTO'ları içeren, yalnızca `Microsoft.Extensions.Identity.Stores` paketine bağlı çekirdek proje.
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Persistence/IdentityAppDbContext.cs`
-Identity tablolarına ek olarak `ApiKeys` ve `WebhookSubscriptions` tablolarını tanımlayan EF Core bağlamı.
+Identity tablolarına ek olarak `ApiKeys`, `WebhookSubscriptions`, `AccountErasures` ve MassTransit inbox/outbox tablolarını tanımlayan EF Core bağlamı.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `IdentityAppDbContext(options)` | Program.cs'te ayarlanan PostgreSQL seçenekleriyle bağlamı oluşturur. |
-| `OnModelCreating(builder)` | Özel tablolara alan uzunluklarını, benzersiz anahtar özeti indeksini, kullanıcı indeksini ve kullanıcıyla birlikte silinme kuralını ekler. |
+| `OnModelCreating(builder)` | Özel tablolara alan uzunluklarını, benzersiz anahtar özeti indeksini, kullanıcı indeksini ve kullanıcıyla birlikte silinme kuralını ekler; `AccountErasures` için birincil anahtarı (`UserId`) ve ikinci duyurusu bekleyen satırların kısmi indeksini tanımlar; MassTransit `InboxState`, `OutboxMessage` ve `OutboxState` tablolarını modele ekler. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Persistence/Migrations/`
-EF Core'un ürettiği şema geçmişi (`InitialCreate`, `AddWebhookSubscriptions`) ve model anlık görüntüsü; elle düzenlenmez, servis açılışta otomatik uygular.
+EF Core'un ürettiği şema geçmişi (`InitialCreate`, `AddWebhookSubscriptions`, `AddAccountErasureAndOutbox`) ve model anlık görüntüsü. Son migrasyon yalnız tablo ekler (`AccountErasures`, `InboxState`, `OutboxMessage`, `OutboxState`), var olan satırlara dokunmaz. Dosyalar elle düzenlenmez, servis açılışta otomatik uygular.
+
+### `identity-service/Element.Services.Identity.Infrastructure/Services/AccountErasureService.cs`
+Hesap silmenin diğer servislere duyurulması: silme ile ilk duyuru tek yazımdır, ikinci duyuru sonradan kuyruğa yazılır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `AccountErasureService(context, users, publish, clock)` | Kimlik veritabanı bağlamını, kullanıcı yöneticisini, outbox'a yazan yayın ucunu ve saati alır. |
+| `DeleteAsync(user)` | `AccountErasures` satırını ve `UserDeletedEvent`'i bağlama ekler, sonra hesabı siler; üçü aynı `SaveChanges` ile yazılır. Silme başarısızsa bekleyen değişiklikleri temizler ki duyuru sonraki bir kayıtla gitmesin. Identity sonucunu döner. |
+| `SendDueFollowUpsAsync(after, ct)` | Silinmesinin üzerinden `after` geçmiş ve ikinci duyurusu yazılmamış en eski 50 kaydı bulur, her biri için olayı yeniden yayınlar ve kaydı işaretler (tek yazım); ikinci duyurusu 30 günden eski kayıtları siler. Kuyruğa yazılan duyuru sayısını döner. |
+
+### `identity-service/Element.Services.Identity.Infrastructure/Services/AccountErasureFollowUp.cs`
+İkinci duyuruyu zamanı gelince yazan arka plan işi ve ayarları (`AccountErasureOptions`: `FollowUpAfter` 30 dk, `CheckEvery` 1 dk; bölüm `AccountErasure`).
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `AccountErasureFollowUp(scopes, options, logger)` | Kapsam fabrikasını (servis kapsamlıdır), ayarları ve logger'ı alır. |
+| `ExecuteAsync(stoppingToken)` | Servis durana kadar `CheckEvery` aralığıyla `RunOnceAsync`'i çalıştırır. |
+| `RunOnceAsync(stoppingToken)` | Yeni bir kapsamda `SendDueFollowUpsAsync`'i çağırır ve yazılan duyuru sayısını loglar; hata olursa uyarı loglar ve bir sonraki turda yeniden dener. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Services/ApiKeyService.cs`
 API anahtarı kullanım senaryoları (üret, listele, iptal et, hepsini iptal et, doğrula). `ApiKeys` tablosuna yazan tek sınıftır (hesap silinince satırlar ayrıca kendiliğinden silinir); kuralların kendisi `ApiKey` varlığındadır. Ham anahtarı asla saklamaz. Aynı dosyadaki `IssueKeyOutcome` sayımı üretme sonucunu söyler: `Issued`, `StaleSession` (hesap yok veya şifre JWT'den sonra değişmiş), `LimitReached`.
@@ -282,7 +315,7 @@ Girişte dönen imzalı JWT'yi üreten servis; varsayılan yayıncı/hedef adlar
 | `GenerateJwtToken(user)` | Kullanıcı kimliği, e-posta, ad, soyad ve güvenlik damgasıyla HMAC-SHA256 imzalı, `JwtSettings:ExpiryMinutes` dakika geçerli bir JWT üretir. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Element.Services.Identity.Infrastructure.csproj`
-ASP.NET Identity EF Core, Npgsql ve JWT paketlerini ve `shared-lib` referansını içeren altyapı projesi.
+ASP.NET Identity EF Core, Npgsql, JWT ve MassTransit (EF Core outbox) paketlerini ve `shared-lib` referansını içeren altyapı projesi.
 
 Veri dosyaları: öğrenme izin listesi olarak `web-app/src/data/known-compounds.json` ve `web-app/src/data/lessons.json` kullanılır (derlemede kopyalanır); identity içinde başka büyük veri dosyası yoktur.
 
@@ -305,6 +338,12 @@ Veri dosyaları: öğrenme izin listesi olarak `web-app/src/data/known-compounds
 | `Mail__Password` | boş | SMTP şifresi. |
 | `Mail__EnableSsl` | `true` | SMTP bağlantısında SSL kullanılsın mı. |
 | `CAPTCHA_SECRET_KEY` | boş | Cloudflare Turnstile gizli anahtarı; boşsa captcha kontrolü kapalıdır. |
+| `RabbitMQ__Host` | `localhost` (Docker'da `rabbitmq`) | Hesap silme duyurusunun gönderildiği RabbitMQ sunucusu. Ulaşılamazsa servis yine çalışır; duyurular outbox'ta bekler. |
+| `RabbitMQ__Port` | `5672` | RabbitMQ portu. |
+| `RabbitMQ__Username` | `guest` | RabbitMQ kullanıcı adı. |
+| `RabbitMQ__Password` | `<yerel-varsayılan>` | RabbitMQ parolası. |
+| `AccountErasure__FollowUpAfter` | `00:30:00` | Silmeden ne kadar sonra ikinci duyurunun yapılacağı. En uzun saga süresinden (7 dk) ve sipariş servisinin beklediği 10 dakikadan uzun olmalıdır. |
+| `AccountErasure__CheckEvery` | `00:01:00` | İkinci duyurusu gelen silmelere ne sıklıkla bakılacağı. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` Swagger'ı açar; `Production` geliştirme sırlarıyla açılışı reddeden kontrolü çalıştırır. |
 
 ## Testler
@@ -315,13 +354,16 @@ Birim testleri (`deploy/tests/Element.Services.UnitTests/Identity/`):
 - `WebhookSubscriptionTests.cs`: veritabanı olmadan `WebhookSubscription` kuralları; olay adlarının normalleştirilmesi ve bilinmeyenlerin atılması, 10 abonelik sınırı, `Create` ile adresin kırpılması ve olayların saklanması, geçersiz adres, boş sır veya desteklenmeyen olayla oluşturmanın reddi.
 - `ApiKeyServiceTests.cs`: bellek içi EF Core veritabanıyla doğrulama (etkin anahtar bulunur; boş, bilinmeyen ve iptal edilmiş anahtar bulunmaz), başkasının anahtarının iptal edilememesi, sahibinin iptal edebilmesi, listenin yalnızca kullanıcının anahtarlarını yeniden eskiye dönmesi. `IssueKeyAsync` satır kilidi (`FOR UPDATE`) kullandığı için bellek içinde değil, aşağıdaki entegrasyon testlerinde gerçek PostgreSQL ile sınanır.
 - `CaptchaVerifierTests.cs`: kapalıyken jetonsuz geçiş, açıkken boş jetonun reddi, Cloudflare'in başarılı ve başarısız cevapları (sahte HTTP işleyicisiyle).
+- `AccountErasureTests.cs`: veritabanı olmadan `AccountErasure` kuralları; ikinci duyurunun süre dolunca bir kez vadesinin gelmesi ve silinme zamanının mikrosaniyeye kesilmesi.
 - `TokenServiceTests.cs`: JWT'nin yayıncı, hedef kitle, `sub`, `email`, `firstName` ve `security_stamp` taleplerini taşıması.
 - `WebhookUrlTests.cs`: `WebhookSubscription.IsAcceptableUrl` için herkese açık HTTPS DNS adlarının (port, sorgu ve IDN dahil) kabulü; boş, göreli, `http`/`ftp`, `kullanıcı:şifre`, `localhost` türevleri, Docker servis adı, IPv4 (ondalık ve onaltılık yazımlar dahil), özel ağ, bulut meta veri adresi ve IPv6 hedeflerinin reddi.
 
-Entegrasyon testleri (Docker gerekir; gerçek bir PostgreSQL konteyneri açılır. Ortak test altyapısı Redis'i de başlatır ama kimlik servisi onu kullanmaz):
+Entegrasyon testleri (Docker gerekir; gerçek PostgreSQL ve RabbitMQ konteynerleri açılır. Ortak test altyapısı Redis'i de başlatır ama kimlik servisi onu kullanmaz):
 
-- `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`: kayıt → giriş → anahtar üretme → iç uçla doğrulama ve webhook ekleme/listeleme/silme akışı; ikinci silmede `404`, iç adrese webhook'ta `400`, eşzamanlı 11 kayıtta 10 başarı ve bir `409`, yanlış iç anahtarla `401`, iç listenin 10 kayıt dönmesi. Aynı adresle ikinci kaydın `errors` alanlı doğrulama problemi, `409` ve `401` yanıtlarının da `application/problem+json` olduğu denetlenir.
+- `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`: kayıt → giriş → anahtar üretme → iç uçla doğrulama ve webhook ekleme/listeleme/silme akışı; ikinci silmede `404`, iç adrese webhook'ta `400`, eşzamanlı 11 kayıtta 10 başarı ve bir `409`, yanlış iç anahtarla `401`, iç listenin 10 kayıt dönmesi. İkinci test (`InternalWebhookList_PagesThroughEveryCustomersSubscriptions_EachOnce`) iki müşterinin `price.updated` kayıtlarını `limit=3` ile sayfa sayfa gezer: her kayıt tam bir kez gelir, yalnız `order.updated` isteyen kayıt gelmez, `limit=0` bir satır döner ve çok büyük `limit` 200'de kesilir. Aynı adresle ikinci kaydın `errors` alanlı doğrulama problemi, `409` ve `401` yanıtlarının da `application/problem+json` olduğu denetlenir.
 - `deploy/tests/Element.Services.IntegrationTests/LearningIntegrationTests.cs`: iki cihazdan eşzamanlı ilerleme birleştirme ve başka hesabın görememesi, 5. hatalı girişte kilit ve `429`, silme ve şifre değiştirmenin giriş kilidini paylaşması, şifre değişince oturum ve anahtarların kapanması, e-posta bağlantılarının tek kullanımlık olması ve 2 dakika içinde ikinci yenileme mailinin gitmemesi, veri indirmenin sır içermemesi ve hesap silme, eşzamanlı anahtar üretiminde 20 sınırı, iptal edilmiş anahtar geçmişinin 20 kayıtla sınırlanması. Katalogda olmayan keşif ve yanlış mevcut şifre için dönen `400` yanıtlarının problem+json olduğu ve cümlenin `message` alanında da durduğu denetlenir.
+
+- `deploy/tests/Element.Services.IntegrationTests/IdentityAccountErasureIntegrationTests.cs`: hesap silinince `UserDeletedEvent`'in broker'a ulaştığı, bekleme süresi (testte 4 sn) dolunca aynı kimlik ve aynı silinme zamanıyla ama yeni mesaj kimliğiyle bir kez daha geldiği, başka hesap için hiçbir şey duyurulmadığı; gerçek sipariş (Node) ve kargo servisleri aynı broker'a bağlıyken hesap silinince o müşterinin sipariş ve kargo satırlarının silindiği, başka müşterininkilerin kaldığı; yanlış şifreyle reddedilen silmenin hesabı bıraktığı ve hiçbir şey duyurmadığı; RabbitMQ'ya ulaşılamazken `/health`'in `200` döndüğü, kayıt, giriş ve silmenin çalıştığı ve duyurunun broker'a ulaşan bir servis açılınca gönderildiği.
 
 Komutlar (depo kökünden):
 
@@ -333,5 +375,5 @@ dotnet test deploy/tests/Element.Services.UnitTests/Element.Services.UnitTests.c
 dotnet test deploy/tests/Element.Services.UnitTests/Element.Services.UnitTests.csproj --filter "FullyQualifiedName~Element.Services.UnitTests.Identity"
 
 # Kimlik entegrasyon testleri (Docker açık olmalı)
-dotnet test deploy/tests/Element.Services.IntegrationTests --filter "FullyQualifiedName~IdentityServiceIntegrationTests|FullyQualifiedName~LearningIntegrationTests"
+dotnet test deploy/tests/Element.Services.IntegrationTests --filter "FullyQualifiedName~IdentityServiceIntegrationTests|FullyQualifiedName~LearningIntegrationTests|FullyQualifiedName~IdentityAccountErasureIntegrationTests"
 ```

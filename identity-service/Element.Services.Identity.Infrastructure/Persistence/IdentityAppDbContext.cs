@@ -1,11 +1,15 @@
 using Element.Services.Identity.Core.Entities;
+using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Element.Services.Identity.Infrastructure.Persistence;
 
-/// <summary>EF Core context of the identity database: the ASP.NET Identity tables plus API keys and webhook subscriptions.</summary>
+/// <summary>
+/// EF Core context of the identity database: the ASP.NET Identity tables, API keys, webhook subscriptions,
+/// account erasures and the MassTransit outbox that carries <c>UserDeletedEvent</c>.
+/// </summary>
 public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     /// <summary>Creates the context with the options registered in Program.cs (PostgreSQL).</summary>
@@ -18,6 +22,9 @@ public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     /// <summary>Webhook endpoints registered by users.</summary>
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
+
+    /// <summary>Deleted accounts whose deletion is announced to the other services.</summary>
+    public DbSet<AccountErasure> AccountErasures => Set<AccountErasure>();
 
     /// <summary>Adds column limits, indexes and cascade deletes for the custom tables on top of the Identity schema.</summary>
     protected override void OnModelCreating(ModelBuilder builder)
@@ -53,5 +60,20 @@ public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<AccountErasure>(entity =>
+        {
+            // No foreign key to the account: the row is written while the account is deleted and outlives it.
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).ValueGeneratedNever();
+            // The follow-up job reads the rows that still owe their second announcement, oldest first.
+            entity.HasIndex(e => e.DeletedAt).HasFilter("\"FollowUpSentAt\" IS NULL");
+        });
+
+        // Transactional outbox (ADR 0003): the event is a row committed with the deletion and sent afterwards.
+        // This service consumes nothing, so the inbox table stays empty; MassTransit's outbox needs it mapped.
+        builder.AddInboxStateEntity();
+        builder.AddOutboxMessageEntity();
+        builder.AddOutboxStateEntity();
     }
 }

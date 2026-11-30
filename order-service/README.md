@@ -9,7 +9,7 @@ order-service sanal ticaretteki sipariş saga’sını yönetir: siparişi kayde
 | **Port** | `5003` |
 | **Teknoloji** | Node.js 22, TypeScript, Express |
 | **Veri** | Postgres `element_order_db` (sipariş, saga, outbox) · Redis · RabbitMQ |
-| **Komşular** | inventory · wallet (`PaymentRequested`) · shipment · catalog (fiyat) · notification (durum event’i) |
+| **Komşular** | inventory · wallet (`PaymentRequested`) · shipment · catalog (fiyat) · notification (durum event’i) · identity (`UserDeleted`) |
 
 Kapıdaki adres `http://localhost:5000/api/v1/orders`; API anahtarı (`X-API-Key`) ister. Gateway kullanıcıyı `X-User-Id` başlığıyla ekler.
 
@@ -22,6 +22,7 @@ Cüzdan, holdings ve desk sell wallet-service’tedir (`/api/v1/me/**`, `/desk/*
 - Saga sırası: `StockReserved`, `PaymentRequested`, `PaymentProcessed`, `ShipmentRequested`, `Completed` (ardından `AssetsCredited` ve `OrderCompleted`).
 - Outbox: mesajlar önce Postgres’e yazılır, dispatcher onları RabbitMQ’ya yayınlar.
 - Zaman aşımı veya hata durumunda `OrderStockRelease` ve `PaymentRefundRequested` yayınlanır.
+- Hesap silme: identity `UserDeletedEvent` yayınlayınca o müşterinin en az 10 dakika önce bitmiş (Completed/Failed) siparişleri izleriyle birlikte silinir. Süren sipariş silinmez (stok ve ödeme saga bitince kesinleşir); identity duyuruyu yaklaşık yarım saat sonra tekrarlar ve kalanlar o zaman silinir.
 
 Ekranda para birimi KREDI’dir. Kablodaki `balanceElx` gibi adlar bilinçli olarak eski haliyle bırakıldı; kural kök README’deki sözleşmede.
 

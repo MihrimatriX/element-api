@@ -124,3 +124,13 @@ public record StockLevelItem(
     decimal ReservedGrams,
     long Version
 );
+
+/// <summary>
+/// Published by identity-service when an account is deleted, and once more after its follow-up delay so
+/// that records an order still in flight wrote in the meantime go too. Every service that keeps data under
+/// the user's id deletes it; handling the event a second time must do no harm.
+/// </summary>
+public record UserDeletedEvent(
+    Guid UserId,
+    DateTime DeletedAt
+);
