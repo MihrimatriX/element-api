@@ -1894,7 +1894,7 @@ Hesabın tuttuğu her şeyi (`GET /auth/export`) `elementapi-hesabim.json` olara
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `DeleteAccountSettings()` | Sonuçları anlatır ve `ConfirmDialog` içinde şifre ile "HESABIMI SİL" alanını ister; onay düğmesi ikisi de geçerli olana kadar kapalı kalır (ifade Türkçe büyük harfe çevrilerek karşılaştırılır, "hesabımı sil" de geçer). |
+| `DeleteAccountSettings()` | Sonuçları anlatır (kimlik verileri hemen silinir; cüzdan, sipariş ve kargo kayıtları da silinir, süren bir sipariş varsa yarım saat kadar sürebilir; teknik günlükler kalabilir) ve `ConfirmDialog` içinde şifre ile "HESABIMI SİL" alanını ister; onay düğmesi ikisi de geçerli olana kadar kapalı kalır (ifade Türkçe büyük harfe çevrilerek karşılaştırılır, "hesabımı sil" de geçer). |
 | `deleteAccount()` | `/auth/delete`'e şifre ve ifadeyi gönderir; başarısızsa reddedip pencereyi hatayla açık tutar; başarıda bu cihazdaki defteri `forgetLearning` ile siler, bildirim gösterir, oturumu kapatıp ana sayfaya gider. |
 | `resetOnClose(open)` | Pencere kapanınca şifre, onay metni ve sonucu temizler. |
 
