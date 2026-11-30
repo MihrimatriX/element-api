@@ -4,6 +4,7 @@ import com.elementmarket.inventory.domain.Grams;
 import com.elementmarket.inventory.domain.Reservation;
 import com.elementmarket.inventory.domain.StockItem;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,10 +30,14 @@ public interface StockRepository {
     /** Loads the order's (or desk sale's) reservation under a row lock, or empty when there is none. */
     Optional<Reservation> lockReservation(UUID id);
 
-    void save(StockItem item);
+    /** Stores the item and raises its version; returns the level as stored. */
+    StockLevel save(StockItem item);
 
-    /** Raises every item that fell below {@code minimum} back to it; returns how many rows changed. */
-    int topUp(Grams minimum);
+    /** Raises every item that fell below {@code minimum} back to it; returns the rows it changed. */
+    List<StockLevel> topUp(Grams minimum);
+
+    /** Reads every stored item without locking, ordered by symbol. */
+    List<StockLevel> findAll();
 
     /** Inserts a new reservation; a concurrent insert for the same id fails instead of being overwritten. */
     void add(Reservation reservation);

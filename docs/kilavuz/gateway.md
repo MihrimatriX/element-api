@@ -54,7 +54,7 @@ Kapının kendi uçları ile YARP üzerinden yönlendirdiği yollar aşağıdad�
 | Tümü | `/api/v1/orders/**` | API anahtarı | Sipariş verme ve sorgulama için order servisine gider. |
 | Tümü | `/api/v1/me/**` | API anahtarı | Kullanıcının cüzdanı ve varlıkları için wallet servisine gider. |
 | Tümü | `/api/v1/desk/**` | API anahtarı | Masa (desk) alım-satım işlemleri için wallet servisine gider. |
-| Tümü | `/api/v1/stock/**` | Herkese açık | Stok sorguları için inventory servisine gider. |
+| Tümü | `/api/v1/stock`, `/api/v1/stock/**` | Herkese açık | Stok sorguları için inventory servisine gider: yalın yol rafın tamamını, `/{symbol}` tek sembolü döner (ikisi de aynı `stock-route` kuralıyla eşleşir). |
 | Tümü | `/api/v1/shipments/track/**` | API anahtarı | Kargo takibi için shipment servisine gider. |
 | Tümü | `/swagger`, `/swagger/**` | Herkese açık | Catalog servisinin OpenAPI sayfasına gider. |
 

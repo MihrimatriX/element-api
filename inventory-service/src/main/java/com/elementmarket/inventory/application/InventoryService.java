@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -17,13 +18,16 @@ import java.util.UUID;
  * Inventory use cases. Each public method that changes stock is one ACID transaction: it records the delivery,
  * locks the reservation and then the stock row, lets {@link StockItem} decide, then writes the new state and the
  * outgoing event. They commit together or not at all, so a crash can neither lose a saga reply nor send one
- * for undone work.
+ * for undone work. Every stock change also queues a StockLevelsChangedEvent with the level as stored, which
+ * is how other services (the catalogue's stock display) follow the shelf without asking for it.
  */
 public class InventoryService {
 
     /** Wire reasons the order service shows to the buyer. */
     static final String INVALID_QUANTITY_REASON = "Quantity must be positive.";
     static final String INSUFFICIENT_STOCK_REASON = "Insufficient stock. Available: %sg.";
+    /** Event that carries the new level of every symbol a use case changed. */
+    static final String STOCK_LEVELS_CHANGED = "StockLevelsChangedEvent";
     /** Symbol recorded for a release that arrives without one and before its reservation. */
     private static final String UNKNOWN_SYMBOL = "?";
 
@@ -65,7 +69,7 @@ public class InventoryService {
             StockItem item = lockOrCreate(normalize(symbol));
             ReserveOutcome outcome = item.reserve(wanted);
             if (outcome == ReserveOutcome.RESERVED) {
-                stock.save(item);
+                announce(List.of(stock.save(item)));
                 stock.add(Reservation.reserved(orderId, item.symbol(), wanted));
             }
             queueReply(orderId, outcome, item.available());
@@ -94,7 +98,7 @@ public class InventoryService {
             }
             StockItem item = lockOrCreate(reservation.symbol());
             item.release(reservation);
-            stock.save(item);
+            announce(List.of(stock.save(item)));
             stock.save(reservation);
         });
     }
@@ -112,7 +116,7 @@ public class InventoryService {
             Reservation reservation = existing.get();
             StockItem item = lockOrCreate(reservation.symbol());
             item.fulfill(reservation);
-            stock.save(item);
+            announce(List.of(stock.save(item)));
             stock.save(reservation);
         });
     }
@@ -128,7 +132,7 @@ public class InventoryService {
             }
             StockItem item = lockOrCreate(normalize(symbol));
             item.restock(grams);
-            stock.save(item);
+            announce(List.of(stock.save(item)));
             stock.add(Reservation.sale(saleId, item.symbol(), grams));
         });
     }
@@ -139,7 +143,16 @@ public class InventoryService {
      * accounts could buy out a cheap element and leave it out of stock for everyone.
      */
     public int topUpStock() {
-        return tx.execute(status -> stock.topUp(defaultStock));
+        return tx.execute(status -> {
+            List<StockLevel> raised = stock.topUp(defaultStock);
+            announce(raised);
+            return raised.size();
+        });
+    }
+
+    /** Public read of the whole shelf: every stored symbol and the default that the others report. */
+    public StockOverview allStock() {
+        return new StockOverview(defaultStock, stock.findAll());
     }
 
     /** Public read: never writes or locks; an unseen symbol reports the default seed it would get. */
@@ -155,6 +168,24 @@ public class InventoryService {
 
     private static String normalize(String symbol) {
         return symbol.toUpperCase(Locale.ROOT);
+    }
+
+    /** Queues one event with the stored level of every changed symbol; nothing when nothing changed. */
+    private void announce(List<StockLevel> changed) {
+        if (changed.isEmpty()) {
+            return;
+        }
+        List<Map<String, Object>> items = changed.stream().map(InventoryService::wireLevel).toList();
+        outbox.add(STOCK_LEVELS_CHANGED, Map.of("items", items));
+    }
+
+    private static Map<String, Object> wireLevel(StockLevel level) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("symbol", level.symbol());
+        item.put("stockGrams", level.stock().value());
+        item.put("reservedGrams", level.reserved().value());
+        item.put("version", level.version());
+        return item;
     }
 
     private void queueReply(UUID orderId, ReserveOutcome outcome, Grams available) {
