@@ -50,6 +50,7 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 | Tanımlar | `OrderCompletedEvent` | Sipariş başarıyla tamamlandığında order-service yayınlar. | inventory-service dinler ve ayrılan stoğu kalıcı olarak düşer; catalog-service dinler ve son fiyatı yukarı iter. |
 | Tanımlar | `UpdateOrderStatusEvent` | order-service siparişin durumu değiştiğinde yayınlar. | notification-service dinler ve durumu kullanıcının kayıtlı webhook adreslerine iletir. |
 | Tanımlar | `ElementSoldEvent` | wallet-service masada (desk) bir satış yapıldığında yayınlar. | catalog-service ve inventory-service dinler; stok geri eklenir ve son fiyat aşağı itilir. |
+| Tanımlar | `StockLevelsChangedEvent` | inventory-service bir sembolün stoğu ya da rezervi her değiştiğinde yayınlar (haftalık takviyede yükselen semboller tek olayda). | catalog-service dinler ve element satırındaki stok kopyasını günceller; her düzey (`StockLevelItem`: sembol, stok, rezerv, sürüm) sürümüne bakılarak alınır, eskisi atılır. |
 | Tanımlar | `ShipmentRequestedEvent` | Ödeme alındıktan sonra order-service yayınlar. | shipment-service dinler ve kargoyu oluşturur. |
 | Tanımlar | `ShipmentDispatchedEvent` | shipment-service kargoyu yola çıkardığında yayınlar. | order-service saga'sı dinler, takip numarasını kaydeder ve siparişi tamamlar. |
 | Tanımlar | `ShipmentFailedEvent` | shipment-service kargoyu oluşturamadığında yayınlar. | order-service saga'sı dinler, siparişi başarısız sayar, stoğu bıraktırır ve iade ister. |
@@ -57,7 +58,7 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 ## Kod haritası
 
 ### `shared-lib/Events/IntegrationEvents.cs`
-Sipariş, stok, ödeme, fiyat ve desk satışı olaylarının (`OrderSubmittedEvent` … `ElementSoldEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez.
+Sipariş, stok, ödeme, fiyat, desk satışı ve stok düzeyi olaylarının (`OrderSubmittedEvent` … `StockLevelsChangedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir.
 
 ### `shared-lib/Events/ShipmentEvents.cs`
 Kargo olaylarının (`ShipmentRequestedEvent`, `ShipmentDispatchedEvent`, `ShipmentFailedEvent`) yalnızca veri taşıyan record tanımlarıdır.

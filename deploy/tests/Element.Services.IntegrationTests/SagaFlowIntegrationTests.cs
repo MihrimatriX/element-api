@@ -132,6 +132,8 @@ public class SagaFlowIntegrationTests : IClassFixture<IntegrationTestContainers>
                     IntegrationTestSettings.BuildPostgresConnection(_containers, "element_market_db"));
                 builder.UseSetting("RedisConnection", _containers.RedisConnection);
                 builder.UseSetting("PriceSimulator:Enabled", "false");
+                // inventory-service is not running in this test, so the catalogue's startup read of the shelf is off.
+                builder.UseSetting("Inventory:BaseUrl", "");
                 IntegrationTestSettings.RabbitMqSettings(_containers)(builder);
             });
 

@@ -99,3 +99,20 @@ public record ElementSoldEvent(
     decimal Grams,
     Guid CustomerId
 );
+
+/// <summary>
+/// Published by inventory-service after every stock change, with the stored level of each changed symbol.
+/// A symbol's version grows by one per change, so a service that keeps a copy takes a level only when it is
+/// not older than the one it has (messages can arrive late or twice).
+/// </summary>
+public record StockLevelsChangedEvent(
+    IReadOnlyList<StockLevelItem> Items
+);
+
+/// <summary>One symbol's shelf: total grams, the part held for open orders, and the version of the stock row.</summary>
+public record StockLevelItem(
+    string Symbol,
+    decimal StockGrams,
+    decimal ReservedGrams,
+    long Version
+);

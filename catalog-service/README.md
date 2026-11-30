@@ -2,7 +2,7 @@
 
 catalog-service 118 elementin kaydını tutar. İki iş yapar: bilimsel veriyi (kütle, anlatım, fotoğraf) sunar ve sanal piyasa fiyatını yönetir.
 
-Demir kaydı ve ticker buradadır. Su molekülü burada değil, `compound-service`’tedir. Gram stok artık inventory-service’te tutulur; catalog yalnız fiyat nudge olaylarını dinler.
+Demir kaydı ve ticker buradadır. Su molekülü burada değil, `compound-service`’tedir. Gram stok inventory-service’te tutulur; catalog onun kopyasını gösterir (`StockLevelsChanged` olayı ve açılışta `GET /api/v1/stock`) ve fiyat nudge olaylarını dinler.
 
 | | |
 |--|--|
@@ -18,7 +18,7 @@ Bilim uçları (v2) `scientific-elements.json` dosyasını okur. Özellikler Pub
 
 Piyasa uçları (v1) arama, kategori, komşu hücre, sanal last/bid/ask, hareket listesi ve fiyat geçmişi sunar. Fiyat geçmişi kapıdan API anahtarı ister; ticker herkese açıktır.
 
-Sipariş tamamlanınca kuyruktan `OrderCompleted` veya `ElementSold` gelir ve catalog fiyatı biraz iter (market maker). Stok ayırma ve düşüm inventory’de yapılır; eski stok consumer dosyaları kayıtlı değildir.
+Sipariş tamamlanınca kuyruktan `OrderCompleted` veya `ElementSold` gelir ve catalog fiyatı biraz iter (market maker). Stok ayırma ve düşüm inventory’de yapılır; eski stok consumer dosyaları kayıtlı değildir. Yanıtlardaki `availableStock` inventory’deki stoğun kopyasıdır ve normalde bir saniye içinde onu izler; fiyat modeli stoğa değil, ayrı bir piyasa derinliğine bakar.
 
 Ticker’daki `availableStock` yalnız gösterim için duran eski (legacy) bir değer olabilir; sipariş ön kontrolü inventory’ye bakar.
 
@@ -32,6 +32,7 @@ Bileşik formülü, mağaza SKU’su, öğrenme ilerlemesi ve stok rezervasyonu 
 GET bilim/piyasa  → gateway → catalog
 order ön-kontrol   → catalog (ask) + inventory (stok) + wallet (bakiye)
 OrderCompleted / ElementSold → catalog (yalnız fiyat nudge; stok yok)
+StockLevelsChanged           → catalog (stok kopyası; fiyat yok)
 ```
 
 ## Nasıl açılır?
@@ -85,7 +86,8 @@ Sözleşme: [deploy/scientific-catalog.md](../deploy/scientific-catalog.md).
 |---------|----------------|
 | Foto yok, şema var | Çoğu elementte bilinçli boş; lisanslı numune yok |
 | Fe 200 ama özet eski | Atlas script’i çalışmadı veya imaj eski JSON taşıyor |
-| Sipariş stokta takılı | inventory worker’ı veya Rabbit; catalog stok tutmaz |
+| Sipariş stokta takılı | inventory worker’ı veya Rabbit; catalog stok ayırmaz, yalnız kopyasını gösterir |
+| Stok inventory’dekinden farklı | `StockLevelsChanged` consumer’ı, `Inventory__BaseUrl` ya da inventory kapalı; catalog 5 dakikada bir rafın tamamını yeniden okur |
 | Fiyat hiç oynamıyor | `OrderCompleted` / `ElementSold` consumer’ı veya PriceSimulator |
 
 [← Ana README](../README.md) · [Servis kılavuzu](../docs/SERVIS-KILAVUZU.md)

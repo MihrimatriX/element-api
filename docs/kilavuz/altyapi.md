@@ -632,7 +632,7 @@ Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sını
 | `PollAndAdvanceSagaAsync(orderClient, orderId, timeout)` | Siparişi 2 sn arayla sorar, gerektiğinde stok ya da ödeme olayını yayınlar, son durumu döndürür. |
 | `TryAdvanceSagaAsync(orderId, status)` | Durum Submitted ise "stok ayrıldı", StockReserved ise "ödeme tamamlandı" olayını yayınlar (saga tekrarlanan olayı yok sayar). |
 | `GetSagaStateAsync(orderId)` | Hata mesajı için saga durumunu veritabanından okur. |
-| `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. |
+| `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
 Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç ve masaya satış sınırı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
@@ -675,6 +675,7 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 | `STOCK_RESTOCK_CRON` | `0 0 4 * * MON` | Haftalık stok takviyesinin zamanı (Spring cron, altı alan; konteyner saati UTC). `-` yazılırsa takviye kapanır. |
 | `Shipment__FailQuantityGte` | `0` (kapalı) | Test kancası: bu gramdan büyük/eşit kargoları reddeder. |
 | `Market__SpreadPct` | `0.008` (compose'ta sabit) | Catalog'un alış/satış makası (%0,8). |
+| `Inventory__BaseUrl` | `http://inventory-service:8080` (compose'ta sabit) | Catalog'un stok kopyası için rafın tamamını okuduğu inventory adresi (açılışta ve 5 dakikada bir). Boşsa okuma yapılmaz, kopya yalnız olaylarla güncellenir. |
 | `API_BASE` | `http://localhost:5000` | `test-e2e.mjs` ve `test-platform.mjs` için gateway adresi (yalnız localhost). |
 | `WEB_BASE` | `http://localhost:6241` | `test-platform.mjs` için web adresi (`test-all.ps1 -Live` bunu `-WebBase` ile doldurur). |
 | `SCIENCE_API_BASE` | `http://localhost:5000` | `test-scientific-api.mjs` için API adresi. |

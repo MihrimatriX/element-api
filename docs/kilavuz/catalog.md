@@ -8,7 +8,7 @@
 | Port | Docker: `5002` → konteyner `8080` · yerel `dotnet run`: `5033` (http), `7199` (https) |
 | Klasör | `catalog-service/` |
 | Veri | PostgreSQL `element_market_db` (elementler, fiyat geçmişi, kategoriler, sipariş işaret satırları, MassTransit `InboxState` / `OutboxMessage` / `OutboxState` tabloları) + `Data/scientific-elements.json` ve `Data/element-properties.json` dosyaları |
-| Mesajlaşma | yayınlar: ElementPriceChangedIntegrationEvent · dinler: OrderCompletedEvent, ElementSoldEvent |
+| Mesajlaşma | yayınlar: ElementPriceChangedIntegrationEvent · dinler: OrderCompletedEvent, ElementSoldEvent, StockLevelsChangedEvent |
 
 ## Ne işe yarar?
 
@@ -22,7 +22,18 @@ Fiyatların hepsi simülasyondur. `PriceSimulator` her 15 saniyede her elementin
 
 Açılışta migration'lar `try` bloğunun içinde uygulanır. Veritabanına hiç bağlanılamazsa servis `Fatal` loglar ve çıkış kodu 1 ile kapanır (yeniden başlatma politikası devreye girer).
 
-Bu servis stok ayırmaz ve düşmez; gram stok `inventory-service`'tedir. Eski, kayıtsız stok tüketicileri (`OrderSubmittedConsumer`, `OrderStockReleaseConsumer`) ve onların kilidi `StockTransaction` silindi. Bileşik/ürün listesi `compound-service`'tedir. Servisin kendisinde kimlik doğrulama yoktur; fiyat geçmişi için API anahtarını gateway ister.
+Bu servis stok ayırmaz ve düşmez; gram stok `inventory-service`'tedir. Element satırındaki stok sütunları o stoğun kopyasıdır (aşağıdaki "Stok kopyası" bölümü). Eski, kayıtsız stok tüketicileri (`OrderSubmittedConsumer`, `OrderStockReleaseConsumer`) ve onların kilidi `StockTransaction` silindi. Bileşik/ürün listesi `compound-service`'tedir. Servisin kendisinde kimlik doğrulama yoktur; fiyat geçmişi için API anahtarını gateway ister.
+
+### Stok kopyası
+
+Yanıtlardaki `stockWeightGrams` ve `availableStock` (element, ticker, pano, istatistik, "stokta" filtresi) `inventory-service`'teki stoğun kopyasıdır. Önceden bu sütunlar tohum değerinde kalıyordu: sipariş ne kadar stok tüketirse tüketsin katalog aynı sayıyı gösteriyor, bu sayı siparişin gerçekten denetlendiği stokla (varsayılan 100.000 g) uyuşmuyordu. Kopya iki yoldan beslenir:
+
+- Olay: `inventory-service` her stok değişiminden sonra `StockLevelsChangedEvent` yayınlar; `StockLevelsChangedConsumer` düzeyi ilgili satıra yazar. Gecikme normalde bir saniyenin altındadır (inventory outbox'ı 500 ms'de bir bakar).
+- Rafın tamamı: `StockShelfSync` açılışta ve sonra 5 dakikada bir `GET {Inventory__BaseUrl}/api/v1/stock` çağırır. Bu okuma olayların kapsayamadığı durumlar içindir: ilk açılış, stoğu hiç değişmemiş semboller ve denemeleri tükenip park edilmiş bir olay. Listede olmayan element inventory'nin varsayılan stoğundadır. `inventory-service` kapalıysa katalog yine açılır, son kopyayı gösterir, kesintiyi bir kez loglar ve 15 saniyede bir yeniden dener.
+
+İki yol da aynı kuraldan geçer (`ChemicalElement.ApplyStockLevel`): inventory her stok satırında her değişimde bir artan bir sürüm tutar, kopya bu sürümü `StockVersion` sütununda saklar ve kendisindekinden eski bir düzeyi yok sayar. Böylece geç, iki kez ya da sırası karışık gelen olay ve bir olaydan önce okunup sonra yazılan raf okuması yeni düzeyi ezemez. Sürümler yalnız inventory veritabanı sıfırdan kurulursa geri gider; o durumda kopya kendiliğinden düzelmez, `UPDATE "ChemicalElements" SET "StockVersion" = 0` çalıştırıp katalogu yeniden başlatmak gerekir.
+
+Fiyat modeli stoğa bakmaz. Alış ve satışın fiyatı ne kadar iteceğini belirleyen derinlik ayrı bir sütundadır (`MarketDepthGrams`) ve bu servise aittir. Migration onu o andaki stoktan kopyaladı; bu yüzden stok sütunları inventory'nin sayılarıyla değişince fiyatların davranışı değişmedi (tohum stokları 500 g ile 1.000.000 g arasındadır; derinlik stoğu izleseydi her elementte 100.000 g'a eşitlenir ve itişlerin büyüklüğü değişirdi). Kopya gösterim içindir: siparişin stok ön kontrolünü ve rezervasyonu yine doğrudan inventory yapar. Kararın gerekçesi ve elenen seçenekler: [ADR 0004](../adr/0004-stock-single-source.md).
 
 ### Fiyat kuralları ve tutarlılık
 
@@ -65,8 +76,9 @@ Her mesaj tek bir veritabanı işleminde (transaction) işlenir. MassTransit'in 
 | Yayınlar | `ElementPriceChangedIntegrationEvent` | Fiyat simülatörünün her turunda ve her fiyat itişinden sonra | Yeni fiyatı ve zamanı diğer servislere duyurur. |
 | Dinler | `OrderCompletedEvent` | Sipariş saga'sı (order-service) siparişi tamamlayınca | Fiyatı alış yönünde biraz yukarı iter; aynı sipariş ikinci kez gelirse yok sayar. |
 | Dinler | `ElementSoldEvent` | Kullanıcı masada (wallet-service) gram sattığında | Fiyatı satış yönünde biraz aşağı iter; mesaj kimliğine göre tek sefer çalışır. |
+| Dinler | `StockLevelsChangedEvent` | `inventory-service` bir sembolün stoğunu ya da rezervini değiştirdiğinde | Düzeyi element satırındaki stok kopyasına yazar; kopyadakinden eski sürümlü düzeyi yok sayar. Fiyata dokunmaz, olay yayınlamaz. |
 
-Not: `OrderSubmittedEvent` ve `OrderStockReleaseEvent` bu servisle ilgili değildir; stok ayırma inventory-service'tedir. Başarısız mesajlar 5 saniye arayla 3 kez yeniden denenir; her deneme yeni bir işlemdir. Olaylar outbox'tan en geç ~1 saniye içinde gönderilir ve en az bir kez teslim edilir, MassTransit zarfı (`messageId`, `messageType[0]` URN) değişmez. Sayılar zarfta MassTransit'in her zamanki gibi metin olarak yazılır (`"newPrice": "75.4311"`).
+Not: `OrderSubmittedEvent` ve `OrderStockReleaseEvent` bu servisle ilgili değildir; stok ayırma inventory-service'tedir. Stok düzeyi olayını Java servisi yayınlar: gramlar zarfta JSON sayısıdır, semboller büyük harflidir (`AU`); tüketici sembolü büyük/küçük harfe bakmadan eşler. Başarısız mesajlar 5 saniye arayla 3 kez yeniden denenir; her deneme yeni bir işlemdir. Olaylar outbox'tan en geç ~1 saniye içinde gönderilir ve en az bir kez teslim edilir, MassTransit zarfı (`messageId`, `messageType[0]` URN) değişmez. Sayılar zarfta MassTransit'in her zamanki gibi metin olarak yazılır (`"newPrice": "75.4311"`).
 
 ## Kod haritası
 
@@ -75,7 +87,7 @@ Servisin başlangıç kodu: veritabanı, RabbitMQ, arka plan işleri, Swagger, s
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `Program` (üst düzey kod) | Loglamayı, `ElementDbContext`'i, bellek içi önbelleği (`AddMemoryCache`), iki tüketiciyi, `PriceSimulator`'ı (`PriceSimulator:Enabled` açıksa) ve `ElementDetailSeeder`'ı kaydeder. MassTransit EF Core outbox'ını Postgres kilitleriyle, `ReadCommitted` yalıtımla ve 1 sn sorgu aralığıyla açar (`UseBusOutbox` simülatörün yayınlarını da kapsar); her tüketici ucuna inbox/outbox süzgecini ekler. `try` içinde migration'ları uygulayıp uygulamayı çalıştırır, hata olursa çıkış kodunu 1 yapar. |
+| `Program` (üst düzey kod) | Loglamayı, `ElementDbContext`'i, bellek içi önbelleği (`AddMemoryCache`), üç tüketiciyi, `PriceSimulator`'ı (`PriceSimulator:Enabled` açıksa) ve `ElementDetailSeeder`'ı kaydeder. `Inventory:BaseUrl` doluysa `InventoryStockClient`'ı (10 sn zaman aşımı) ve `StockShelfSync`'i de kaydeder; boşsa rafın tamamı okunmaz, kopya yalnız olaylarla değişir. MassTransit EF Core outbox'ını Postgres kilitleriyle, `ReadCommitted` yalıtımla ve 1 sn sorgu aralığıyla açar (`UseBusOutbox` simülatörün yayınlarını da kapsar); her tüketici ucuna inbox/outbox süzgecini ekler. `try` içinde migration'ları uygulayıp uygulamayı çalıştırır, hata olursa çıkış kodunu 1 yapar. |
 
 ### `Element.Services.Element.API/PublicBaseUrl.cs`
 Yanıtlardaki bağlantılar için dışarıdan görünen adresi bulur.
@@ -224,13 +236,22 @@ Sanal piyasanın fiyat kuralları ve sabitleri (spread, etki katsayısı, taban 
 | `Quotes(last, spreadPct)` | Last fiyatın etrafına spread kadar bid ve ask koyar. |
 | `ChangePct(last, first)` | İlk fiyata göre yüzde değişimi verir; ilk fiyat yok ya da sıfırsa `null`. |
 
+### `Element.Services.Element.Core/Domain/StockCopy.cs`
+Katalogdaki stok kopyasını inventory-service ile aynı tutan saf kurallar. `StockLevel` bir sembolün inventory'deki düzeyidir (stok, rezerv, satır sürümü).
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `Apply(elements, levels)` | Duyurulan düzeyleri adını taşıdıkları elementlere uygular (sembol büyük/küçük harfe bakılmadan eşlenir) ve kaç elementin değiştiğini döner; katalogda olmayan sembolün düzeyi atlanır. |
+| `ApplyShelf(elements, levels, defaultStockGrams)` | Rafın tamamını uygular: listedeki semboller kendi düzeyini, listede olmayan her element varsayılan stoğu sürüm 0 ile alır (yalnız hiç düzey almamış kopyanın yerine geçer). Kaç elementin değiştiğini döner. |
+
 ### `Element.Services.Element.Core/Entities/ChemicalElement.cs`
-Veritabanındaki element satırı; fiyat için kök nesne (aggregate): fiyat yalnız aşağıdaki iki yöntemle değişir.
+Veritabanındaki element satırı; fiyat için kök nesne (aggregate): fiyat yalnız `RecordTrade` ve `Tick` ile değişir. Stok sütunları (`StockWeightGrams`, `ReservedWeightGrams`, `StockVersion`) inventory-service'in kopyasıdır ve yalnız `ApplyStockLevel` ile değişir. `MarketDepthGrams` fiyat modelinin derinliğidir, stoğu izlemez.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `AvailableStock` | Toplam stoktan rezerve gramı çıkarıp satılabilir gramı verir. |
-| `RecordTrade(grams, buy, now)` | Gram sıfır ya da negatifse hata fırlatır; derinlik olarak stoku (işlem daha büyükse işlemi) alıp `MarketMaker.NextLast` ile fiyatı iter ve yeni geçmiş noktasını döner. |
+| `ApplyStockLevel(stockGrams, reservedGrams, version)` | Inventory'nin duyurduğu düzeyi kopyaya yazar ve kopya değiştiyse `true` döner. Sürüm kopyadakinden küçükse hiçbir şeyi değiştirmez. Aynı sürüm yeniden yazılır (aynı gramları taşır); sürüm 0, hiç değişmemiş bir satırın ya da satırı olmayan sembolün varsayılan stoğunun tohum değerinin yerine geçmesini sağlar. Negatif gram hata fırlatır. |
+| `RecordTrade(grams, buy, now)` | Gram sıfır ya da negatifse hata fırlatır; derinlik olarak `MarketDepthGrams`'ı (işlem daha büyükse işlemi) alıp `MarketMaker.NextLast` ile fiyatı iter ve yeni geçmiş noktasını döner. |
 | `Tick(fraction, now)` | Fiyatı verilen oranla oynatır (4 ondalığa yuvarlar); sonuç taban fiyata ulaşıyorsa fiyata dokunmaz ve `null` döner. |
 | `PullToward(anchorPrice, strength)` | Fiyatı çapaya doğru çeken oranı verir: `strength` çarpı logaritmik fark (iki kat pahalı ile iki kat ucuz eşit güçle çekilir); fiyatlardan biri pozitif değilse 0. |
 | `PricePoint(now)` | O anki fiyattan yeni bir `ElementPriceHistory` satırı üretir. |
@@ -276,6 +297,8 @@ EF Core bağlamı; tablo ayarları ve 15 kategori + 119 element tohum verisi bur
 | `OnModelCreating(modelBuilder)` | Tabloların anahtarlarını, indekslerini, sütun tiplerini ve tohum satırlarını tanımlar; MassTransit'in inbox/outbox tablolarını (`AddInboxStateEntity`, `AddOutboxMessageEntity`, `AddOutboxStateEntity`) modele ekler. Npgsql ile çalışırken `InboxState` satırına eşzamanlılık belirteci olarak `xmin` sistem sütununu bağlar: MassTransit'in kendi `RowVersion` sütunu PostgreSQL'de hiç değişmediği için, ilk teslimle çakışan bir yeniden teslim fark edilmiyor ve tüketici iki kez çalışabiliyordu (bir satış fiyatı iki kez itebilirdi). |
 | `LockElementAsync(symbol, ct)` | Elementi sembolle (büyük/küçük harf duyarsız) okur ve satırı işlem bitene kadar `FOR UPDATE` ile kilitler; açık bir işlem içinde çağrılmalıdır. |
 | `LockAllElementsAsync(ct)` | Bütün elementleri `Id` sırasıyla kilitleyerek okur (sabit sıra kilitlenmeyi önler). |
+| `LockElementsAsync(symbols, ct)` | Verilen sembollerin (büyük/küçük harf duyarsız) elementlerini aynı `Id` sırasıyla kilitleyerek okur; birden çok sembol taşıyan stok olayı fiyat turuyla kilitlenmez. Bilinmeyen sembol sonuçta yer almaz. |
+| `WithSeedDepth(seedRows)` | Tohum satırlarının `MarketDepthGrams` değerini tohum stoğuna eşitler. |
 | `SeedPrices()` | Her elementin tohum fiyatını sembole göre döner (HasData satırları; çalışma zamanı modeli tohum verisini taşımadığı için tasarım zamanı modelinden okur). Fiyat simülatörünün çapasıdır. |
 
 ### `Element.Services.Element.Infrastructure/Persistence/ElementDetailSeeder.cs`
@@ -313,6 +336,28 @@ Fiyatları 15 saniyede bir değiştiren arka plan işi.
 | `PruneOldHistoryIfDueAsync(context, stoppingToken)` | Saatte en fazla bir kez, 2 günden (`HistoryRetention`) eski fiyat geçmişini siler ve silinen satır sayısını loglar. |
 | `NextRandomChange()` | -%0,4 ile +%0,4 arası rastgele değişim oranı üretir. Simülatör buna `PullToward` çekimini ekler (`ReversionPerTick` = tik başına logaritmik farkın %0,1'i; yarı ömür yaklaşık 3 saat); çapa fiyatları `ElementDbContext.SeedPrices()` ile bir kez okunur. |
 
+### `Element.Services.Element.Infrastructure/Services/StockShelfSync.cs`
+Rafın tamamını inventory-service'ten okuyup element satırlarına kopyalayan arka plan işi: açılışta bir kez, sonra 5 dakikada bir. Açılışı bekletmez.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `ExecuteAsync(stoppingToken)` | Servis durana kadar kopyalamayı tekrarlar. Okuma başarısız olursa 15 sn sonra yeniden dener; kesintiyi yalnız ilk seferde `Warning` olarak, düzelmeyi ve değişen satır sayısını `Information` olarak loglar. |
+| `CopyShelfAsync(ct)` | Rafı HTTP ile okur (işlem açılmadan önce; satır kilidi HTTP'yi beklemez), sonra tek işlemde bütün elementleri `Id` sırasıyla kilitler, `StockCopy.ApplyShelf` uygular ve onaylar. Kaç elementin değiştiğini döner. |
+
+### `Element.Services.Element.Infrastructure/Inventory/InventoryStockClient.cs`
+inventory-service'in `GET /api/v1/stock` ucunu çağıran HTTP istemcisi. `InventoryShelf` yanıtın gövdesidir: `defaultStockGrams` ve `items`.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `GetShelfAsync(ct)` | Rafın tamamını okur; servise ulaşılamazsa, hata yanıtı gelirse ya da gövdede `items` yoksa hata fırlatır. |
+
+### `Element.Services.Element.Infrastructure/Messaging/Consumers/StockLevelsChangedConsumer.cs`
+inventory-service'in duyurduğu stok düzeylerini element satırlarına kopyalar. Diğer tüketiciler gibi MassTransit'in inbox/outbox işlemi içinde çalışır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `Consume(context)` | Sembolü boş olmayan düzeyleri alır, adı geçen elementleri `Id` sırasıyla kilitler, `StockCopy.Apply` ile kopyadan eski olmayan her düzeyi yazar ve kaydeder. Fiyata dokunmaz. |
+
 ### `Element.Services.Element.Infrastructure/Messaging/Consumers/OrderCompletedConsumer.cs`
 Tamamlanan siparişten sonra fiyatı yukarı iter.
 
@@ -327,7 +372,7 @@ Masada satıştan sonra fiyatı aşağı iter.
 |---|---|
 | `Consume(context)` | Gram pozitif değilse ya da mesaj kimliği yoksa durur; elementi kilitler, bu mesaj kimliği için işaret yoksa `RecordTrade` ile fiyatı düşürür, `SoldPriced` işareti ve geçmiş kaydı yazar, fiyat olayını outbox'a koyar. Hepsi tek işlemde onaylanır. |
 
-Veri dosyaları: `Infrastructure/Data/scientific-elements.json` (v2 bilimsel kayıtlar) ve `Infrastructure/Data/element-properties.json` (kaynaklı fiziksel değerler) derlemede `Data/` klasörüne kopyalanır. `Persistence/seed_elements.txt` ve `seed_categories.txt` tohum verisinin eski metin kopyalarıdır, kod tarafından okunmaz. `Persistence/Migrations/` EF tarafından üretilmiştir; `20261001000000_PriceHistoryRetentionIndex` 2 günden eski fiyat geçmişini bir kez siler ve geçmiş sorgularının kullandığı `IX_PriceHistories_lower_ElementSymbol_Timestamp` (`lower(ElementSymbol), Timestamp`) indeksini ekler. `20261022144840_AddMassTransitOutbox` elle yazılmış SQL'dir: outbox/inbox tablolarını ve indekslerini `IF NOT EXISTS` ile, CHECK kısıtlarını yalnız yoksa ve `NOT VALID` olarak ekler; yani var olan bir veritabanında tekrar çalışsa da açılışı bozmaz. EF'in bu migration için önerdiği 119 `UpdateData` (eski model anlık görüntüsünün kaymasından) canlı element bilgisini ezeceği için alınmadı; yalnız anlık görüntü modele eşitlendi. `20261130090146_InboxStateXminConcurrencyToken` yalnız modeli günceller: `xmin` her satırda zaten bulunan bir sistem sütunu olduğu için çalıştırılacak SQL yoktur. `Element.Services.Element.API/Dockerfile` önce yalnız proje dosyalarıyla `restore`, sonra `publish` yapar; konteyner root olmayan `$APP_UID` kullanıcısıyla çalışır.
+Veri dosyaları: `Infrastructure/Data/scientific-elements.json` (v2 bilimsel kayıtlar) ve `Infrastructure/Data/element-properties.json` (kaynaklı fiziksel değerler) derlemede `Data/` klasörüne kopyalanır. `Persistence/seed_elements.txt` ve `seed_categories.txt` tohum verisinin eski metin kopyalarıdır, kod tarafından okunmaz. `Persistence/Migrations/` EF tarafından üretilmiştir; `20261001000000_PriceHistoryRetentionIndex` 2 günden eski fiyat geçmişini bir kez siler ve geçmiş sorgularının kullandığı `IX_PriceHistories_lower_ElementSymbol_Timestamp` (`lower(ElementSymbol), Timestamp`) indeksini ekler. `20261022144840_AddMassTransitOutbox` elle yazılmış SQL'dir: outbox/inbox tablolarını ve indekslerini `IF NOT EXISTS` ile, CHECK kısıtlarını yalnız yoksa ve `NOT VALID` olarak ekler; yani var olan bir veritabanında tekrar çalışsa da açılışı bozmaz. EF'in bu migration için önerdiği 119 `UpdateData` (eski model anlık görüntüsünün kaymasından) canlı element bilgisini ezeceği için alınmadı; yalnız anlık görüntü modele eşitlendi. `20261130090146_InboxStateXminConcurrencyToken` yalnız modeli günceller: `xmin` her satırda zaten bulunan bir sistem sütunu olduğu için çalıştırılacak SQL yoktur. `20261130092654_InventoryStockCopy` elle yazılmış SQL'dir: `MarketDepthGrams` ve `StockVersion` sütunlarını `IF NOT EXISTS` ile ekler ve derinliği o andaki stoktan kopyalar (yalnız derinlik 0 ise, yani tekrar çalışırsa var olan derinliğe dokunmaz). EF'in önerdiği 119 `UpdateData` tohum stoğunu yazardı; stoğu daha önce değişmiş bir veritabanında bu yanlış olacağı için alınmadı. `Element.Services.Element.API/Dockerfile` önce yalnız proje dosyalarıyla `restore`, sonra `publish` yapar; konteyner root olmayan `$APP_UID` kullanıcısıyla çalışır.
 
 ## Yapılandırma
 
@@ -340,6 +385,7 @@ Veri dosyaları: `Infrastructure/Data/scientific-elements.json` (v2 bilimsel kay
 | `RabbitMQ__Password` | `<yerel-varsayılan>`| RabbitMQ parolası. |
 | `Market__SpreadPct` | `0.008` | Bid/ask için last fiyatın iki yanına konan oran; 0 veya negatifse 0,008 kullanılır. |
 | `PriceSimulator__Enabled` | `true` | `false` olursa 15 saniyelik fiyat simülatörü hiç başlamaz (testlerde kapatılır). |
+| `Inventory__BaseUrl` | `http://localhost:5008` (Docker'da `http://inventory-service:8080`) | Rafın tamamının okunduğu inventory-service adresi. Boş bırakılırsa okuma yapılmaz; stok kopyası yalnız olaylarla güncellenir (testlerde boştur). |
 | `PUBLIC_API_BASE` | yok (Docker'da `http://localhost:5000`) | Yanıtlardaki bağlantıların dış adresi; boşsa istek başlıklarından hesaplanır. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` (Docker'da `Development`) | Ortam adı; `/info` içinde görünür ve üretim kontrollerini açar. |
 | `INTERNAL_API_KEY`, `JwtSettings__Secret` | yok | Bu servis kullanmaz; yalnız üretimde tanımlıysa ortak kütüphane zayıf/dev değerleri reddeder. |
@@ -351,7 +397,8 @@ Birim testler `deploy/tests/Element.Services.UnitTests/Element/` klasöründedir
 - `ElementAnalyticsTests.cs`: istatistik liderleri ve ortalama, boş küme, medyan, kategori + fiyat filtresi, stokta olanlar, fiyata göre azalan sıralama, ad/atom no araması, karşılaştırma kazananları, komşular ve ilgili elementler.
 - `MarketMakerTests.cs`: varsayılan spread ile bid/ask, alışta %3 tavan, satışta fiyat düşüşü, geçmiş yoksa `null` değişim.
 - `ElementBlockTests.cs`: `ResolveBlock` için s/p/d/f blokları ve helyum istisnası.
-- `ChemicalElementTests.cs` (önce test yazıldı): alış fiyatı yukarı, satış aşağı iter ve geçmiş noktası döner; işlem stoktan büyükse hareket %3'te kalır; sıfır/negatif gram reddedilir ve fiyat değişmez; simülatör adımı 4 ondalığa yuvarlar, taban fiyata ulaşacak adım atlanır.
+- `ChemicalElementTests.cs` (önce test yazıldı): alış fiyatı yukarı, satış aşağı iter ve geçmiş noktası döner; işlem piyasa derinliğinden büyükse hareket %3'te kalır; kopyalanan stok fiyat hareketini değiştirmez; sıfır/negatif gram reddedilir ve fiyat değişmez; simülatör adımı 4 ondalığa yuvarlar, taban fiyata ulaşacak adım atlanır. Stok kopyası: yeni sürümlü düzey alınır, eski sürümlü düzey yok sayılır, aynı sürüm ikinci kez bir şey değiştirmez, sürüm 0 hiç düzey almamış kopyanın tohum değerinin yerine geçer, negatif gram reddedilir.
+- `StockCopyTests.cs`: düzeyler sembolün büyük/küçük harfine bakılmadan doğru elemente gider, katalogda olmayan sembol atlanır, sırası karışık gelen düzeylerden yenisi kalır; rafın tamamı okunduğunda listedeki semboller kendi düzeyini, diğerleri varsayılanı alır; bir olaydan önce okunmuş raf o olayı geri almaz; aynı raf ikinci kez hiçbir şeyi değiştirmez.
 - `StockReservationTests.cs` (önce test yazıldı): sipariş ve masa satışı işaretleri fiyatlanmış sayılır; fiyatlanmış işaret ikinci kez işaretlenemez; sıfır/negatif miktar reddedilir.
 - `ElementDbContextTests.cs`: `Migrations_MatchTheModel`, model anlık görüntüsünün modelle aynı olduğunu (`HasPendingModelChanges` false) doğrular.
 - `EfElementRepositoryTests.cs`: bellek içi veritabanıyla `GetAllAsync` aynı önbellekle yeni depo örneğinde de aynı anlık görüntüyü döner; `GetPriceRangeSinceAsync` yalnız ilgili sembolün penceresini toplar, bilinmeyen sembolde `null` döner.
@@ -363,7 +410,7 @@ Birim testler `deploy/tests/Element.Services.UnitTests/Element/` klasöründedir
 dotnet test deploy/tests/Element.Services.UnitTests/Element.Services.UnitTests.csproj --filter "Category!=Integration"
 ```
 
-Yalnız bu klasörün 53 testi için: `--filter "FullyQualifiedName~Element.Services.UnitTests.Element."`. Gerçek API'yi Postgres/RabbitMQ konteynerleriyle deneyen testler `deploy/tests/Element.Services.IntegrationTests/` projesindedir (`Category=Integration`), Docker ister ve yukarıdaki komutla çalışmaz:
+Yalnız bu klasörün 72 testi için: `--filter "FullyQualifiedName~Element.Services.UnitTests.Element."`. Gerçek API'yi Postgres/RabbitMQ konteynerleriyle deneyen testler `deploy/tests/Element.Services.IntegrationTests/` projesindedir (`Category=Integration`), Docker ister ve yukarıdaki komutla çalışmaz:
 
 - `SagaFlowIntegrationTests.cs`: gerçek order, catalog ve shipment servisleriyle saga'nın Completed olduğunu uçtan uca doğrular.
 - `CatalogOutboxIntegrationTests.cs`:
@@ -372,7 +419,11 @@ Yalnız bu klasörün 53 testi için: `--filter "FullyQualifiedName~Element.Serv
   - `InboxRow_ChangedByARedelivery_RejectsTheStaleCopy`: bir teslim inbox satırını yazdıktan sonra aynı mesajın yeniden teslimi satırı "işlendi" yapar; ilk teslimin bayat kopyayla yazması `DbUpdateConcurrencyException` ile reddedilir (`InboxConcurrencyAssert`). `xmin` eşlemesi kaldırılınca bu test kırmızıya döner.
   - `PriceChangeAndItsEvent_RollBackTogether_AndCommitTogether`: geri alınan işlemde ne fiyat ne olay kalır; onaylanan işlemde fiyat değişir ve outbox tam o fiyatı yayınlar.
   - `Database_RejectsANonPositivePrice_AndTheOutboxMigrationCanRunAgain`: `PricePerGram = 0` CHECK hatası (23514) verir; migration geçmişi silinip servis yeniden açıldığında outbox migration'ı hatasız tekrar çalışır.
+- `CatalogStockCopyIntegrationTests.cs` (inventory-service çalışmaz; testler onun gönderdiğini gönderir):
+  - `AnnouncedLevel_ReachesTheRowAndTheTicker_AndALateOlderLevelChangesNothing`: inventory'nin yazdığı biçimde (büyük harfli sembol, sayı olarak gram) gelen düzey element satırına ve ticker'daki `availableStock` değerine ulaşır; ardından gelen daha eski sürümlü düzey tüketilir ama hiçbir şeyi değiştirmez; piyasa derinliği aynı kalır.
+  - `WholeShelfRead_AtStartup_CopiesListedLevels_AndTheDefaultForEveryOtherElement`: yeni veritabanında migration her elemente tohum stoğuna eşit derinlik verir; açılıştaki raf okuması listedeki sembole kendi düzeyini, listede olmayan elemente varsayılan stoğu yazar ve derinliğe dokunmaz. inventory yerine sabit yanıt veren bir `HttpMessageHandler` kullanılır.
+  - `StockCopyMigration_RunAgain_KeepsTheMarketDepth`: stok kopyayla değiştikten sonra migration geçmişi silinip servis yeniden açıldığında migration hatasız tekrar çalışır ve derinliği değiştirmez.
 
 ```bash
-dotnet test deploy/tests/Element.Services.IntegrationTests --filter "FullyQualifiedName~CatalogOutboxIntegrationTests"
+dotnet test deploy/tests/Element.Services.IntegrationTests --filter "FullyQualifiedName~CatalogOutboxIntegrationTests|FullyQualifiedName~CatalogStockCopyIntegrationTests"
 ```

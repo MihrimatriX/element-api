@@ -1,6 +1,7 @@
 using System.Data;
 using System.Reflection;
 using Element.Services.Element.API;
+using Element.Services.Element.Infrastructure.Inventory;
 using Element.Services.Element.Infrastructure.Messaging.Consumers;
 using Element.Services.Element.Infrastructure.Persistence;
 using Element.Services.Element.Infrastructure.Services;
@@ -13,11 +14,12 @@ using Microsoft.OpenApi.Models;
 using Serilog;
 
 // Catalogue service: element reference data (v1 + scientific v2), simulated KREDI prices,
-// categories and statistics. Stock itself is owned by inventory-service.
+// categories and statistics. Stock is owned by inventory-service; this service shows a copy of it.
 
 const int MessageRetryCount = 3;
 var messageRetryInterval = TimeSpan.FromSeconds(5);
 var outboxQueryDelay = TimeSpan.FromSeconds(1);
+var inventoryTimeout = TimeSpan.FromSeconds(10);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,9 +38,11 @@ builder.Services.AddScoped<EfElementRepository>();
 
 builder.Services.AddMassTransit(bus =>
 {
-    // Stock reserve/release/fulfill owned by inventory-service. Catalog keeps price nudges.
+    // Stock reserve/release/fulfill owned by inventory-service. Catalog keeps price nudges
+    // and copies the stock levels inventory announces.
     bus.AddConsumer<OrderCompletedConsumer>();
     bus.AddConsumer<ElementSoldConsumer>();
+    bus.AddConsumer<StockLevelsChangedConsumer>();
 
     // Transactional outbox (ADR 0003): events are rows committed with the price change, and a delivery
     // service sends them afterwards. UseBusOutbox covers publishes outside consumers (PriceSimulator).
@@ -70,6 +74,19 @@ if (builder.Configuration.GetValue("PriceSimulator:Enabled", true))
 }
 
 builder.Services.AddHostedService<ElementDetailSeeder>();
+
+// The whole shelf is read from inventory-service at startup and every few minutes; events cover the time
+// between. An empty Inventory:BaseUrl switches the read off (tests, or running the catalogue on its own).
+var inventoryBaseUrl = builder.Configuration["Inventory:BaseUrl"];
+if (!string.IsNullOrWhiteSpace(inventoryBaseUrl))
+{
+    builder.Services.AddHttpClient<InventoryStockClient>(client =>
+    {
+        client.BaseAddress = new Uri(inventoryBaseUrl.TrimEnd('/') + "/");
+        client.Timeout = inventoryTimeout;
+    });
+    builder.Services.AddHostedService<StockShelfSync>();
+}
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
