@@ -4,13 +4,16 @@ using FluentAssertions;
 
 namespace Element.Services.UnitTests.Element;
 
-/// <summary>Price rules of the element aggregate: trades and simulator ticks move the last price, never below the floor.</summary>
+/// <summary>
+/// Rules of the element aggregate: trades and simulator ticks move the last price, never below the floor, and
+/// the stock is a copy that only takes levels not older than the one it holds.
+/// </summary>
 public class ChemicalElementTests
 {
     private static readonly DateTime Now = new(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc);
 
-    private static ChemicalElement Gold(decimal price = 100m, decimal stock = 1000m) =>
-        new() { Symbol = "Au", PricePerGram = price, StockWeightGrams = stock };
+    private static ChemicalElement Gold(decimal price = 100m, decimal depth = 1000m) =>
+        new() { Symbol = "Au", PricePerGram = price, MarketDepthGrams = depth };
 
     [Fact]
     public void RecordTrade_Buy_PushesPriceUp_AndReturnsTheHistoryPoint()
@@ -37,13 +40,87 @@ public class ChemicalElementTests
     }
 
     [Fact]
-    public void RecordTrade_LargerThanStock_UsesTheTradeAsDepth_SoTheMoveIsCapped()
+    public void RecordTrade_LargerThanTheMarketDepth_UsesTheTradeAsDepth_SoTheMoveIsCapped()
     {
-        var gold = Gold(stock: 0m);
+        var gold = Gold(depth: 0m);
 
         gold.RecordTrade(500m, buy: true, Now);
 
         gold.PricePerGram.Should().Be(100m * (1 + MarketMaker.ImpactCap));
+    }
+
+    [Fact]
+    public void RecordTrade_IgnoresTheCopiedStock_SoAStockCopyDoesNotChangeHowPricesMove()
+    {
+        var gold = Gold();
+        gold.ApplyStockLevel(stockGrams: 100_000m, reservedGrams: 0m, version: 1);
+
+        gold.RecordTrade(10m, buy: true, Now);
+
+        gold.PricePerGram.Should().Be(100.04m);
+    }
+
+    [Fact]
+    public void ApplyStockLevel_TakesANewerLevel()
+    {
+        var gold = Gold();
+        gold.ApplyStockLevel(1000m, 0m, version: 3);
+
+        var changed = gold.ApplyStockLevel(stockGrams: 990m, reservedGrams: 15.5m, version: 4);
+
+        changed.Should().BeTrue();
+        gold.StockWeightGrams.Should().Be(990m);
+        gold.ReservedWeightGrams.Should().Be(15.5m);
+        gold.AvailableStock.Should().Be(974.5m);
+        gold.StockVersion.Should().Be(4);
+    }
+
+    [Fact]
+    public void ApplyStockLevel_IgnoresALevelOlderThanTheCopy()
+    {
+        var gold = Gold();
+        gold.ApplyStockLevel(990m, 10m, version: 4);
+
+        var changed = gold.ApplyStockLevel(stockGrams: 1000m, reservedGrams: 0m, version: 3);
+
+        changed.Should().BeFalse();
+        gold.StockWeightGrams.Should().Be(990m);
+        gold.ReservedWeightGrams.Should().Be(10m);
+        gold.StockVersion.Should().Be(4);
+    }
+
+    [Fact]
+    public void ApplyStockLevel_SameVersionAgain_ChangesNothing()
+    {
+        var gold = Gold();
+        gold.ApplyStockLevel(990m, 10m, version: 4);
+
+        gold.ApplyStockLevel(990m, 10m, version: 4).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ApplyStockLevel_VersionZero_ReplacesTheSeedOfACopyThatNeverReceivedALevel()
+    {
+        var gold = new ChemicalElement { Symbol = "Au", StockWeightGrams = 500m };
+
+        var changed = gold.ApplyStockLevel(stockGrams: 100_000m, reservedGrams: 0m, version: 0);
+
+        changed.Should().BeTrue();
+        gold.StockWeightGrams.Should().Be(100_000m);
+        gold.StockVersion.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(10, -1)]
+    public void ApplyStockLevel_RejectsNegativeGrams(decimal stockGrams, decimal reservedGrams)
+    {
+        var gold = Gold();
+
+        var act = () => gold.ApplyStockLevel(stockGrams, reservedGrams, version: 1);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+        gold.StockVersion.Should().Be(0);
     }
 
     [Theory]

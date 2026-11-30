@@ -18,7 +18,7 @@ Belgeleri okumaya buradan başla. Güncel proje bağlamı `memory-bank/` altınd
 | [CI-JENKINS.md](./CI-JENKINS.md) | Jenkins Multibranch path CI (isteğe bağlı) |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Commit dili, sunum ve test komutları |
 | [WORKSPACE.md](./WORKSPACE.md) | Monorepo layout |
-| [adr/](./adr/) | Metrics, Java wallet, simplification |
+| [adr/](./adr/) | Metrics, Java wallet, service layering and outbox, stock ownership, simplification |
 
 Operatör script'leri: [deploy/README.md](../deploy/README.md). Env dosyaları: [docker/README.md](../docker/README.md). Her servisin kendi `README.md`'si o servisin kullanım kılavuzudur.
 

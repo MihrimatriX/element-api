@@ -202,6 +202,64 @@ class InventoryServiceIntegrationTest {
     }
 
     @Test
+    void everyStockChangeQueuesTheStoredLevelWithTheNextVersion() {
+        UUID order = UUID.randomUUID();
+        service.reserveForOrder(submitted(order), "au", new BigDecimal("10"));
+        service.fulfillOrder(delivery("OrderCompletedEvent", order));
+        service.restock(delivery("ElementSoldEvent", null), UUID.randomUUID(), "AU", Grams.of("2.5"));
+        UUID cancelled = UUID.randomUUID();
+        service.reserveForOrder(submitted(cancelled), "AU", new BigDecimal("4"));
+        service.releaseOrder(delivery("OrderStockReleaseEvent", cancelled), "AU");
+
+        // reserve, fulfil, restock, reserve, release: five changes, each announced with the row as stored.
+        assertEquals(
+                List.of("AU 100.0000 10.0000 v1", "AU 90.0000 0.0000 v2", "AU 92.5000 0.0000 v3",
+                        "AU 92.5000 4.0000 v4", "AU 92.5000 0.0000 v5"),
+                announcedLevels());
+        assertEquals(5L, jdbc.queryForObject("SELECT version FROM stock_items WHERE symbol = 'AU'", Long.class));
+    }
+
+    @Test
+    void aRefusedOrRepeatedRequestAnnouncesNoLevel() {
+        UUID order = UUID.randomUUID();
+        service.reserveForOrder(submitted(order), "AU", new BigDecimal("10"));
+        service.reserveForOrder(submitted(order), "AU", new BigDecimal("10"));
+        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", new BigDecimal("1000"));
+        service.fulfillOrder(delivery("OrderCompletedEvent", UUID.randomUUID()));
+
+        assertEquals(List.of("AU 100.0000 10.0000 v1"), announcedLevels(), "only the one real change");
+    }
+
+    @Test
+    void topUpAnnouncesEveryRaisedSymbolInOneEvent() {
+        for (String symbol : List.of("FE", "CU")) {
+            UUID bought = UUID.randomUUID();
+            service.reserveForOrder(submitted(bought), symbol, new BigDecimal("40"));
+            service.fulfillOrder(delivery("OrderCompletedEvent", bought));
+        }
+        jdbc.execute("TRUNCATE outbox");
+
+        assertEquals(2, service.topUpStock());
+        assertEquals(0, service.topUpStock(), "nothing left to raise");
+
+        assertEquals(1, countOutbox("StockLevelsChangedEvent"), "one event for the run, none for the empty one");
+        assertEquals(List.of("CU 100.0000 0.0000 v3", "FE 100.0000 0.0000 v3"), announcedLevels().stream().sorted().toList());
+    }
+
+    @Test
+    void theWholeShelfReadListsStoredSymbolsAndTheDefault() {
+        service.reserveForOrder(submitted(UUID.randomUUID()), "fe", new BigDecimal("40"));
+        service.reserveForOrder(submitted(UUID.randomUUID()), "au", new BigDecimal("10"));
+
+        StockOverview shelf = service.allStock();
+
+        assertEquals(DEFAULT_STOCK, shelf.defaultStock());
+        assertEquals(List.of("AU", "FE"), shelf.levels().stream().map(StockLevel::symbol).toList());
+        assertEquals(Grams.of("90"), shelf.levels().getFirst().available());
+        assertEquals(1, shelf.levels().getFirst().version());
+    }
+
+    @Test
     void thePublicReadNeverWrites() {
         assertEquals(DEFAULT_STOCK, service.stockOf("fe").available());
         assertEquals("FE", service.stockOf("fe").symbol());
@@ -210,7 +268,8 @@ class InventoryServiceIntegrationTest {
 
     @Test
     void theRelayPublishesEachPendingEventOnceWithItsRowIdAsMessageId() {
-        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", new BigDecimal("10"));
+        // A refused order queues exactly one event (no stock change, so no level event beside the reply).
+        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", BigDecimal.ZERO);
         UUID rowId = jdbc.queryForObject("SELECT id FROM outbox", UUID.class);
 
         List<UUID> sent = new ArrayList<>();
@@ -248,6 +307,19 @@ class InventoryServiceIntegrationTest {
     private static String reasonFor(UUID orderId) {
         return jdbc.queryForObject(
                 "SELECT payload->>'reason' FROM outbox WHERE payload->>'orderId' = ?", String.class, orderId.toString());
+    }
+
+    /** Every level in the queued StockLevelsChangedEvent rows, oldest event first: "SYMBOL stock reserved vN". */
+    private static List<String> announcedLevels() {
+        return jdbc.queryForList(
+                """
+                SELECT item->>'symbol' || ' ' || (item->>'stockGrams') || ' ' || (item->>'reservedGrams')
+                       || ' v' || (item->>'version')
+                FROM outbox, jsonb_array_elements(payload->'items') AS item
+                WHERE event_type = 'StockLevelsChangedEvent'
+                ORDER BY (item->>'version')::bigint, item->>'symbol'
+                """,
+                String.class);
     }
 
     private static int count(String table) {

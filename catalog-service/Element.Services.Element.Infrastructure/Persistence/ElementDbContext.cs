@@ -38,6 +38,19 @@ public class ElementDbContext : DbContext
             .ToListAsync(ct);
 
     /// <summary>
+    /// Loads and row-locks the elements with the given symbols (case-insensitive), in the same Id order as
+    /// <see cref="LockAllElementsAsync"/>, so a stock copy of several symbols cannot deadlock with a price tick.
+    /// Unknown symbols are simply missing from the result.
+    /// </summary>
+    public Task<List<ChemicalElement>> LockElementsAsync(IEnumerable<string> symbols, CancellationToken ct = default)
+    {
+        var loweredSymbols = symbols.Select(symbol => symbol.ToLowerInvariant()).Distinct().ToArray();
+        return ChemicalElements
+            .FromSql($"""SELECT * FROM "ChemicalElements" WHERE lower("Symbol") = ANY({loweredSymbols}) ORDER BY "Id" FOR UPDATE""")
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
     /// The seeded price of every element by symbol (the HasData rows below): the reference the price simulator
     /// drifts around. The runtime model drops seed data, so this reads the design-time model.
     /// </summary>
@@ -84,6 +97,7 @@ public class ElementDbContext : DbContext
             entity.Property(e => e.PricePerGram).HasColumnType("numeric(18,4)");
             entity.Property(e => e.StockWeightGrams).HasColumnType("numeric(18,4)");
             entity.Property(e => e.ReservedWeightGrams).HasColumnType("numeric(18,4)");
+            entity.Property(e => e.MarketDepthGrams).HasColumnType("numeric(18,4)");
         });
 
         modelBuilder.Entity<ElementPriceHistory>(entity =>
@@ -113,7 +127,17 @@ public class ElementDbContext : DbContext
 
         // MassTransit transactional outbox/inbox: published events and processed message ids are rows
         // written in the same transaction as the price change (tables: InboxState, OutboxMessage, OutboxState).
-        modelBuilder.AddInboxStateEntity();
+        // The inbox row needs a concurrency token that PostgreSQL really changes. MassTransit's own RowVersion
+        // is a bytea that stays NULL here, so a redelivery overlapping the first delivery was not noticed and
+        // both ran the consumer (one sale could move the price twice). xmin is the row's system version: the
+        // stale copy now fails and is retried.
+        modelBuilder.AddInboxStateEntity(inbox =>
+        {
+            if (Database.IsNpgsql())
+            {
+                inbox.Property<uint>("xmin").IsRowVersion();
+            }
+        });
         modelBuilder.AddOutboxMessageEntity();
         modelBuilder.AddOutboxStateEntity();
 
@@ -136,8 +160,8 @@ public class ElementDbContext : DbContext
             new ElementCategory { Id = 15, Name = "unknown, probably transition metal", Slug = "unknown-probably-transition-metal", Description = "unknown, probably transition metal group elements." }
         );
 
-        // Seed Chemical Elements
-        modelBuilder.Entity<ChemicalElement>().HasData(
+        // Seed Chemical Elements. WithSeedDepth gives every row a market depth equal to its seeded stock.
+        modelBuilder.Entity<ChemicalElement>().HasData(WithSeedDepth(
             new ChemicalElement { Id = Guid.Parse("e7e485f6-bb6e-5cc3-874d-1f102d2a592c"), Symbol = "H", Name = "Hydrogen", AtomicNumber = 1, AtomicMass = 1.008m, Category = "diatomic nonmetal", Phase = "Gas", Color = null, Density = 0.08988m, MeltingPoint = 13.99m, BoilingPoint = 20.271m, DiscoveredBy = "Henry Cavendish", YearDiscovered = null, ElectronConfiguration = "1s1", Period = 1, Group = 1, PricePerGram = 9.0909m, StockWeightGrams = 90909.09m, ReservedWeightGrams = 0m },
             new ChemicalElement { Id = Guid.Parse("822999d6-ff98-5477-8165-fbf1c7c8a689"), Symbol = "He", Name = "Helium", AtomicNumber = 2, AtomicMass = 4.0026022m, Category = "noble gas", Phase = "Gas", Color = null, Density = 0.1786m, MeltingPoint = 0.95m, BoilingPoint = 4.222m, DiscoveredBy = "Pierre Janssen", YearDiscovered = null, ElectronConfiguration = "1s2", Period = 1, Group = 18, PricePerGram = 4.7619m, StockWeightGrams = 47619.05m, ReservedWeightGrams = 0m },
             new ChemicalElement { Id = Guid.Parse("2a2b56e4-4a4b-4b13-b5bb-76226f3cbca3"), Symbol = "Li", Name = "Lithium", AtomicNumber = 3, AtomicMass = 6.94m, Category = "alkali metal", Phase = "Solid", Color = null, Density = 0.534m, MeltingPoint = 453.65m, BoilingPoint = 1603m, DiscoveredBy = "Johan August Arfwedson", YearDiscovered = null, ElectronConfiguration = "1s2 2s1", Period = 2, Group = 1, PricePerGram = 0.18m, StockWeightGrams = 50000.0m, ReservedWeightGrams = 0m },
@@ -257,6 +281,20 @@ public class ElementDbContext : DbContext
             new ChemicalElement { Id = Guid.Parse("1a097f65-028a-5040-aba8-7542e8712a4d"), Symbol = "Ts", Name = "Tennessine", AtomicNumber = 117, AtomicMass = 294m, Category = "unknown, probably metalloid", Phase = "Solid", Color = null, Density = 7.17m, MeltingPoint = 723m, BoilingPoint = 883m, DiscoveredBy = "Joint Institute for Nuclear Research", YearDiscovered = null, ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p5", Period = 7, Group = 17, PricePerGram = 0.0854m, StockWeightGrams = 853.97m, ReservedWeightGrams = 0m },
             new ChemicalElement { Id = Guid.Parse("ea191efe-efc8-53bb-b639-bd4776399c36"), Symbol = "Og", Name = "Oganesson", AtomicNumber = 118, AtomicMass = 294m, Category = "unknown, predicted to be noble gas", Phase = "Solid", Color = null, Density = 4.95m, MeltingPoint = null, BoilingPoint = 350m, DiscoveredBy = "Joint Institute for Nuclear Research", YearDiscovered = null, ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p6", Period = 7, Group = 18, PricePerGram = 0.0847m, StockWeightGrams = 846.74m, ReservedWeightGrams = 0m },
             new ChemicalElement { Id = Guid.Parse("b6716c5d-0bba-5c36-941c-749dc99c5d50"), Symbol = "Uue", Name = "Ununennium", AtomicNumber = 119, AtomicMass = 315m, Category = "unknown, but predicted to be an alkali metal", Phase = "Solid", Color = null, Density = 3m, MeltingPoint = null, BoilingPoint = 630m, DiscoveredBy = "GSI Helmholtz Centre for Heavy Ion Research", YearDiscovered = null, ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p6 8s1", Period = 8, Group = 1, PricePerGram = 0.084m, StockWeightGrams = 839.63m, ReservedWeightGrams = 0m }
-        );
+        ));
+    }
+
+    /// <summary>
+    /// Sets <see cref="ChemicalElement.MarketDepthGrams"/> of every seed row to its seeded stock. The stock columns
+    /// are later overwritten with inventory-service's figures; the depth keeps the value the prices were tuned for.
+    /// </summary>
+    private static ChemicalElement[] WithSeedDepth(params ChemicalElement[] seedRows)
+    {
+        foreach (var seedRow in seedRows)
+        {
+            seedRow.MarketDepthGrams = seedRow.StockWeightGrams;
+        }
+
+        return seedRows;
     }
 }

@@ -70,11 +70,19 @@ public record OrderStockReleaseEvent(
     decimal Quantity
 );
 
-/// <summary>Published when an element's market price changes.</summary>
-public record ElementPriceChangedIntegrationEvent(
-    string ElementSymbol,
-    decimal NewPrice,
-    DateTime ChangedAt
+/// <summary>
+/// Published once for every set of market prices that changed together: every element after a simulator
+/// tick, one element after an order or a desk sale. One message per change, not one per element.
+/// </summary>
+public record ElementPricesChangedEvent(
+    DateTime ChangedAt,
+    IReadOnlyList<ElementPriceItem> Prices
+);
+
+/// <summary>One element's new last price inside an <see cref="ElementPricesChangedEvent"/>.</summary>
+public record ElementPriceItem(
+    string Symbol,
+    decimal Price
 );
 
 /// <summary>Permanently deducts the reserved stock once an order completes successfully.</summary>
@@ -98,4 +106,21 @@ public record ElementSoldEvent(
     string ElementSymbol,
     decimal Grams,
     Guid CustomerId
+);
+
+/// <summary>
+/// Published by inventory-service after every stock change, with the stored level of each changed symbol.
+/// A symbol's version grows by one per change, so a service that keeps a copy takes a level only when it is
+/// not older than the one it has (messages can arrive late or twice).
+/// </summary>
+public record StockLevelsChangedEvent(
+    IReadOnlyList<StockLevelItem> Items
+);
+
+/// <summary>One symbol's shelf: total grams, the part held for open orders, and the version of the stock row.</summary>
+public record StockLevelItem(
+    string Symbol,
+    decimal StockGrams,
+    decimal ReservedGrams,
+    long Version
 );

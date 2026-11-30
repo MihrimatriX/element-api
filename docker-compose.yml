@@ -173,6 +173,8 @@ services:
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:-guest}
       RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
       Market__SpreadPct: "0.008"
+      # Stock is copied from inventory-service: the whole shelf over HTTP at startup, then by events.
+      Inventory__BaseUrl: http://inventory-service:8080
       PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://localhost:5000}
     depends_on:
       postgres:

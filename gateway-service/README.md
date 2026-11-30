@@ -24,7 +24,7 @@ Tarayıcı, dokümantasyon sayfasındaki deneme alanı ve API anahtarlı istemci
 
 `X-API-Key` başlığını da doğrular. Bunun için her istekte identity’ye sorar ve yanıtı önbelleğe almaz, bu yüzden iptal edilen anahtar anında geçersiz olur.
 
-IP başına hız sınırları: kayıt, şifre sıfırlama ve doğrulama e-postası için 5/dk, diğer auth POST istekleri için 15/dk, geri kalan istekler için 60 / 10 sn (ayrıntı `RateLimitPolicy`). Anahtarlı uçlarda ayrıca Redis üzerinden TPS sınırı uygulanır. Sınırı aşan istek 429 alır. Captcha (Turnstile) identity’de çalışır. Caddy’de stock `rate_limit` yok; Caddy security headers ekler ve body boyutunu 1MB ile sınırlar.
+IP başına hız sınırları: kayıt, şifre sıfırlama ve doğrulama e-postası için 5/dk, diğer auth POST istekleri için 15/dk, geri kalan istekler için 60 / 10 sn (ayrıntı `RateLimitPolicy`). Canlı fiyat akışı (`GET /api/v1/market/stream`) açık kaldığı sürece ayrıca sayılır: IP başına aynı anda en çok 20 akış, fazlası `429`. Anahtarlı uçlarda ayrıca Redis üzerinden TPS sınırı uygulanır. Sınırı aşan istek 429 alır. Captcha (Turnstile) identity’de çalışır. Caddy’de stock `rate_limit` yok; Caddy security headers ekler ve body boyutunu 1MB ile sınırlar.
 
 Bilimsel GET uçları herkese açıktır ve CORS açıktır.
 

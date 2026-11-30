@@ -81,6 +81,9 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<decimal>("MarketDepthGrams")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<decimal?>("MeltingPoint")
                         .HasColumnType("numeric(18,4)");
 
@@ -118,6 +121,9 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<long>("StockVersion")
+                        .HasColumnType("bigint");
 
                     b.Property<decimal>("StockWeightGrams")
                         .HasColumnType("numeric(18,4)");
@@ -160,6 +166,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 90909.09m,
                             MeltingPoint = 13.99m,
                             Name = "Hydrogen",
                             NameTr = "",
@@ -170,6 +177,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 90909.09m,
                             Summary = "",
                             Symbol = "H"
@@ -187,6 +195,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 47619.05m,
                             MeltingPoint = 0.95m,
                             Name = "Helium",
                             NameTr = "",
@@ -197,6 +206,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 47619.05m,
                             Summary = "",
                             Symbol = "He"
@@ -214,6 +224,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 50000.0m,
                             MeltingPoint = 453.65m,
                             Name = "Lithium",
                             NameTr = "",
@@ -224,6 +235,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 50000.0m,
                             Summary = "",
                             Symbol = "Li"
@@ -241,6 +253,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 24390.24m,
                             MeltingPoint = 1560m,
                             Name = "Beryllium",
                             NameTr = "",
@@ -251,6 +264,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 24390.24m,
                             Summary = "",
                             Symbol = "Be"
@@ -268,6 +282,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 19607.84m,
                             MeltingPoint = 2349m,
                             Name = "Boron",
                             NameTr = "",
@@ -278,6 +293,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 19607.84m,
                             Summary = "",
                             Symbol = "B"
@@ -294,6 +310,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 16393.44m,
                             Name = "Carbon",
                             NameTr = "",
                             Period = 2,
@@ -303,6 +320,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 16393.44m,
                             Summary = "",
                             Symbol = "C"
@@ -320,6 +338,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 14084.51m,
                             MeltingPoint = 63.15m,
                             Name = "Nitrogen",
                             NameTr = "",
@@ -330,6 +349,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 14084.51m,
                             Summary = "",
                             Symbol = "N"
@@ -347,6 +367,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 12345.68m,
                             MeltingPoint = 54.36m,
                             Name = "Oxygen",
                             NameTr = "",
@@ -357,6 +378,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 12345.68m,
                             Summary = "",
                             Symbol = "O"
@@ -374,6 +396,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 10989.01m,
                             MeltingPoint = 53.48m,
                             Name = "Fluorine",
                             NameTr = "",
@@ -384,6 +407,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 10989.01m,
                             Summary = "",
                             Symbol = "F"
@@ -401,6 +425,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 9900.99m,
                             MeltingPoint = 24.56m,
                             Name = "Neon",
                             NameTr = "",
@@ -411,6 +436,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 9900.99m,
                             Summary = "",
                             Symbol = "Ne"
@@ -428,6 +454,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 9009.01m,
                             MeltingPoint = 370.944m,
                             Name = "Sodium",
                             NameTr = "",
@@ -438,6 +465,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 9009.01m,
                             Summary = "",
                             Symbol = "Na"
@@ -455,6 +483,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 8264.46m,
                             MeltingPoint = 923m,
                             Name = "Magnesium",
                             NameTr = "",
@@ -465,6 +494,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 8264.46m,
                             Summary = "",
                             Symbol = "Mg"
@@ -481,6 +511,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 7633.59m,
                             MeltingPoint = 933.47m,
                             Name = "Aluminium",
                             NameTr = "",
@@ -491,6 +522,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 7633.59m,
                             Summary = "",
                             Symbol = "Al"
@@ -508,6 +540,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 7092.2m,
                             MeltingPoint = 1687m,
                             Name = "Silicon",
                             NameTr = "",
@@ -518,6 +551,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 7092.2m,
                             Summary = "",
                             Symbol = "Si"
@@ -534,6 +568,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 6622.52m,
                             Name = "Phosphorus",
                             NameTr = "",
                             Period = 3,
@@ -543,6 +578,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 6622.52m,
                             Summary = "",
                             Symbol = "P"
@@ -560,6 +596,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 6211.18m,
                             MeltingPoint = 388.36m,
                             Name = "Sulfur",
                             NameTr = "",
@@ -570,6 +607,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 6211.18m,
                             Summary = "",
                             Symbol = "S"
@@ -587,6 +625,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 5847.95m,
                             MeltingPoint = 171.6m,
                             Name = "Chlorine",
                             NameTr = "",
@@ -597,6 +636,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 5847.95m,
                             Summary = "",
                             Symbol = "Cl"
@@ -614,6 +654,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 5524.86m,
                             MeltingPoint = 83.81m,
                             Name = "Argon",
                             NameTr = "",
@@ -624,6 +665,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 5524.86m,
                             Summary = "",
                             Symbol = "Ar"
@@ -641,6 +683,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 5235.6m,
                             MeltingPoint = 336.7m,
                             Name = "Potassium",
                             NameTr = "",
@@ -651,6 +694,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 5235.6m,
                             Summary = "",
                             Symbol = "K"
@@ -668,6 +712,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 4975.12m,
                             MeltingPoint = 1115m,
                             Name = "Calcium",
                             NameTr = "",
@@ -678,6 +723,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 4975.12m,
                             Summary = "",
                             Symbol = "Ca"
@@ -695,6 +741,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 4739.34m,
                             MeltingPoint = 1814m,
                             Name = "Scandium",
                             NameTr = "",
@@ -705,6 +752,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 4739.34m,
                             Summary = "",
                             Symbol = "Sc"
@@ -722,6 +770,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d2",
                             Group = 4,
                             ImageUrl = "",
+                            MarketDepthGrams = 4524.89m,
                             MeltingPoint = 1941m,
                             Name = "Titanium",
                             NameTr = "",
@@ -732,6 +781,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 4524.89m,
                             Summary = "",
                             Symbol = "Ti"
@@ -749,6 +799,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d3",
                             Group = 5,
                             ImageUrl = "",
+                            MarketDepthGrams = 4329.0m,
                             MeltingPoint = 2183m,
                             Name = "Vanadium",
                             NameTr = "",
@@ -759,6 +810,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 4329.0m,
                             Summary = "",
                             Symbol = "V"
@@ -776,6 +828,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s1 3d5",
                             Group = 6,
                             ImageUrl = "",
+                            MarketDepthGrams = 4149.38m,
                             MeltingPoint = 2180m,
                             Name = "Chromium",
                             NameTr = "",
@@ -786,6 +839,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 4149.38m,
                             Summary = "",
                             Symbol = "Cr"
@@ -803,6 +857,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d5",
                             Group = 7,
                             ImageUrl = "",
+                            MarketDepthGrams = 3984.06m,
                             MeltingPoint = 1519m,
                             Name = "Manganese",
                             NameTr = "",
@@ -813,6 +868,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3984.06m,
                             Summary = "",
                             Symbol = "Mn"
@@ -830,6 +886,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d6",
                             Group = 8,
                             ImageUrl = "",
+                            MarketDepthGrams = 3831.42m,
                             MeltingPoint = 1811m,
                             Name = "Iron",
                             NameTr = "",
@@ -840,6 +897,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3831.42m,
                             Summary = "",
                             Symbol = "Fe"
@@ -857,6 +915,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d7",
                             Group = 9,
                             ImageUrl = "",
+                            MarketDepthGrams = 3690.04m,
                             MeltingPoint = 1768m,
                             Name = "Cobalt",
                             NameTr = "",
@@ -867,6 +926,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3690.04m,
                             Summary = "",
                             Symbol = "Co"
@@ -884,6 +944,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d8",
                             Group = 10,
                             ImageUrl = "",
+                            MarketDepthGrams = 3558.72m,
                             MeltingPoint = 1728m,
                             Name = "Nickel",
                             NameTr = "",
@@ -894,6 +955,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3558.72m,
                             Summary = "",
                             Symbol = "Ni"
@@ -911,6 +973,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s1 3d10",
                             Group = 11,
                             ImageUrl = "",
+                            MarketDepthGrams = 1000000.0m,
                             MeltingPoint = 1357.77m,
                             Name = "Copper",
                             NameTr = "",
@@ -921,6 +984,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1000000.0m,
                             Summary = "",
                             Symbol = "Cu"
@@ -938,6 +1002,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10",
                             Group = 12,
                             ImageUrl = "",
+                            MarketDepthGrams = 3322.26m,
                             MeltingPoint = 692.68m,
                             Name = "Zinc",
                             NameTr = "",
@@ -948,6 +1013,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3322.26m,
                             Summary = "",
                             Symbol = "Zn"
@@ -965,6 +1031,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 3215.43m,
                             MeltingPoint = 302.9146m,
                             Name = "Gallium",
                             NameTr = "",
@@ -975,6 +1042,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3215.43m,
                             Summary = "",
                             Symbol = "Ga"
@@ -992,6 +1060,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 3115.26m,
                             MeltingPoint = 1211.4m,
                             Name = "Germanium",
                             NameTr = "",
@@ -1002,6 +1071,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3115.26m,
                             Summary = "",
                             Symbol = "Ge"
@@ -1018,6 +1088,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 3021.15m,
                             Name = "Arsenic",
                             NameTr = "",
                             Period = 4,
@@ -1027,6 +1098,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 3021.15m,
                             Summary = "",
                             Symbol = "As"
@@ -1044,6 +1116,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 2932.55m,
                             MeltingPoint = 494m,
                             Name = "Selenium",
                             NameTr = "",
@@ -1054,6 +1127,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2932.55m,
                             Summary = "",
                             Symbol = "Se"
@@ -1071,6 +1145,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 2849.0m,
                             MeltingPoint = 265.8m,
                             Name = "Bromine",
                             NameTr = "",
@@ -1081,6 +1156,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2849.0m,
                             Summary = "",
                             Symbol = "Br"
@@ -1098,6 +1174,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 2770.08m,
                             MeltingPoint = 115.78m,
                             Name = "Krypton",
                             NameTr = "",
@@ -1108,6 +1185,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2770.08m,
                             Summary = "",
                             Symbol = "Kr"
@@ -1125,6 +1203,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 2695.42m,
                             MeltingPoint = 312.45m,
                             Name = "Rubidium",
                             NameTr = "",
@@ -1135,6 +1214,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2695.42m,
                             Summary = "",
                             Symbol = "Rb"
@@ -1152,6 +1232,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 2624.67m,
                             MeltingPoint = 1050m,
                             Name = "Strontium",
                             NameTr = "",
@@ -1162,6 +1243,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2624.67m,
                             Summary = "",
                             Symbol = "Sr"
@@ -1179,6 +1261,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 2557.54m,
                             MeltingPoint = 1799m,
                             Name = "Yttrium",
                             NameTr = "",
@@ -1189,6 +1272,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2557.54m,
                             Summary = "",
                             Symbol = "Y"
@@ -1206,6 +1290,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d2",
                             Group = 4,
                             ImageUrl = "",
+                            MarketDepthGrams = 2493.77m,
                             MeltingPoint = 2128m,
                             Name = "Zirconium",
                             NameTr = "",
@@ -1216,6 +1301,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2493.77m,
                             Summary = "",
                             Symbol = "Zr"
@@ -1233,6 +1319,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1 4d4",
                             Group = 5,
                             ImageUrl = "",
+                            MarketDepthGrams = 2433.09m,
                             MeltingPoint = 2750m,
                             Name = "Niobium",
                             NameTr = "",
@@ -1243,6 +1330,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2433.09m,
                             Summary = "",
                             Symbol = "Nb"
@@ -1260,6 +1348,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1 4d5",
                             Group = 6,
                             ImageUrl = "",
+                            MarketDepthGrams = 2375.3m,
                             MeltingPoint = 2896m,
                             Name = "Molybdenum",
                             NameTr = "",
@@ -1270,6 +1359,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2375.3m,
                             Summary = "",
                             Symbol = "Mo"
@@ -1287,6 +1377,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d5",
                             Group = 7,
                             ImageUrl = "",
+                            MarketDepthGrams = 2320.19m,
                             MeltingPoint = 2430m,
                             Name = "Technetium",
                             NameTr = "",
@@ -1297,6 +1388,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2320.19m,
                             Summary = "",
                             Symbol = "Tc"
@@ -1314,6 +1406,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1 4d7",
                             Group = 8,
                             ImageUrl = "",
+                            MarketDepthGrams = 2267.57m,
                             MeltingPoint = 2607m,
                             Name = "Ruthenium",
                             NameTr = "",
@@ -1324,6 +1417,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2267.57m,
                             Summary = "",
                             Symbol = "Ru"
@@ -1341,6 +1435,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1 4d8",
                             Group = 9,
                             ImageUrl = "",
+                            MarketDepthGrams = 2217.29m,
                             MeltingPoint = 2237m,
                             Name = "Rhodium",
                             NameTr = "",
@@ -1351,6 +1446,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2217.29m,
                             Summary = "",
                             Symbol = "Rh"
@@ -1368,6 +1464,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 4d10",
                             Group = 10,
                             ImageUrl = "",
+                            MarketDepthGrams = 2169.2m,
                             MeltingPoint = 1828.05m,
                             Name = "Palladium",
                             NameTr = "",
@@ -1378,6 +1475,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2169.2m,
                             Summary = "",
                             Symbol = "Pd"
@@ -1395,6 +1493,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s1 4d10",
                             Group = 11,
                             ImageUrl = "",
+                            MarketDepthGrams = 10000.0m,
                             MeltingPoint = 1234.93m,
                             Name = "Silver",
                             NameTr = "",
@@ -1405,6 +1504,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 10000.0m,
                             Summary = "",
                             Symbol = "Ag"
@@ -1422,6 +1522,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10",
                             Group = 12,
                             ImageUrl = "",
+                            MarketDepthGrams = 2079.0m,
                             MeltingPoint = 594.22m,
                             Name = "Cadmium",
                             NameTr = "",
@@ -1432,6 +1533,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2079.0m,
                             Summary = "",
                             Symbol = "Cd"
@@ -1449,6 +1551,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 2036.66m,
                             MeltingPoint = 429.7485m,
                             Name = "Indium",
                             NameTr = "",
@@ -1459,6 +1562,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 2036.66m,
                             Summary = "",
                             Symbol = "In"
@@ -1476,6 +1580,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 1996.01m,
                             MeltingPoint = 505.08m,
                             Name = "Tin",
                             NameTr = "",
@@ -1486,6 +1591,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1996.01m,
                             Summary = "",
                             Symbol = "Sn"
@@ -1503,6 +1609,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 1956.95m,
                             MeltingPoint = 903.78m,
                             Name = "Antimony",
                             NameTr = "",
@@ -1513,6 +1620,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1956.95m,
                             Summary = "",
                             Symbol = "Sb"
@@ -1530,6 +1638,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 1919.39m,
                             MeltingPoint = 722.66m,
                             Name = "Tellurium",
                             NameTr = "",
@@ -1540,6 +1649,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1919.39m,
                             Summary = "",
                             Symbol = "Te"
@@ -1557,6 +1667,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 1883.24m,
                             MeltingPoint = 386.85m,
                             Name = "Iodine",
                             NameTr = "",
@@ -1567,6 +1678,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1883.24m,
                             Summary = "",
                             Symbol = "I"
@@ -1584,6 +1696,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 1848.43m,
                             MeltingPoint = 161.4m,
                             Name = "Xenon",
                             NameTr = "",
@@ -1594,6 +1707,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1848.43m,
                             Summary = "",
                             Symbol = "Xe"
@@ -1611,6 +1725,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 1814.88m,
                             MeltingPoint = 301.7m,
                             Name = "Cesium",
                             NameTr = "",
@@ -1621,6 +1736,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1814.88m,
                             Summary = "",
                             Symbol = "Cs"
@@ -1638,6 +1754,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 1782.53m,
                             MeltingPoint = 1000m,
                             Name = "Barium",
                             NameTr = "",
@@ -1648,6 +1765,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1782.53m,
                             Summary = "",
                             Symbol = "Ba"
@@ -1665,6 +1783,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 5d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1751.31m,
                             MeltingPoint = 1193m,
                             Name = "Lanthanum",
                             NameTr = "",
@@ -1675,6 +1794,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1751.31m,
                             Summary = "",
                             Symbol = "La"
@@ -1692,6 +1812,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 5d1 4f1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1721.17m,
                             MeltingPoint = 1068m,
                             Name = "Cerium",
                             NameTr = "",
@@ -1702,6 +1823,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1721.17m,
                             Summary = "",
                             Symbol = "Ce"
@@ -1719,6 +1841,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f3",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1692.05m,
                             MeltingPoint = 1208m,
                             Name = "Praseodymium",
                             NameTr = "",
@@ -1729,6 +1852,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1692.05m,
                             Summary = "",
                             Symbol = "Pr"
@@ -1746,6 +1870,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f4",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1663.89m,
                             MeltingPoint = 1297m,
                             Name = "Neodymium",
                             NameTr = "",
@@ -1756,6 +1881,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1663.89m,
                             Summary = "",
                             Symbol = "Nd"
@@ -1773,6 +1899,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f5",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1636.66m,
                             MeltingPoint = 1315m,
                             Name = "Promethium",
                             NameTr = "",
@@ -1783,6 +1910,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1636.66m,
                             Summary = "",
                             Symbol = "Pm"
@@ -1800,6 +1928,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f6",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1610.31m,
                             MeltingPoint = 1345m,
                             Name = "Samarium",
                             NameTr = "",
@@ -1810,6 +1939,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1610.31m,
                             Summary = "",
                             Symbol = "Sm"
@@ -1827,6 +1957,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f7",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1584.79m,
                             MeltingPoint = 1099m,
                             Name = "Europium",
                             NameTr = "",
@@ -1837,6 +1968,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1584.79m,
                             Summary = "",
                             Symbol = "Eu"
@@ -1854,6 +1986,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f7 5d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1560.06m,
                             MeltingPoint = 1585m,
                             Name = "Gadolinium",
                             NameTr = "",
@@ -1864,6 +1997,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1560.06m,
                             Summary = "",
                             Symbol = "Gd"
@@ -1881,6 +2015,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f9",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1536.1m,
                             MeltingPoint = 1629m,
                             Name = "Terbium",
                             NameTr = "",
@@ -1891,6 +2026,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1536.1m,
                             Summary = "",
                             Symbol = "Tb"
@@ -1908,6 +2044,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f10",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1512.86m,
                             MeltingPoint = 1680m,
                             Name = "Dysprosium",
                             NameTr = "",
@@ -1918,6 +2055,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1512.86m,
                             Summary = "",
                             Symbol = "Dy"
@@ -1935,6 +2073,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f11",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1490.31m,
                             MeltingPoint = 1734m,
                             Name = "Holmium",
                             NameTr = "",
@@ -1945,6 +2084,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1490.31m,
                             Summary = "",
                             Symbol = "Ho"
@@ -1962,6 +2102,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f12",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1468.43m,
                             MeltingPoint = 1802m,
                             Name = "Erbium",
                             NameTr = "",
@@ -1972,6 +2113,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1468.43m,
                             Summary = "",
                             Symbol = "Er"
@@ -1989,6 +2131,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f13",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1447.18m,
                             MeltingPoint = 1818m,
                             Name = "Thulium",
                             NameTr = "",
@@ -1999,6 +2142,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1447.18m,
                             Summary = "",
                             Symbol = "Tm"
@@ -2016,6 +2160,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1426.53m,
                             MeltingPoint = 1097m,
                             Name = "Ytterbium",
                             NameTr = "",
@@ -2026,6 +2171,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1426.53m,
                             Summary = "",
                             Symbol = "Yb"
@@ -2043,6 +2189,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1406.47m,
                             MeltingPoint = 1925m,
                             Name = "Lutetium",
                             NameTr = "",
@@ -2053,6 +2200,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1406.47m,
                             Summary = "",
                             Symbol = "Lu"
@@ -2070,6 +2218,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d2",
                             Group = 4,
                             ImageUrl = "",
+                            MarketDepthGrams = 1386.96m,
                             MeltingPoint = 2506m,
                             Name = "Hafnium",
                             NameTr = "",
@@ -2080,6 +2229,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1386.96m,
                             Summary = "",
                             Symbol = "Hf"
@@ -2097,6 +2247,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d3",
                             Group = 5,
                             ImageUrl = "",
+                            MarketDepthGrams = 1367.99m,
                             MeltingPoint = 3290m,
                             Name = "Tantalum",
                             NameTr = "",
@@ -2107,6 +2258,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1367.99m,
                             Summary = "",
                             Symbol = "Ta"
@@ -2124,6 +2276,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d4",
                             Group = 6,
                             ImageUrl = "",
+                            MarketDepthGrams = 1349.53m,
                             MeltingPoint = 3695m,
                             Name = "Tungsten",
                             NameTr = "",
@@ -2134,6 +2287,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1349.53m,
                             Summary = "",
                             Symbol = "W"
@@ -2151,6 +2305,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d5",
                             Group = 7,
                             ImageUrl = "",
+                            MarketDepthGrams = 1331.56m,
                             MeltingPoint = 3459m,
                             Name = "Rhenium",
                             NameTr = "",
@@ -2161,6 +2316,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1331.56m,
                             Summary = "",
                             Symbol = "Re"
@@ -2178,6 +2334,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d6",
                             Group = 8,
                             ImageUrl = "",
+                            MarketDepthGrams = 1314.06m,
                             MeltingPoint = 3306m,
                             Name = "Osmium",
                             NameTr = "",
@@ -2188,6 +2345,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1314.06m,
                             Summary = "",
                             Symbol = "Os"
@@ -2205,6 +2363,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d7",
                             Group = 9,
                             ImageUrl = "",
+                            MarketDepthGrams = 1297.02m,
                             MeltingPoint = 2719m,
                             Name = "Iridium",
                             NameTr = "",
@@ -2215,6 +2374,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1297.02m,
                             Summary = "",
                             Symbol = "Ir"
@@ -2232,6 +2392,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s1 4f14 5d9",
                             Group = 10,
                             ImageUrl = "",
+                            MarketDepthGrams = 500.0m,
                             MeltingPoint = 2041.4m,
                             Name = "Platinum",
                             NameTr = "",
@@ -2242,6 +2403,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 500.0m,
                             Summary = "",
                             Symbol = "Pt"
@@ -2259,6 +2421,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s1 4f14 5d10",
                             Group = 11,
                             ImageUrl = "",
+                            MarketDepthGrams = 1000.0m,
                             MeltingPoint = 1337.33m,
                             Name = "Gold",
                             NameTr = "",
@@ -2269,6 +2432,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1000.0m,
                             Summary = "",
                             Symbol = "Au"
@@ -2286,6 +2450,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10",
                             Group = 12,
                             ImageUrl = "",
+                            MarketDepthGrams = 1248.44m,
                             MeltingPoint = 234.321m,
                             Name = "Mercury",
                             NameTr = "",
@@ -2296,6 +2461,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1248.44m,
                             Summary = "",
                             Symbol = "Hg"
@@ -2313,6 +2479,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 1233.05m,
                             MeltingPoint = 577m,
                             Name = "Thallium",
                             NameTr = "",
@@ -2323,6 +2490,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1233.05m,
                             Summary = "",
                             Symbol = "Tl"
@@ -2340,6 +2508,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 1218.03m,
                             MeltingPoint = 600.61m,
                             Name = "Lead",
                             NameTr = "",
@@ -2350,6 +2519,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1218.03m,
                             Summary = "",
                             Symbol = "Pb"
@@ -2367,6 +2537,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 1203.37m,
                             MeltingPoint = 544.7m,
                             Name = "Bismuth",
                             NameTr = "",
@@ -2377,6 +2548,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1203.37m,
                             Summary = "",
                             Symbol = "Bi"
@@ -2394,6 +2566,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 1189.06m,
                             MeltingPoint = 527m,
                             Name = "Polonium",
                             NameTr = "",
@@ -2404,6 +2577,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1189.06m,
                             Summary = "",
                             Symbol = "Po"
@@ -2421,6 +2595,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 1175.09m,
                             MeltingPoint = 575m,
                             Name = "Astatine",
                             NameTr = "",
@@ -2431,6 +2606,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1175.09m,
                             Summary = "",
                             Symbol = "At"
@@ -2448,6 +2624,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 1161.44m,
                             MeltingPoint = 202m,
                             Name = "Radon",
                             NameTr = "",
@@ -2458,6 +2635,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1161.44m,
                             Summary = "",
                             Symbol = "Rn"
@@ -2475,6 +2653,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 1148.11m,
                             MeltingPoint = 300m,
                             Name = "Francium",
                             NameTr = "",
@@ -2485,6 +2664,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1148.11m,
                             Summary = "",
                             Symbol = "Fr"
@@ -2502,6 +2682,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2",
                             Group = 2,
                             ImageUrl = "",
+                            MarketDepthGrams = 1135.07m,
                             MeltingPoint = 1233m,
                             Name = "Radium",
                             NameTr = "",
@@ -2512,6 +2693,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1135.07m,
                             Summary = "",
                             Symbol = "Ra"
@@ -2529,6 +2711,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 6d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1122.33m,
                             MeltingPoint = 1500m,
                             Name = "Actinium",
                             NameTr = "",
@@ -2539,6 +2722,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1122.33m,
                             Summary = "",
                             Symbol = "Ac"
@@ -2556,6 +2740,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 6d2",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1109.88m,
                             MeltingPoint = 2023m,
                             Name = "Thorium",
                             NameTr = "",
@@ -2566,6 +2751,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1109.88m,
                             Summary = "",
                             Symbol = "Th"
@@ -2583,6 +2769,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f2 6d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1097.69m,
                             MeltingPoint = 1841m,
                             Name = "Protactinium",
                             NameTr = "",
@@ -2593,6 +2780,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1097.69m,
                             Summary = "",
                             Symbol = "Pa"
@@ -2610,6 +2798,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f3 6d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1085.78m,
                             MeltingPoint = 1405.3m,
                             Name = "Uranium",
                             NameTr = "",
@@ -2620,6 +2809,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1085.78m,
                             Summary = "",
                             Symbol = "U"
@@ -2637,6 +2827,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f4 6d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1074.11m,
                             MeltingPoint = 912m,
                             Name = "Neptunium",
                             NameTr = "",
@@ -2647,6 +2838,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1074.11m,
                             Summary = "",
                             Symbol = "Np"
@@ -2664,6 +2856,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f6",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1062.7m,
                             MeltingPoint = 912.5m,
                             Name = "Plutonium",
                             NameTr = "",
@@ -2674,6 +2867,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1062.7m,
                             Summary = "",
                             Symbol = "Pu"
@@ -2691,6 +2885,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f7",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1051.52m,
                             MeltingPoint = 1449m,
                             Name = "Americium",
                             NameTr = "",
@@ -2701,6 +2896,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1051.52m,
                             Summary = "",
                             Symbol = "Am"
@@ -2718,6 +2914,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f7 6d1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1040.58m,
                             MeltingPoint = 1613m,
                             Name = "Curium",
                             NameTr = "",
@@ -2728,6 +2925,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1040.58m,
                             Summary = "",
                             Symbol = "Cm"
@@ -2745,6 +2943,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f9",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1029.87m,
                             MeltingPoint = 1259m,
                             Name = "Berkelium",
                             NameTr = "",
@@ -2755,6 +2954,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1029.87m,
                             Summary = "",
                             Symbol = "Bk"
@@ -2772,6 +2972,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f10",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1019.37m,
                             MeltingPoint = 1173m,
                             Name = "Californium",
                             NameTr = "",
@@ -2782,6 +2983,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1019.37m,
                             Summary = "",
                             Symbol = "Cf"
@@ -2799,6 +3001,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f11",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 1009.08m,
                             MeltingPoint = 1133m,
                             Name = "Einsteinium",
                             NameTr = "",
@@ -2809,6 +3012,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 1009.08m,
                             Summary = "",
                             Symbol = "Es"
@@ -2824,6 +3028,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f12",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 999.0m,
                             MeltingPoint = 1800m,
                             Name = "Fermium",
                             NameTr = "",
@@ -2834,6 +3039,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 999.0m,
                             Summary = "",
                             Symbol = "Fm"
@@ -2849,6 +3055,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f13",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 989.12m,
                             MeltingPoint = 1100m,
                             Name = "Mendelevium",
                             NameTr = "",
@@ -2859,6 +3066,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 989.12m,
                             Summary = "",
                             Symbol = "Md"
@@ -2874,6 +3082,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 979.43m,
                             MeltingPoint = 1100m,
                             Name = "Nobelium",
                             NameTr = "",
@@ -2884,6 +3093,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 979.43m,
                             Summary = "",
                             Symbol = "No"
@@ -2899,6 +3109,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 7p1",
                             Group = 3,
                             ImageUrl = "",
+                            MarketDepthGrams = 969.93m,
                             MeltingPoint = 1900m,
                             Name = "Lawrencium",
                             NameTr = "",
@@ -2909,6 +3120,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 969.93m,
                             Summary = "",
                             Symbol = "Lr"
@@ -2926,6 +3138,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d2",
                             Group = 4,
                             ImageUrl = "",
+                            MarketDepthGrams = 960.61m,
                             MeltingPoint = 2400m,
                             Name = "Rutherfordium",
                             NameTr = "",
@@ -2936,6 +3149,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 960.61m,
                             Summary = "",
                             Symbol = "Rf"
@@ -2952,6 +3166,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d3",
                             Group = 5,
                             ImageUrl = "",
+                            MarketDepthGrams = 951.47m,
                             Name = "Dubnium",
                             NameTr = "",
                             Period = 7,
@@ -2961,6 +3176,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 951.47m,
                             Summary = "",
                             Symbol = "Db"
@@ -2977,6 +3193,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d4",
                             Group = 6,
                             ImageUrl = "",
+                            MarketDepthGrams = 942.51m,
                             Name = "Seaborgium",
                             NameTr = "",
                             Period = 7,
@@ -2986,6 +3203,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 942.51m,
                             Summary = "",
                             Symbol = "Sg"
@@ -3002,6 +3220,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d5",
                             Group = 7,
                             ImageUrl = "",
+                            MarketDepthGrams = 933.71m,
                             Name = "Bohrium",
                             NameTr = "",
                             Period = 7,
@@ -3011,6 +3230,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 933.71m,
                             Summary = "",
                             Symbol = "Bh"
@@ -3027,6 +3247,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d6",
                             Group = 8,
                             ImageUrl = "",
+                            MarketDepthGrams = 925.07m,
                             MeltingPoint = 126m,
                             Name = "Hassium",
                             NameTr = "",
@@ -3037,6 +3258,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 925.07m,
                             Summary = "",
                             Symbol = "Hs"
@@ -3053,6 +3275,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d7",
                             Group = 9,
                             ImageUrl = "",
+                            MarketDepthGrams = 916.59m,
                             Name = "Meitnerium",
                             NameTr = "",
                             Period = 7,
@@ -3062,6 +3285,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 916.59m,
                             Summary = "",
                             Symbol = "Mt"
@@ -3078,6 +3302,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d8",
                             Group = 10,
                             ImageUrl = "",
+                            MarketDepthGrams = 908.27m,
                             Name = "Darmstadtium",
                             NameTr = "",
                             Period = 7,
@@ -3087,6 +3312,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 908.27m,
                             Summary = "",
                             Symbol = "Ds"
@@ -3103,6 +3329,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d9",
                             Group = 11,
                             ImageUrl = "",
+                            MarketDepthGrams = 900.09m,
                             Name = "Roentgenium",
                             NameTr = "",
                             Period = 7,
@@ -3112,6 +3339,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 900.09m,
                             Summary = "",
                             Symbol = "Rg"
@@ -3129,6 +3357,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10",
                             Group = 12,
                             ImageUrl = "",
+                            MarketDepthGrams = 892.06m,
                             Name = "Copernicium",
                             NameTr = "",
                             Period = 7,
@@ -3138,6 +3367,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 892.06m,
                             Summary = "",
                             Symbol = "Cn"
@@ -3155,6 +3385,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p1",
                             Group = 13,
                             ImageUrl = "",
+                            MarketDepthGrams = 884.17m,
                             MeltingPoint = 700m,
                             Name = "Nihonium",
                             NameTr = "",
@@ -3165,6 +3396,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 884.17m,
                             Summary = "",
                             Symbol = "Nh"
@@ -3182,6 +3414,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p2",
                             Group = 14,
                             ImageUrl = "",
+                            MarketDepthGrams = 876.42m,
                             MeltingPoint = 340m,
                             Name = "Flerovium",
                             NameTr = "",
@@ -3192,6 +3425,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 876.42m,
                             Summary = "",
                             Symbol = "Fl"
@@ -3209,6 +3443,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p3",
                             Group = 15,
                             ImageUrl = "",
+                            MarketDepthGrams = 868.81m,
                             MeltingPoint = 670m,
                             Name = "Moscovium",
                             NameTr = "",
@@ -3219,6 +3454,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 868.81m,
                             Summary = "",
                             Symbol = "Mc"
@@ -3236,6 +3472,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p4",
                             Group = 16,
                             ImageUrl = "",
+                            MarketDepthGrams = 861.33m,
                             MeltingPoint = 709m,
                             Name = "Livermorium",
                             NameTr = "",
@@ -3246,6 +3483,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 861.33m,
                             Summary = "",
                             Symbol = "Lv"
@@ -3263,6 +3501,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p5",
                             Group = 17,
                             ImageUrl = "",
+                            MarketDepthGrams = 853.97m,
                             MeltingPoint = 723m,
                             Name = "Tennessine",
                             NameTr = "",
@@ -3273,6 +3512,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 853.97m,
                             Summary = "",
                             Symbol = "Ts"
@@ -3290,6 +3530,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p6",
                             Group = 18,
                             ImageUrl = "",
+                            MarketDepthGrams = 846.74m,
                             Name = "Oganesson",
                             NameTr = "",
                             Period = 7,
@@ -3299,6 +3540,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 846.74m,
                             Summary = "",
                             Symbol = "Og"
@@ -3316,6 +3558,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ElectronConfiguration = "1s2 2s2 2p6 3s2 3p6 4s2 3d10 4p6 5s2 4d10 5p6 6s2 4f14 5d10 6p6 7s2 5f14 6d10 7p6 8s1",
                             Group = 1,
                             ImageUrl = "",
+                            MarketDepthGrams = 839.63m,
                             Name = "Ununennium",
                             NameTr = "",
                             Period = 8,
@@ -3325,6 +3568,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                             ReservedWeightGrams = 0m,
                             ReviewCount = 0,
                             SellerName = "Elemental Resmi",
+                            StockVersion = 0L,
                             StockWeightGrams = 839.63m,
                             Summary = "",
                             Symbol = "Uue"
@@ -3559,6 +3803,12 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("bytea");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 

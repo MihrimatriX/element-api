@@ -3,6 +3,9 @@ CREATE TABLE IF NOT EXISTS stock_items (
   stock_grams NUMERIC(18,4) NOT NULL,
   reserved_grams NUMERIC(18,4) NOT NULL DEFAULT 0
 );
+-- Grows by one on every stock change. StockLevelsChangedEvent carries it, so a reader can tell which of two
+-- levels of a symbol is the newer one.
+ALTER TABLE stock_items ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS stock_reservations (
   order_id UUID PRIMARY KEY,

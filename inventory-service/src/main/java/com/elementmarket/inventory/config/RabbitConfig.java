@@ -88,6 +88,16 @@ public class RabbitConfig {
         return durableFanout("ElementSoldEvent");
     }
 
+    /**
+     * Published, not consumed. Declared here because publishing to an exchange that does not exist fails, and
+     * the outbox relay sends oldest first: without a subscriber this one event would hold back the saga replies
+     * queued behind it. With no queue bound the broker simply drops it; readers catch up from GET /api/v1/stock.
+     */
+    @Bean
+    public FanoutExchange stockLevelsChangedEx() {
+        return durableFanout("StockLevelsChangedEvent");
+    }
+
     @Bean
     public Binding bindSubmitted(Queue inventoryQueue, FanoutExchange orderSubmittedEx) {
         return BindingBuilder.bind(inventoryQueue).to(orderSubmittedEx);

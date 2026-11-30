@@ -14,14 +14,15 @@ namespace Element.Services.IntegrationTests;
 
 /// <summary>
 /// catalog-service against real Postgres and RabbitMQ (ADR 0003): concurrent price nudges never lose an update,
-/// a price change and its event commit or roll back together, a redelivered message moves the price once,
+/// a price change and its event commit or roll back together, a redelivered message moves the price once
+/// (also when it overlaps the first delivery: the inbox row rejects the stale copy),
 /// the database rejects a non-positive price, and the outbox migration can run again on an existing database.
 /// </summary>
 [Trait("Category", "Integration")]
 public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContainers>
 {
-    private const string PriceChanged = nameof(ElementPriceChangedIntegrationEvent);
-    private const string PriceChangedUrn = "urn:message:Element.Shared.Events:ElementPriceChangedIntegrationEvent";
+    private const string PriceChanged = nameof(ElementPricesChangedEvent);
+    private const string PriceChangedUrn = "urn:message:Element.Shared.Events:ElementPricesChangedEvent";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     private readonly IntegrationTestContainers _containers;
@@ -36,7 +37,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
     {
         await using var app = await StartCatalogAsync();
         await using var spy = await BrokerSpy.ListenAsync(_containers, PriceChanged);
-        var (startPrice, stock) = await ReadElementAsync("Au");
+        var (startPrice, depth) = await ReadElementAsync("Au");
         const int orders = 12;
         const decimal grams = 5m;
         var orderIds = Enumerable.Range(0, orders).Select(_ => Guid.NewGuid()).ToList();
@@ -57,7 +58,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         var expected = startPrice;
         for (var i = 0; i < orders; i++)
         {
-            expected = MarketMaker.NextLast(expected, grams, Math.Max(stock, grams), buy: true);
+            expected = MarketMaker.NextLast(expected, grams, Math.Max(depth, grams), buy: true);
         }
 
         Assert.Equal(expected, (await ReadElementAsync("Au")).Price);
@@ -71,7 +72,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
     {
         await using var app = await StartCatalogAsync();
         await using var spy = await BrokerSpy.ListenAsync(_containers, PriceChanged);
-        var (startPrice, stock) = await ReadElementAsync("Ag");
+        var (startPrice, depth) = await ReadElementAsync("Ag");
         var messageId = Guid.NewGuid();
         var sale = new { elementSymbol = "Ag", grams = 3m, customerId = Guid.NewGuid() };
 
@@ -91,8 +92,17 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         // (same messageId) can reach the broker twice, and consumers drop it by that id. What must hold is
         // one distinct event, one price move and one inbox row; counting raw copies made this test flaky.
         Assert.Single(events.Select(envelope => envelope.GetProperty("messageId").GetString()).Distinct());
-        Assert.Equal(MarketMaker.NextLast(startPrice, 3m, Math.Max(stock, 3m), buy: false), (await ReadElementAsync("Ag")).Price);
+        Assert.Equal(MarketMaker.NextLast(startPrice, 3m, Math.Max(depth, 3m), buy: false), (await ReadElementAsync("Ag")).Price);
         Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "InboxState" WHERE "MessageId" = @id""", messageId));
+    }
+
+    [Fact]
+    public async Task InboxRow_ChangedByARedelivery_RejectsTheStaleCopy()
+    {
+        await using var app = await StartCatalogAsync();
+
+        // Without this a sale redelivered while its first delivery was still running could move the price twice.
+        await InboxConcurrencyAssert.RejectsTheStaleCopyAsync<ElementDbContext>(app.Services);
     }
 
     [Fact]
@@ -119,8 +129,10 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         }, Timeout, "the committed price event");
         var priceEvent = Assert.Single(events);
         AssertMassTransitEnvelope(priceEvent);
+        var price = Assert.Single(priceEvent.GetProperty("message").GetProperty("prices").EnumerateArray().ToList());
+        Assert.Equal("Cu", price.GetProperty("symbol").GetString());
         // MassTransit's serializer writes decimals as JSON strings (StringDecimalJsonConverter), outbox or not.
-        Assert.Equal(newPrice, decimal.Parse(priceEvent.GetProperty("message").GetProperty("newPrice").GetString()!,
+        Assert.Equal(newPrice, decimal.Parse(price.GetProperty("price").GetString()!,
             System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -155,7 +167,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         var copper = (await db.LockElementAsync("Cu"))!;
         var point = copper.RecordTrade(10m, buy: true, DateTime.UtcNow);
         db.PriceHistories.Add(point);
-        await publish.Publish(new ElementPriceChangedIntegrationEvent(copper.Symbol, point.Price, point.Timestamp));
+        await publish.Publish(new ElementPricesChangedEvent(point.Timestamp, [new ElementPriceItem(copper.Symbol, point.Price)]));
         await db.SaveChangesAsync();
 
         if (commit)
@@ -184,6 +196,8 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
             {
                 builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
                 builder.UseSetting("PriceSimulator:Enabled", "false");
+                // No inventory-service here: the startup read of the shelf is off (see CatalogStockCopyIntegrationTests).
+                builder.UseSetting("Inventory:BaseUrl", "");
                 IntegrationTestSettings.RabbitMqSettings(_containers)(builder);
             });
 
@@ -196,12 +210,12 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
 
     private string ConnectionString => IntegrationTestSettings.BuildPostgresConnection(_containers, "element_market_db");
 
-    private async Task<(decimal Price, decimal Stock)> ReadElementAsync(string symbol)
+    private async Task<(decimal Price, decimal Depth)> ReadElementAsync(string symbol)
     {
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(
-            """SELECT "PricePerGram", "StockWeightGrams" FROM "ChemicalElements" WHERE "Symbol" = @symbol""", connection);
+            """SELECT "PricePerGram", "MarketDepthGrams" FROM "ChemicalElements" WHERE "Symbol" = @symbol""", connection);
         command.Parameters.AddWithValue("symbol", symbol);
         await using var reader = await command.ExecuteReaderAsync();
         await reader.ReadAsync();

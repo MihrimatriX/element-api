@@ -54,7 +54,7 @@ public class ElementSoldConsumer : IConsumer<ElementSoldEvent>
         _context.PriceHistories.Add(element.RecordTrade(message.Grams, buy: false, now));
         _context.StockReservations.Add(StockReservation.ForDeskSale(saleId, element.Symbol, message.Grams, now));
 
-        await context.Publish(new ElementPriceChangedIntegrationEvent(element.Symbol, element.PricePerGram, now));
+        await context.Publish(new ElementPricesChangedEvent(now, [new ElementPriceItem(element.Symbol, element.PricePerGram)]));
         await _context.SaveChangesAsync(context.CancellationToken);
         _logger.LogInformation("Last nudged down after desk sell {Symbol} {Grams}g", message.ElementSymbol, message.Grams);
     }

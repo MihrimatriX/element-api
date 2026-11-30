@@ -2,16 +2,16 @@
 
 inventory-service her elementin gram cinsinden stoğunu tutar. Stok ayırma, ayrılan stoğu serbest bırakma ve kalıcı düşüm burada yapılır.
 
-Catalog ticker’daki `availableStock` yalnız gösterim için duran eski (legacy) bir değer olabilir. Sipariş ön kontrolü ve saga rezervasyonu bu servise bakar.
+Stoğun tek sahibi bu servistir. Catalog ticker’daki `availableStock` buradaki stoğun kopyasıdır: her stok değişiminde yayınlanan `StockLevelsChanged` olayıyla ve catalog açılışında rafın tamamı okunarak güncellenir. Sipariş ön kontrolü ve saga rezervasyonu doğrudan bu servise bakar.
 
 | | |
 |--|--|
 | **Port** | `5008` |
 | **Teknoloji** | Java 21, Spring Boot 4.1 |
 | **Veri** | Postgres `element_inventory_db` · RabbitMQ kuyruğu `inventory-service` |
-| **Komşular** | order (HTTP ön kontrol + event) · wallet/desk, ElementSold ile (restock) · gateway (`/stock`) |
+| **Komşular** | order (HTTP ön kontrol + event) · wallet/desk, ElementSold ile (restock) · catalog (stok kopyası: event + HTTP) · gateway (`/stock`) |
 
-Kapıda `GET /api/v1/stock/{symbol}` herkese açıktır. İçeride order bu servisle stok için hem HTTP hem event üzerinden konuşur.
+Kapıda `GET /api/v1/stock/{symbol}` (tek sembol) ve `GET /api/v1/stock` (rafın tamamı) herkese açıktır. İçeride order ve catalog bu servisle stok için hem HTTP hem event üzerinden konuşur.
 
 ## Bu kutu ne yapar?
 
@@ -23,6 +23,8 @@ Sipariş akışındaki adımlar:
 2. İptal veya zaman aşımında `OrderStockRelease` gelir ve rezerv geri alınır.
 3. `OrderCompleted` gelince stok kalıcı olarak düşülür.
 4. Masadan satışta `ElementSold` gelir ve stok yeniden eklenir (restock).
+
+Stoğu değiştiren her adım, sembolün yeni düzeyini (stok, rezerv, sürüm) `StockLevelsChanged` olayıyla duyurur.
 
 Bunların dışında her pazartesi 04:00'te (UTC) eksilen stoklar başlangıç düzeyine tamamlanır (`STOCK_RESTOCK_CRON`; `-` kapatır).
 

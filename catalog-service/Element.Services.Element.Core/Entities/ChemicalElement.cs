@@ -4,8 +4,9 @@ namespace Element.Services.Element.Core.Entities;
 
 /// <summary>
 /// One periodic-table element as stored in the market database: reference data,
-/// Turkish display texts, simulated commerce metadata and the simulated stock/price.
+/// Turkish display texts, simulated commerce metadata, the simulated price and a copy of the stock.
 /// It is the aggregate for the price: every price move goes through <see cref="RecordTrade"/> or <see cref="Tick"/>.
+/// The stock belongs to inventory-service; the copy here changes only through <see cref="ApplyStockLevel"/>.
 /// </summary>
 public class ChemicalElement
 {
@@ -37,21 +38,57 @@ public class ChemicalElement
     public int ReviewCount { get; set; }
     public string? Badge { get; set; }
     public decimal PricePerGram { get; set; }
+    /// <summary>Grams on the shelf, copied from inventory-service (the seed value until the first copy).</summary>
     public decimal StockWeightGrams { get; set; }
+
+    /// <summary>Grams held for open orders, copied from inventory-service.</summary>
     public decimal ReservedWeightGrams { get; set; }
+
+    /// <summary>Version of the inventory-service stock row the copy above was taken from; 0 before the first copy.</summary>
+    public long StockVersion { get; set; }
+
+    /// <summary>
+    /// How deep the simulated market is, in grams: a trade of this size moves the price by the full impact.
+    /// It is a property of the price model and belongs to this service. It started as the seeded stock and
+    /// does not follow the real shelf, so copying stock from inventory-service does not change how prices move.
+    /// </summary>
+    public decimal MarketDepthGrams { get; set; }
 
     /// <summary>Grams that can still be sold: total stock minus grams held for open orders.</summary>
     public decimal AvailableStock => StockWeightGrams - ReservedWeightGrams;
 
     /// <summary>
+    /// Takes a stock level announced by inventory-service and returns true when it changed the copy.
+    /// A level older than the stored version is ignored, because events can arrive late, twice or out of order.
+    /// The same version is taken again: it carries the same grams, and version 0 is how a row that never
+    /// changed (or the default stock of a symbol without a row) replaces the seed value.
+    /// </summary>
+    public bool ApplyStockLevel(decimal stockGrams, decimal reservedGrams, long version)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(stockGrams);
+        ArgumentOutOfRangeException.ThrowIfNegative(reservedGrams);
+
+        if (version < StockVersion)
+        {
+            return false;
+        }
+
+        var changed = StockWeightGrams != stockGrams || ReservedWeightGrams != reservedGrams || StockVersion != version;
+        StockWeightGrams = stockGrams;
+        ReservedWeightGrams = reservedGrams;
+        StockVersion = version;
+        return changed;
+    }
+
+    /// <summary>
     /// Moves the last price after a house trade of <paramref name="grams"/> (a buy pushes it up, a sell down)
-    /// and returns the new history point. The market depth is the stock, or the trade itself when it is larger.
+    /// and returns the new history point. The depth is <see cref="MarketDepthGrams"/>, or the trade itself when it is larger.
     /// </summary>
     public ElementPriceHistory RecordTrade(decimal grams, bool buy, DateTime now)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(grams);
 
-        var depth = Math.Max(StockWeightGrams, grams);
+        var depth = Math.Max(MarketDepthGrams, grams);
         PricePerGram = MarketMaker.NextLast(PricePerGram, grams, depth, buy);
         return PricePoint(now);
     }

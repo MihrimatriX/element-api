@@ -486,6 +486,23 @@ Entegrasyon test projesi: xUnit, Testcontainers (Postgres, Redis, RabbitMQ), Mas
 ### `deploy/tests/Element.Services.IntegrationTests/Properties/AssemblyInfo.cs`
 Testlerin paralel çalışmasını kapatan tek satırlık assembly ayarı.
 
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/BufferingLogger.cs`
+Testcontainers'ın yazdığı satırları (docker derleme çıktısı dahil) bellekte tutan `ILogger`; `dotnet test` bu çıktıyı kendiliğinden göstermediği için fixture son satırları hata mesajına ekler.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `BeginScope(state)` | Kapsam tutmaz, boş döner. |
+| `IsEnabled(logLevel)` | Her düzeyi açık sayar; derleme çıktısı trace düzeyinde gelir. |
+| `Log(logLevel, eventId, state, exception, formatter)` | Biçimlenmiş satırı (varsa istisna metniyle) saklar; 400 satırı aşınca en eskileri atar. |
+| `Tail(count)` | Saklanan son `count` satırı eskiden yeniye, satır satır döner. |
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/InboxConcurrencyAssert.cs`
+Bir servisin MassTransit inbox satırında PostgreSQL'in gerçekten değiştirdiği bir eşzamanlılık belirteci olduğunu denetleyen test yardımcısı. Inbox mesajı bir işlemde kaydeder, sonraki işlemde satırı yeniden okur; Entity Framework ise elindeki izlenen kopyayı geri verir. Çalışan bir belirteç yokken araya giren yeniden teslim fark edilmiyor, iki teslim de tüketiciyi çalıştırıyor ve her yanıt iki kez gidiyordu.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `RejectsTheStaleCopyAsync<TContext>(services)` | İki ayrı bağlamla bu sırayı oynatır (ilk teslim satırı ekler, yeniden teslim "işlendi" yapar, ilk teslim yazmaya devam eder) ve son yazmanın `DbUpdateConcurrencyException` vermesini bekler. |
+
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IntegrationTestContainers.cs`
 Test sınıfı başına geçici Postgres, Redis ve RabbitMQ konteynerlerini açan xUnit fixture'ı. Postgres ve RabbitMQ ayrıca sınıfa özel bir Docker ağına katılır; konteynerde çalışan servis (wallet-service) onlara compose'taki adlarıyla (`postgres`, `rabbitmq`) ulaşır.
 
@@ -555,6 +572,7 @@ Gerçek Java wallet-service'i `wallet-service/Dockerfile`'dan derleyip ortak Pos
 | `WelcomeGrant` | Servise `WALLET_WELCOME_GRANT` olarak verilen hoş geldin Kredisi (10000). |
 | `Infrastructure` | Ortak Postgres, Redis ve RabbitMQ fixture'ı (`element_wallet_db` diğer veritabanlarıyla birlikte oluşur). |
 | `InitializeAsync()` | Altyapı açılırken imajı derler, sonra catalog taklidini ve wallet'ı başlatıp `/health` 200 dönene kadar (en çok 2 dk) bekler. |
+| `BuildWalletImageAsync()` | İmajı derler. Derleme imaj üretmezse Testcontainers yalnız "has not been created" der; bu fonksiyon hataya docker derleme çıktısının son 80 satırını ekler (`BufferingLogger`), Maven ya da kayıt defteri hatası orada görünür. |
 | `CreateClient(userId)` | Gateway gibi `INTERNAL_API_KEY` ve `X-User-Id` başlıklarını ekleyen HttpClient döndürür. |
 | `DisposeAsync()` | Konteynerleri siler; imaj önbellek için kalır. |
 
@@ -614,7 +632,7 @@ Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sını
 | `PollAndAdvanceSagaAsync(orderClient, orderId, timeout)` | Siparişi 2 sn arayla sorar, gerektiğinde stok ya da ödeme olayını yayınlar, son durumu döndürür. |
 | `TryAdvanceSagaAsync(orderId, status)` | Durum Submitted ise "stok ayrıldı", StockReserved ise "ödeme tamamlandı" olayını yayınlar (saga tekrarlanan olayı yok sayar). |
 | `GetSagaStateAsync(orderId)` | Hata mesajı için saga durumunu veritabanından okur. |
-| `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. |
+| `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
 Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç ve masaya satış sınırı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
@@ -657,6 +675,7 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 | `STOCK_RESTOCK_CRON` | `0 0 4 * * MON` | Haftalık stok takviyesinin zamanı (Spring cron, altı alan; konteyner saati UTC). `-` yazılırsa takviye kapanır. |
 | `Shipment__FailQuantityGte` | `0` (kapalı) | Test kancası: bu gramdan büyük/eşit kargoları reddeder. |
 | `Market__SpreadPct` | `0.008` (compose'ta sabit) | Catalog'un alış/satış makası (%0,8). |
+| `Inventory__BaseUrl` | `http://inventory-service:8080` (compose'ta sabit) | Catalog'un stok kopyası için rafın tamamını okuduğu inventory adresi (açılışta ve 5 dakikada bir). Boşsa okuma yapılmaz, kopya yalnız olaylarla güncellenir. |
 | `API_BASE` | `http://localhost:5000` | `test-e2e.mjs` ve `test-platform.mjs` için gateway adresi (yalnız localhost). |
 | `WEB_BASE` | `http://localhost:6241` | `test-platform.mjs` için web adresi (`test-all.ps1 -Live` bunu `-WebBase` ile doldurur). |
 | `SCIENCE_API_BASE` | `http://localhost:5000` | `test-scientific-api.mjs` için API adresi. |
