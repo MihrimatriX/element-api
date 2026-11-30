@@ -20,11 +20,34 @@ public record LoginRequest(
     [MaxLength(2048)] string? CaptchaToken = null
 );
 
-/// <summary>Successful sign-in: the JWT plus the user's e-mail and full name.</summary>
+/// <summary>
+/// Successful sign-in. The web app does not read <see cref="Token"/>: its session is in the two httpOnly
+/// cookies set with this answer. The token is there for a script that signs in to manage its API keys.
+/// </summary>
+/// <param name="Token">The access token (a JWT), valid for <paramref name="ExpiresInSeconds"/>.</param>
+/// <param name="UserId">Id of the signed-in account.</param>
+/// <param name="ExpiresInSeconds">Seconds until the access token runs out and the session has to be renewed.</param>
+/// <param name="SessionExpiresAt">When the session ends unless it is renewed before (UTC).</param>
 public record AuthResponse(
     string Token,
     [Required, EmailAddress, MaxLength(254)] string Email,
-    string FullName
+    string FullName,
+    Guid UserId = default,
+    int ExpiresInSeconds = 0,
+    DateTime SessionExpiresAt = default
+);
+
+/// <summary>
+/// Answer of POST /api/v1/auth/session/refresh. The new access token travels in its cookie only, so a script
+/// in the page never holds it.
+/// </summary>
+/// <param name="UserId">Id of the signed-in account.</param>
+/// <param name="ExpiresInSeconds">Seconds until the new access token runs out.</param>
+/// <param name="SessionExpiresAt">When the session ends unless it is renewed before (UTC).</param>
+public record SessionResponse(
+    Guid UserId,
+    int ExpiresInSeconds,
+    DateTime SessionExpiresAt
 );
 
 /// <summary>Body of POST /api/v1/api-keys/generate. The rate limit is clamped to 1-10 requests per second.</summary>

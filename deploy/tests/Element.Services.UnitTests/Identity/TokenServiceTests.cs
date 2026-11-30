@@ -30,8 +30,9 @@ public class TokenServiceTests
             LastName = "Lovelace"
         };
 
+        var sessionId = Guid.Parse("11111111-2222-3333-4444-555555555555");
         var service = new TokenService(config);
-        var token = service.GenerateJwtToken(user);
+        var token = service.GenerateJwtToken(user, sessionId);
 
         token.Should().NotBeNullOrWhiteSpace();
 
@@ -44,5 +45,36 @@ public class TokenServiceTests
         jwt.Claims.Should().Contain(c => c.Type == JwtRegisteredClaimNames.Email && c.Value == user.Email);
         jwt.Claims.Should().Contain(c => c.Type == "firstName" && c.Value == "Ada");
         jwt.Claims.Should().Contain(c => c.Type == "security_stamp");
+        // The gateway and identity-service both look the session up by this claim.
+        jwt.Claims.Should().Contain(c => c.Type == "session_id" && c.Value == "11111111-2222-3333-4444-555555555555");
+        jwt.ValidTo.Should().BeCloseTo(DateTime.UtcNow.AddMinutes(60), TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public void AccessTokenLifetime_IsAQuarterOfAnHour_WhenNothingIsConfigured()
+    {
+        var service = new TokenService(new ConfigurationBuilder().Build());
+
+        service.AccessTokenLifetime.Should().Be(TimeSpan.FromMinutes(15));
+    }
+
+    [Fact]
+    public void AccessTokenLifetime_ReadsFractionsOfAMinute_WhateverTheServerCulture()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["JwtSettings:ExpiryMinutes"] = "0.5" })
+            .Build();
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            // Turkish writes a half as "0,5"; the setting is not a sentence in anyone's language.
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+
+            new TokenService(config).AccessTokenLifetime.Should().Be(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
     }
 }

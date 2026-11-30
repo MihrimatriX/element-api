@@ -47,6 +47,31 @@ public class RedisGatewayKeyCacheTests
         logger.Warnings.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task MarkSessionsEndedAsync_ReturnsSoonAndOnlyWarns_WhenRedisCannotBeReached()
+    {
+        // Signing out and changing a password must work while Redis is away: the session is gone from the
+        // database either way, and the warning says how long the gateway may still accept its access token.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RedisConnection"] = "127.0.0.1:1",
+                ["JwtSettings:ExpiryMinutes"] = "15",
+            })
+            .Build();
+        var logger = new RecordingLogger();
+        await using var gateway = new RedisGatewayKeyCache(configuration, logger);
+        var sessionId = Guid.NewGuid();
+
+        var started = Stopwatch.StartNew();
+        await gateway.MarkSessionsEndedAsync([sessionId]);
+        await gateway.MarkSessionsEndedAsync([]);
+
+        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        logger.Warnings.Should().ContainSingle()
+            .Which.Should().Contain("1 ended web sessions").And.Contain("17 more minutes").And.NotContain(sessionId.ToString());
+    }
+
     private sealed class RecordingLogger : ILogger<RedisGatewayKeyCache>
     {
         public List<string> Warnings { get; } = [];

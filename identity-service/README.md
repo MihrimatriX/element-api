@@ -1,6 +1,6 @@
 # Hesap (`identity-service`)
 
-identity-service kullanıcı hesaplarını, oturumları (JWT), API anahtarlarını ve öğrenme ilerlemesini yönetir.
+identity-service kullanıcı hesaplarını, web oturumlarını (httpOnly çerezlerde erişim ve yenileme token'ı), API anahtarlarını ve öğrenme ilerlemesini yönetir.
 
 Misafir kullanıcıda laboratuvar tamamen tarayıcıda çalışır. Kullanıcı koleksiyonunun başka cihazlarda da görünmesini isteyince bu servis devreye girer.
 
@@ -9,11 +9,11 @@ Misafir kullanıcıda laboratuvar tamamen tarayıcıda çalışır. Kullanıcı 
 | **Port** | `5001` |
 | **Teknoloji** | .NET 10, ASP.NET Identity, JWT |
 | **Veritabanı** | PostgreSQL `element_identity_db` |
-| **Komşular** | gateway (auth + anahtar) · notification (webhook listesi) · web-app (JWT / öğrenme) |
+| **Komşular** | gateway (auth + anahtar, ortak JWT sırrı, Redis işaretleri) · notification (webhook listesi) · web-app (çerezli oturum / öğrenme) |
 
 ## Bu kutu ne yapar?
 
-- Kayıt ve giriş; JWT üretir (tarayıcı bunu `localStorage`’a koyar).
+- Kayıt ve giriş. Giriş bir oturum açar (`UserSessions`) ve iki httpOnly, `SameSite=Strict` çerez kurar: `element_session` (15 dk'lık JWT) ve `element_refresh` (yalnız `/api/v1/auth/session` yoluna gider). Tarayıcı hiçbir token'ı okuyamaz ve saklamaz. `POST /api/v1/auth/session/refresh` çerezleri yeniler (yenileme token'ı her seferinde değişir; 10 sn'den geç gelen eski token oturumu kapatır), `POST /api/v1/auth/session/logout` kapatır. Oturum 14 gün kullanılmazsa, en geç 90 günde biter. Karar: `docs/adr/0009-web-session-in-httponly-cookies.md`.
 - API anahtarı üretir (`ele_live_` + rastgele). Gateway alışverişte ve cüzdan isteklerinde bu anahtarı sorar.
 - Webhook kaydı: sipariş (`order.updated`) ya da fiyatlar (`price.updated`) değişince bildirim gidecek HTTPS adresini saklar. Hesap başına en fazla 10 kayıt olur. URL, DNS adı olan herkese açık bir HTTPS adresi olmalı; IP, localhost, tek etiketli ad ve kullanıcı:şifre içeren URL reddedilir. Silme kalıcıdır, secret da silinir.
 - Öğrenme: `GET/PUT /api/v1/auth/learning` keşif slug’larını ve tamamlanan rotaları tutar. Listede olmayan slug yazılmaz; izin listesi `known-compounds.json` + `lessons.json`.
@@ -21,7 +21,7 @@ Misafir kullanıcıda laboratuvar tamamen tarayıcıda çalışır. Kullanıcı 
 - Hesap silmeyi `UserDeletedEvent` ile duyurur; wallet, order ve shipment kendi kayıtlarını siler. Olay hesapla aynı yazımda outbox'a girer ve yaklaşık yarım saat sonra bir kez daha yayınlanır (silme anında süren siparişin sonradan yazdıkları için). Karar: `docs/adr/0006-account-deletion-reaches-every-service.md`.
 - Gateway için iç uç: `POST /api/v1/internal/api-keys/validate`.
 
-Şifre değişince veya hesap silinince anahtarlar kapanır ve yeniden giriş gerekir. Şifre isteyen hesap işlemleri (silme, şifre değiştirme) girişle aynı kilidi paylaşır: 5 hatalı denemeden sonra ~15 dk kilit (429). Sıfırlama ve doğrulama e-postası hesap başına 2 dakikada en fazla bir kez gider; yanıt her durumda aynıdır.
+Şifre değişince veya sıfırlanınca ya da hesap silinince anahtarlar ve bütün oturumlar kapanır (gateway'e Redis'te işaretlenir) ve yeniden giriş gerekir. Şifre isteyen hesap işlemleri (silme, şifre değiştirme) girişle aynı kilidi paylaşır: 5 hatalı denemeden sonra ~15 dk kilit (429). Sıfırlama ve doğrulama e-postası hesap başına 2 dakikada en fazla bir kez gider; yanıt her durumda aynıdır.
 
 ## Ne yapmaz?
 
@@ -38,7 +38,7 @@ Ayrı bir Learning Progress servisi yok; ilerleme bu servisin token’ında ve k
 ```
 web-app → gateway → identity (kayıt/giriş/öğrenme/anahtar)
 gateway → POST /internal/api-keys/validate (gateway olumlu cevabı Redis'te 30 sn hatırlar)
-identity → Redis (gateway'inki): iptal edilen anahtarın kaydına `revoked` yazar (ADR 0007)
+identity → Redis (gateway'inki): iptal edilen anahtarın kaydına `revoked` (ADR 0007), kapanan oturuma `session:<id> = ended` yazar (ADR 0009)
 notification → GET /internal/webhooks (order.updated: müşterinin kayıtları; price.updated: herkes, after + limit ile sayfa sayfa)
 ```
 
@@ -61,8 +61,9 @@ Tüm uçlar kapı üzerinden çağrılır: `http://localhost:5000/...`
 | Ne yapmak istiyorsun | İstek |
 |----------------------|--------|
 | Kayıt | `POST /api/v1/auth/register` |
-| Giriş | `POST /api/v1/auth/login` → JWT |
-| Ben kimim | `GET /api/v1/auth/profile` + `Authorization: Bearer …` |
+| Giriş | `POST /api/v1/auth/login` → iki httpOnly çerez; betikler için gövdede 15 dk'lık JWT |
+| Oturumu yenile / kapat | `POST /api/v1/auth/session/refresh` / `POST /api/v1/auth/session/logout` |
+| Ben kimim | `GET /api/v1/auth/profile` (oturum çereziyle ya da `Authorization: Bearer …`) |
 | Öğrenme oku / birleştir | `GET` / `PUT /api/v1/auth/learning` |
 | Anahtar üret | `POST /api/v1/api-keys/generate` |
 | Verimi indir | `GET /api/v1/auth/export` |
@@ -78,8 +79,11 @@ Swagger (Development): http://localhost:5001/swagger
 | Değişken | Ne işe yarar |
 |----------|----------------|
 | `ConnectionStrings__DefaultConnection` | Postgres |
-| `JwtSettings__Secret` | token imzası (zorunlu; geliştirme değeri yalnız `appsettings.Development.json`’da) |
-| `PUBLIC_WEB_ORIGIN` | sıfırlama e-postasındaki site adresi |
+| `JwtSettings__Secret` | token imzası (zorunlu; geliştirme değeri yalnız `appsettings.Development.json`’da); gateway'e de aynı değer verilir |
+| `JwtSettings__ExpiryMinutes` | erişim token'ının ömrü (varsayılan 15) |
+| `Session__IdleDays` / `Session__LongestDays` | oturumun kullanılmadan ve en çok kaç gün süreceği (14 / 90) |
+| `RedisConnection` | gateway'in Redis'i: anahtar iptal ve oturum kapandı işaretleri |
+| `PUBLIC_WEB_ORIGIN` | sıfırlama e-postasındaki site adresi; https ise çerezler `Secure` olur |
 | SMTP / mailer | yoksa şifre kurtarma kapalı |
 | `CAPTCHA_SECRET_KEY` | Turnstile secret; boşsa captcha kapalı |
 | `RabbitMQ__Host` / `__Port` / `__Username` / `__Password` | hesap silme duyurusunun gittiği broker |
@@ -92,6 +96,7 @@ Swagger (Development): http://localhost:5001/swagger
 | Öğrenme 400 | İstemci katalogda olmayan slug gönderiyor |
 | Eski keşif tavanı | Identity imajı güncel `known-compounds.json` taşımıyor |
 | Giriş 401 | yanlış şifre |
+| Giriş çalışıyor ama sonraki istekler 401 | gateway'in `JwtSettings__Secret`'i identity'ninkiyle aynı değil, ya da sayfa ile API farklı sitelerde (çerez `SameSite=Strict`) |
 | Silinen hesabın cüzdanı ya da siparişi duruyor | Yarım saat bekle (ikinci duyuru). Hâlâ duruyorsa `OutboxMessage` tablosunda bekleyen satır var mı ve RabbitMQ'ya ulaşılıyor mu bak; wallet/order/shipment kuyrukları `UserDeletedEvent` exchange'ine bağlı olmalı |
 | Giriş 429 | kilit (5 hatalı deneme, ~15 dk) veya gateway auth hız sınırı |
 

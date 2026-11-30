@@ -6,6 +6,7 @@ using Element.Services.Identity.Infrastructure.Persistence;
 using Element.Services.Identity.Infrastructure.Services;
 using Element.Shared.Extensions;
 using Element.Shared.Middleware;
+using Element.Shared.Sessions;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -58,7 +59,12 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
 
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<ApiKeyService>();
-// The gateway remembers a validated API key in Redis; a revoked key is marked there at once (ADR 0007).
+// The web session: a short-lived access token and a refresh token in two httpOnly cookies (ADR 0009).
+builder.Services.AddScoped<SessionService>();
+builder.Services.AddSingleton<SessionCookies>();
+builder.Services.Configure<WebSessionOptions>(builder.Configuration.GetSection("Session"));
+// The gateway remembers a validated API key in Redis and trusts an access token until it runs out;
+// a revoked key and an ended session are marked there at once (ADR 0007, ADR 0009).
 builder.Services.AddSingleton<IGatewayKeyCache, RedisGatewayKeyCache>();
 
 // Account deletion is announced to the other services (UserDeletedEvent), now and once more later.
@@ -101,7 +107,7 @@ builder.Services
     {
         options.Events = new JwtBearerEvents
         {
-            OnTokenValidated = RejectTokenWithStaleSecurityStampAsync,
+            OnTokenValidated = RejectTokenOfStaleOrEndedSessionAsync,
         };
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -112,6 +118,8 @@ builder.Services
             ValidIssuer = builder.Configuration["JwtSettings:Issuer"] ?? TokenService.DefaultIssuer,
             ValidAudience = builder.Configuration["JwtSettings:Audience"] ?? TokenService.DefaultAudience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ClockSkew = WebSession.ClockSkew,
         };
     });
 
@@ -160,15 +168,20 @@ finally
 }
 
 // Changing or resetting the password rotates the security stamp, so every JWT issued before
-// that moment is rejected here. A deleted account is rejected the same way.
-static async Task RejectTokenWithStaleSecurityStampAsync(TokenValidatedContext context)
+// that moment is rejected here. A deleted account is rejected the same way, and so is a token
+// whose session was signed out, ran out or was ended for a reused refresh token.
+static async Task RejectTokenOfStaleOrEndedSessionAsync(TokenValidatedContext context)
 {
-    var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+    var services = context.HttpContext.RequestServices;
+    var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
     var userId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
     var user = userId is null ? null : await userManager.FindByIdAsync(userId);
     var tokenSecurityStamp = context.Principal?.FindFirst(TokenService.SecurityStampClaimType)?.Value;
 
-    if (user is null || tokenSecurityStamp != user.SecurityStamp)
+    if (user is null
+        || tokenSecurityStamp != user.SecurityStamp
+        || !Guid.TryParse(context.Principal?.FindFirst(WebSession.SessionIdClaim)?.Value, out var sessionId)
+        || !await services.GetRequiredService<SessionService>().IsOpenAsync(sessionId, user.Id))
     {
         context.Fail("Session expired. Sign in again.");
     }

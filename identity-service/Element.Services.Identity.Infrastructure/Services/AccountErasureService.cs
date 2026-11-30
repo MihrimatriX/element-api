@@ -42,16 +42,23 @@ public class AccountErasureService
     /// <summary>
     /// Deletes the account (keys, webhooks and progress cascade) and queues its first announcement. The erasure
     /// row and the outbox message are saved by the same write that removes the account: either the account is
-    /// gone and the event will be sent, or nothing happened. The account's API keys are then marked in the
-    /// gateway's cache, so a key the gateway still remembers cannot start anything for the deleted account.
+    /// gone and the event will be sent, or nothing happened. The account's API keys and web sessions are then
+    /// marked in the gateway's Redis, so a key the gateway still remembers, or an access token that has not
+    /// run out, cannot start anything for the deleted account.
     /// </summary>
     public async Task<IdentityResult> DeleteAsync(ApplicationUser user)
     {
-        // Read now: the key rows are gone once the account is.
+        // Read now: the key and session rows are gone once the account is.
         var activeKeyHashes = await _context.ApiKeys
             .AsNoTracking()
             .Where(key => key.UserId == user.Id && key.IsActive)
             .Select(key => key.KeyHash)
+            .ToListAsync();
+
+        var sessionIds = await _context.UserSessions
+            .AsNoTracking()
+            .Where(session => session.UserId == user.Id)
+            .Select(session => session.Id)
             .ToListAsync();
 
         var erasure = AccountErasure.For(user.Id, _clock.GetUtcNow().UtcDateTime);
@@ -67,6 +74,7 @@ public class AccountErasureService
         }
 
         await _gatewayKeys.MarkRevokedAsync(activeKeyHashes);
+        await _gatewayKeys.MarkSessionsEndedAsync(sessionIds);
         return result;
     }
 

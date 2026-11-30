@@ -22,6 +22,8 @@ public sealed class AccountSecurityController(
     IConfiguration configuration,
     IdentityAppDbContext database,
     ApiKeyService apiKeyService,
+    SessionService sessions,
+    SessionCookies sessionCookies,
     AccountErasureService accountErasure,
     ICaptchaVerifier captchaVerifier,
     ILogger<AccountSecurityController> logger) : ControllerBase
@@ -134,6 +136,7 @@ public sealed class AccountSecurityController(
             return this.ProblemWithMessage(StatusCodes.Status409Conflict, "Hesap silinemedi. Yeniden deneyebilirsin.");
         }
 
+        sessionCookies.Clear(Response);
         return Ok(new
         {
             message = "Hesabın ve öğrenme kayıtların silindi. Oturumların ve API anahtarların kapatıldı. Cüzdan, sipariş ve kargo kayıtların da siliniyor.",
@@ -182,7 +185,7 @@ public sealed class AccountSecurityController(
         return Accepted(new { message = "Bu adresle bir hesap varsa şifre yenileme bağlantısı gönderildi." });
     }
 
-    /// <summary>Sets a new password from a reset link, clears any lockout and deactivates all API keys of the account.</summary>
+    /// <summary>Sets a new password from a reset link, clears any lockout, ends every session and deactivates all API keys of the account.</summary>
     [HttpPost("password/reset")]
     public async Task<IActionResult> Reset(ResetRequest request)
     {
@@ -202,10 +205,13 @@ public sealed class AccountSecurityController(
 
         await userManager.ResetAccessFailedCountAsync(user);
         await userManager.SetLockoutEndDateAsync(user, null);
-        // A new password must also cut off scripts that still hold this account's API keys.
+        // A new password must also cut off scripts that still hold this account's API keys,
+        // and every browser that is still signed in.
         await apiKeyService.RevokeAllAsync(user.Id);
+        var endedSessions = await sessions.EndAllAsync(user.Id);
         await transaction.CommitAsync();
         await apiKeyService.MarkRevokedKeysAsync(user.Id);
+        await sessions.MarkEndedAsync(endedSessions);
 
         return Ok(new { message = "Şifren yenilendi. Yeniden giriş yapabilirsin." });
     }
@@ -238,8 +244,11 @@ public sealed class AccountSecurityController(
         }
 
         await apiKeyService.RevokeAllAsync(user.Id);
+        var endedSessions = await sessions.EndAllAsync(user.Id);
         await transaction.CommitAsync();
         await apiKeyService.MarkRevokedKeysAsync(user.Id);
+        await sessions.MarkEndedAsync(endedSessions);
+        sessionCookies.Clear(Response);
 
         return Ok(new { message = "Şifren değişti. Tüm cihazlarda yeniden giriş yapmalısın." });
     }
