@@ -11,9 +11,9 @@ import {
 } from "@/components/ui/native-select";
 import { Section } from "@/components/ui/section";
 import { ACCOUNTS_ENABLED, publicApiUrl } from "@/config";
-import { readStorage } from "@/lib/storage";
 import { API_KEY_ENV, requestSnippets } from "@/services/apiDocs";
 import { track } from "@/services/diagnostics";
+import { sessionUser } from "@/services/webSession";
 import {
   IRON_PATH,
   SCIENCE_ENDPOINTS,
@@ -27,10 +27,10 @@ import { ResponsePanel } from "./ResponsePanel";
 import { useApiRequest } from "./useApiRequest";
 
 /** Explains whether the selected request needs a key and where it comes from. */
-function keyHint(path: string, keyed: boolean, hasKey: boolean): ReactNode {
+function keyHint(path: string, keyed: boolean, signedIn: boolean): ReactNode {
   if (isSciencePath(path)) return "Bilimsel API açıktır; anahtar veya hesap gerekmez.";
   if (!keyed) return "Bu v1 ucu anahtar istemez.";
-  if (hasKey) return "Bu oturumun API anahtarı kullanılıyor.";
+  if (signedIn) return "Burada oturumunla gönderilir; kendi kodunda API anahtarı gerekir.";
   return (
     <>
       Bu uç için{" "}
@@ -50,16 +50,14 @@ function keyHint(path: string, keyed: boolean, hasKey: boolean): ReactNode {
  */
 export function ApiPlayground() {
   const [path, setPath] = useState(IRON_PATH);
-  const [apiKey] = useState(() => readStorage("apiKey"));
+  const signedIn = ACCOUNTS_ENABLED && sessionUser() !== null;
   const { response, error, pending, send } = useApiRequest(IRON_PATH);
   const keyed = findEndpoint(path)?.keyed ?? false;
   const canRevalidate = !pending && response?.path === path && Boolean(response.etag);
 
   function run(target: string, extraHeaders: Record<string, string> = {}) {
     track("api_example_run");
-    const keyHeader: Record<string, string> =
-      apiKey && !isSciencePath(target) ? { "X-API-Key": apiKey } : {};
-    send(target, { ...keyHeader, ...extraHeaders });
+    send(target, extraHeaders);
   }
 
   function runPreset(target: string) {
@@ -74,7 +72,7 @@ export function ApiPlayground() {
       description="Fe veya H₂O ile başla. İstek seç, dili seç, yanıtı gör."
     >
       <div className="panel grid gap-5 p-4 sm:p-5">
-        <Field label="GET isteği" hint={keyHint(path, keyed, Boolean(apiKey))}>
+        <Field label="GET isteği" hint={keyHint(path, keyed, signedIn)}>
           <NativeSelect value={path} onChange={(event) => setPath(event.target.value)}>
             <NativeSelectOptGroup label="v2 bilimsel">
               {SCIENCE_ENDPOINTS.map((endpoint) => (

@@ -93,21 +93,16 @@ export default function Register() {
         goToLogin();
         return;
       }
-      let token: string | undefined;
       try {
-        ({ token } = await authService.login({ email: form.email, password: form.password }));
+        await authService.login({ email: form.email, password: form.password });
       } catch (caught) {
-        // The account exists; only the automatic sign-in failed. Say why here: blocked
-        // storage would fail on the sign-in page just the same.
+        // The account exists; only the automatic sign-in failed. Say why here: the same
+        // failure would meet the user on the sign-in page.
         setSignInProblem(loginError(caught));
         return;
       }
-      if (token) {
-        setIsAuthenticated(true);
-        navigate(safeReturnTo(returnTo));
-        return;
-      }
-      goToLogin();
+      setIsAuthenticated(true);
+      navigate(safeReturnTo(returnTo));
     } catch (caught) {
       setError(apiError(caught, "Hesap oluşturulamadı."));
       // The server spent this Turnstile token on the failed attempt; remount the widget for a fresh one.

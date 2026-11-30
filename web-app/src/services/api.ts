@@ -1,31 +1,25 @@
 import { API_BASE_URL } from "../config";
-import { ApiHttpError, fetchJson } from "../lib/http";
-import {
-  readJson,
-  readStorage,
-  removeStorage,
-  writeJson,
-  writeStorage,
-} from "../lib/storage";
+import { ApiHttpError, fetchJson, type JsonResponse } from "../lib/http";
+import { readJson, writeJson } from "../lib/storage";
 import type { ElementItem } from "./elementData";
-import { clearSession } from "./session";
+import type { SessionAnswer } from "./session";
+import { sessionFetch, startSession } from "./webSession";
 
 /**
- * Client for the account and commerce gateway (`/api/v1`). Requests carry the
- * stored JWT (`token`) and, for wallet and order endpoints, a dashboard API key
- * (`apiKey`) that the web app mints for itself on first use.
+ * Client for the account and commerce gateway (`/api/v1`). A signed-in user's requests carry
+ * the session cookies that identity-service set at sign-in (ADR 0009); no credential is kept
+ * in browser storage. `webSession.ts` renews the session when its access token runs out.
  */
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const CATALOG_TIMEOUT_MS = 8_000;
 const PAGE_SIZE = 100;
 
-/** Description of the key the web app mints for itself; also used to find old ones to retire. */
+/**
+ * Description of the API key earlier versions of the web app minted for themselves. The app
+ * no longer uses one; the account page marks leftover keys so the user can revoke them.
+ */
 export const DASHBOARD_KEY_DESCRIPTION = "Web Dashboard Key";
-const DASHBOARD_KEY_TPS = 10;
-
-/** Wallet, holdings, desk and order endpoints need the dashboard API key besides the JWT. */
-const DASHBOARD_PATH = /^\/(me|orders|desk)(\/|$)/;
 
 // ---------------------------------------------------------------------------
 // Requests
@@ -36,17 +30,11 @@ interface RequestOptions {
   params?: Record<string, unknown>;
   headers?: Record<string, string>;
   timeout?: number;
-  /** Set on the single retry after a stale dashboard key was replaced. */
-  retried?: boolean;
-}
-
-function authHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const token = readStorage("token");
-  const apiKey = readStorage("apiKey");
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (apiKey) headers["X-API-Key"] = apiKey;
-  return headers;
+  /**
+   * Sign-in and registration: sent without renewing a session first, since there is none
+   * yet (or an old one is being replaced). The cookies the answer sets are still stored.
+   */
+  anonymous?: boolean;
 }
 
 /** Builds `?a=1&b=2`, skipping `null`, `undefined` and empty-string values. */
@@ -61,51 +49,28 @@ function toQuery(params?: Record<string, unknown>): string {
   return text ? `?${text}` : "";
 }
 
-/** A 401 on account endpoints (other than sign-in itself) means the JWT is no longer valid. */
-function invalidatesSession(path: string): boolean {
-  if (path === "/auth/login" || path === "/auth/register") return false;
-  return (
-    path.startsWith("/auth/") ||
-    path.startsWith("/api-keys") ||
-    path.startsWith("/webhooks")
-  );
-}
-
 /**
- * One gateway call with the stored credentials, minting the dashboard key first when the
- * path needs it. Resolves with the body; any other status than 2xx throws `ApiHttpError`.
+ * One gateway call. Resolves with the body; any other status than 2xx throws `ApiHttpError`.
+ * A 401 that reaches here means the session is over (`webSession` already tried to renew it).
  */
 async function request<T>(
   method: string,
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const needsDashboardKey = DASHBOARD_PATH.test(path);
-  if (needsDashboardKey && readStorage("token") && !readStorage("apiKey"))
-    await apiKeyService.ensureDashboardKey();
-  const tokenSent = readStorage("token");
-  const response = await fetchJson(`${API_BASE_URL}${path}${toQuery(options.params)}`, {
+  const url = `${API_BASE_URL}${path}${toQuery(options.params)}`;
+  const sent = {
     method,
-    headers: { ...authHeaders(), ...options.headers },
+    headers: options.headers,
     body: options.body,
     timeoutMs: options.timeout ?? DEFAULT_TIMEOUT_MS,
-  });
-  const { ok, status } = response;
+  };
+  const response: JsonResponse = options.anonymous
+    ? await fetchJson(url, { ...sent, credentials: "include" })
+    : await sessionFetch(url, sent);
   // ASP.NET answers `BadRequest("…")` in plain text; apiError shows that text as it is.
   const data = response.data ?? (response.text || null);
-
-  if (status === 401) {
-    // Skip when another tab signed in meanwhile: that newer token is still good.
-    if (tokenSent === readStorage("token") && invalidatesSession(path))
-      clearSession();
-    if (needsDashboardKey && !options.retried && readStorage("apiKey")) {
-      // ponytail: a dashboard key revoked elsewhere (e.g. on another device) is replaced once; a second 401 reaches the caller.
-      removeStorage("apiKey");
-      await apiKeyService.ensureDashboardKey().catch(() => null);
-      return request<T>(method, path, { ...options, retried: true });
-    }
-  }
-  if (!ok) throw new ApiHttpError(status, data);
+  if (!response.ok) throw new ApiHttpError(response.status, data);
   return data as T;
 }
 
@@ -147,34 +112,39 @@ export function apiError(error: unknown, fallback: string): string {
   return [...new Set(messages)].join(" ") || fallback;
 }
 
-/**
- * Persists a credential. Throws when storage is blocked, so sign-in fails
- * visibly instead of leaving a session the browser cannot keep.
- */
-function storeCredential(key: "token" | "apiKey", value: string) {
-  if (!writeStorage(key, value))
-    throw new Error("Tarayıcı depolaması kapalı; oturum kaydedilemedi.");
-}
-
 // ---------------------------------------------------------------------------
 // Auth and API keys
 // ---------------------------------------------------------------------------
 
-/** Sign-in and registration. Signing out is `clearSession` in services/session. */
+/** What sign-in answers. `token` is the same short-lived access token as the cookie, for scripts. */
+interface LoginAnswer extends SessionAnswer {
+  token?: string;
+  email?: string;
+  fullName?: string;
+}
+
+/** Sign-in and registration. Signing out is `signOut` in services/webSession. */
 export const authService = {
-  /** Signs in and stores the JWT; any previous user's dashboard key is dropped first. */
+  /**
+   * Signs in. The session lives in the httpOnly cookies of the answer; this browser only
+   * notes who signed in and until when. The token in the body is not kept.
+   */
   login: async (credentials: {
     email: string;
     password: string;
     captchaToken?: string;
   }) => {
-    const data = await request<{ token?: string }>("POST", "/auth/login", {
+    const data = await request<LoginAnswer>("POST", "/auth/login", {
       body: credentials,
+      anonymous: true,
     });
-    if (data.token) {
-      removeStorage("apiKey");
-      storeCredential("token", data.token);
-    }
+    if (!data.userId || !data.expiresInSeconds || !data.sessionExpiresAt)
+      throw new Error("Giriş yanıtı beklenen biçimde değil.");
+    startSession({
+      userId: data.userId,
+      expiresInSeconds: data.expiresInSeconds,
+      sessionExpiresAt: data.sessionExpiresAt,
+    });
     return data;
   },
   register: async (userData: {
@@ -183,7 +153,7 @@ export const authService = {
     email: string;
     password: string;
     captchaToken?: string;
-  }) => request("POST", "/auth/register", { body: userData }),
+  }) => request("POST", "/auth/register", { body: userData, anonymous: true }),
 };
 
 /** An API key as listed for its owner; the secret itself is only shown once at creation. */
@@ -195,38 +165,6 @@ export interface ApiKeyRow {
   rateLimitTps: number;
 }
 
-let pendingDashboardKey: { token: string; promise: Promise<string> } | null =
-  null;
-
-/** Mints a dashboard key for `token`, refusing it if the user changed meanwhile. */
-async function mintDashboardKey(token: string): Promise<string> {
-  const { apiKey } = await apiKeyService.generate(
-    DASHBOARD_KEY_DESCRIPTION,
-    DASHBOARD_KEY_TPS,
-  );
-  if (readStorage("token") !== token) throw new ApiHttpError(401, null);
-  storeCredential("apiKey", apiKey);
-  return apiKey;
-}
-
-/** When the 20-key quota is full (409), retires the oldest dashboard key and mints once more. */
-async function mintFreeingQuota(token: string): Promise<string> {
-  try {
-    return await mintDashboardKey(token);
-  } catch (error) {
-    if (!(error instanceof ApiHttpError) || error.status !== 409) throw error;
-    const keys = await apiKeyService.list().catch((): ApiKeyRow[] => []);
-    const oldest = keys
-      .filter(
-        (key) => key.isActive && key.description === DASHBOARD_KEY_DESCRIPTION,
-      )
-      .pop();
-    if (!oldest) throw error;
-    await apiKeyService.revoke(oldest.id);
-    return mintDashboardKey(token);
-  }
-}
-
 /** API key management for the signed-in user. */
 export const apiKeyService = {
   generate: async (description: string, rateLimitTps: number = 5) =>
@@ -236,33 +174,6 @@ export const apiKeyService = {
   list: async () => request<ApiKeyRow[]>("GET", "/api-keys"),
   revoke: async (id: string) => {
     await request("DELETE", `/api-keys/${id}`);
-  },
-  /** Makes `apiKey` this browser's dashboard key when it has none yet. Returns whether it did. */
-  adoptDashboardKey: (apiKey: string) =>
-    !readStorage("apiKey") && writeStorage("apiKey", apiKey),
-  /** Forgets the stored dashboard key when `matches` accepts it (e.g. it was just revoked). Returns whether it did. */
-  forgetDashboardKey: (matches: (apiKey: string) => boolean) => {
-    const stored = readStorage("apiKey");
-    return stored !== null && matches(stored) && removeStorage("apiKey");
-  },
-  /**
-   * Returns the stored dashboard key, minting one if needed. Parallel callers
-   * for the same token share one issuance.
-   */
-  ensureDashboardKey: async () => {
-    const existing = readStorage("apiKey");
-    if (existing) return existing;
-    const token = readStorage("token");
-    if (!token) throw new ApiHttpError(401, null);
-    if (pendingDashboardKey?.token === token)
-      return pendingDashboardKey.promise;
-    const promise = mintFreeingQuota(token);
-    pendingDashboardKey = { token, promise };
-    try {
-      return await promise;
-    } finally {
-      if (pendingDashboardKey?.promise === promise) pendingDashboardKey = null;
-    }
   },
 };
 

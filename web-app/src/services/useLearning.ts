@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ACCOUNTS_ENABLED, API_BASE_URL } from "../config";
-import { ApiHttpError, fetchJson, isTimeout } from "../lib/http";
+import { ApiHttpError, isTimeout } from "../lib/http";
 import { readStorage, removeStorage, writeStorage } from "../lib/storage";
 import { track } from "./diagnostics";
 import { LAB_STORAGE_KEY, parseProgress } from "./lab";
@@ -9,7 +9,7 @@ import {
   normalizeLearning,
   type LearningProgress,
 } from "./lessons";
-import { clearSession, tokenUser } from "./session";
+import { sessionFetch, sessionUser } from "./webSession";
 
 const SYNC_TIMEOUT_MS = 12_000;
 /** Fired on this window whenever stored progress changes, so every hook instance re-reads it. */
@@ -90,7 +90,7 @@ export function forgetLearning(user: string): void {
  * and the server's copy is merged back, so devices converge on the union.
  */
 export function useLearning() {
-  const user = ACCOUNTS_ENABLED ? tokenUser() : null;
+  const user = ACCOUNTS_ENABLED ? sessionUser() : null;
   const snapshot = useSyncExternalStore(subscribe, () => readRaw(user));
   const progress = useMemo(() => parseRaw(snapshot), [snapshot]);
   const [accountState, setAccountState] =
@@ -99,21 +99,18 @@ export function useLearning() {
 
   useEffect(() => {
     if (!user) return;
-    const token = readStorage("token");
     const controller = new AbortController();
     let disposed = false;
-    const sessionChanged = () => token !== readStorage("token");
+    const sessionChanged = () => sessionUser() !== user;
 
     async function sync() {
       try {
-        const { ok, status, data } = await fetchJson(`${API_BASE_URL}/auth/learning`, {
+        const { ok, status, data } = await sessionFetch(`${API_BASE_URL}/auth/learning`, {
           method: "PUT",
-          headers: { Authorization: `Bearer ${token}` },
           body: progress,
           timeoutMs: SYNC_TIMEOUT_MS,
           signal: controller.signal,
         });
-        if (status === 401 && !sessionChanged()) clearSession();
         // A 200 without a JSON body is a failed sync as well.
         if (!ok || data === null) throw new ApiHttpError(status, data);
         if (disposed || sessionChanged()) return;

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
 import { toast } from "@/components/ui/toast";
-import { clearSession } from "../../services/session";
+import { clearSession } from "../../services/webSession";
 import { useAccountAction } from "./accountApi";
 import { PasswordInput } from "./PasswordInput";
 import { SettingsSection } from "./SettingsSection";

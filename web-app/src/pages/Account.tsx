@@ -220,7 +220,7 @@ function AccountOverview() {
         description="API anahtarları ve webhook'lar bu hesaba bağlıdır."
       >
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <ApiKeysPanel onDashboardKeyChange={refreshWallet} />
+          <ApiKeysPanel />
           <WebhooksPanel />
         </div>
       </Section>

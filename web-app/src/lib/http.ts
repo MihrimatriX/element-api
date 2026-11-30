@@ -58,6 +58,11 @@ export interface JsonRequest {
   /** The caller's own abort, e.g. on unmount or when a newer request replaces this one. */
   signal?: AbortSignal;
   cache?: RequestCache;
+  /**
+   * `"include"` sends and stores the gateway's session cookies even when the API is on another
+   * origin than the page (a dev server on another port). Left out, the browser's default applies.
+   */
+  credentials?: RequestCredentials;
 }
 
 /** A finished exchange, whatever its status. */
@@ -77,7 +82,7 @@ export interface JsonResponse<T = unknown> {
  */
 export async function fetchJson<T = unknown>(
   url: string,
-  { method = "GET", headers, body, timeoutMs, signal, cache }: JsonRequest = {},
+  { method = "GET", headers, body, timeoutMs, signal, cache, credentials }: JsonRequest = {},
 ): Promise<JsonResponse<T>> {
   const abort = abortAfter(timeoutMs, signal);
   const hasBody = body !== undefined;
@@ -87,6 +92,7 @@ export async function fetchJson<T = unknown>(
       headers: hasBody ? { "Content-Type": "application/json", ...headers } : headers,
       body: hasBody ? JSON.stringify(body) : undefined,
       cache,
+      credentials,
       signal: abort.signal,
     });
     const text = await response.text();

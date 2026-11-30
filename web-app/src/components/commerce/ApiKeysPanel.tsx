@@ -15,7 +15,6 @@ import {
   apiKeyService,
   type ApiKeyRow,
 } from "../../services/api";
-import { maskApiKey } from "./model";
 
 type KeysState =
   | { status: "loading" }
@@ -24,16 +23,11 @@ type KeysState =
 
 const NEW_KEY_TPS = 5;
 
-interface ApiKeysPanelProps {
-  /** Called when the browser's own dashboard key is set or revoked (the page refreshes the wallet). */
-  onDashboardKeyChange: () => void;
-}
-
 /**
  * API keys of the account: generate one (shown once, masked until revealed, with copy),
  * list keys with their limit and state, and revoke after a confirmation.
  */
-export function ApiKeysPanel({ onDashboardKeyChange }: ApiKeysPanelProps) {
+export function ApiKeysPanel() {
   const headingId = useId();
   const [state, setState] = useState<KeysState>({ status: "loading" });
   const [description, setDescription] = useState("CLI key");
@@ -63,8 +57,6 @@ export function ApiKeysPanel({ onDashboardKeyChange }: ApiKeysPanelProps) {
         NEW_KEY_TPS,
       );
       setFreshKey(apiKey);
-      // The first key becomes this browser's dashboard key when it has none.
-      if (apiKeyService.adoptDashboardKey(apiKey)) onDashboardKeyChange();
       await reload();
     } catch (error) {
       setFailure(apiError(error, "İşlem tamamlanamadı. Lütfen yeniden deneyin."));
@@ -83,8 +75,6 @@ export function ApiKeysPanel({ onDashboardKeyChange }: ApiKeysPanelProps) {
       });
       throw error;
     }
-    if (apiKeyService.forgetDashboardKey((stored) => maskApiKey(stored) === key.maskedKey))
-      onDashboardKeyChange();
     setFreshKey("");
     toast("Anahtar iptal edildi", { tone: "success" });
     await reload();
@@ -197,8 +187,10 @@ function KeyList({ state, onRetry, onRevoke }: KeyListProps) {
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
               <span className="truncate">{key.description}</span>
-              {key.description === DASHBOARD_KEY_DESCRIPTION && (
-                <Badge variant="secondary">Web paneli</Badge>
+              {key.description === DASHBOARD_KEY_DESCRIPTION && key.isActive && (
+                // Earlier versions of the site minted this key for themselves; the site now
+                // signs in with a session cookie, so the key only waits to be revoked.
+                <Badge variant="secondary">Eski web anahtarı, iptal edebilirsin</Badge>
               )}
               {!key.isActive && <Badge variant="destructive">İptal edildi</Badge>}
             </p>
