@@ -58,7 +58,7 @@ public class OrderCompletedConsumer : IConsumer<OrderCompletedEvent>
             marker.MarkPriced();
         }
 
-        await context.Publish(new ElementPriceChangedIntegrationEvent(element.Symbol, element.PricePerGram, now));
+        await context.Publish(new ElementPricesChangedEvent(now, [new ElementPriceItem(element.Symbol, element.PricePerGram)]));
         await _context.SaveChangesAsync(context.CancellationToken);
         _logger.LogInformation("Last nudged up after Order {OrderId}", message.OrderId);
     }

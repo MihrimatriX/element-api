@@ -10,7 +10,7 @@ namespace Element.Services.Element.Infrastructure.Services;
 
 /// <summary>
 /// Background job that keeps the simulated market alive: every few seconds it moves each
-/// element's price by a small random amount, records history and publishes the new price.
+/// element's price by a small random amount, records history and publishes all new prices in one event.
 /// </summary>
 public class PriceSimulator : BackgroundService
 {
@@ -75,29 +75,34 @@ public class PriceSimulator : BackgroundService
 
         _anchorPrices ??= context.SeedPrices();
 
+        // One timestamp for the whole tick: the history points and the event describe the same moment.
+        var changedAt = DateTime.UtcNow;
+        var newPrices = new List<ElementPriceItem>(elements.Count);
+
         foreach (var element in elements)
         {
             var anchorPrice = _anchorPrices.GetValueOrDefault(element.Symbol);
             var percentageChange = NextRandomChange() + element.PullToward(anchorPrice, ReversionPerTick);
             var oldPrice = element.PricePerGram;
-            var point = element.Tick(percentageChange, DateTime.UtcNow);
+            var point = element.Tick(percentageChange, changedAt);
             if (point is null)
             {
                 continue;
             }
 
             context.PriceHistories.Add(point);
+            newPrices.Add(new ElementPriceItem(element.Symbol, point.Price));
 
             // Debug: 118 lines per 15 s tick would flood (and rotate away) the container log.
             _logger.LogDebug("Market change: {Name} ({Symbol}) price changed from ${Old} to ${New} ({Change:P2})",
                 element.Name, element.Symbol, oldPrice, point.Price, percentageChange);
+        }
 
-            // Lets order-service and other listeners see the live price without polling.
-            await publishEndpoint.Publish(new ElementPriceChangedIntegrationEvent(
-                ElementSymbol: element.Symbol,
-                NewPrice: point.Price,
-                ChangedAt: point.Timestamp
-            ), stoppingToken);
+        // One event per tick, not one per element: 118 outbox rows every 15 s were ~680 000 rows a day for a
+        // message nobody consumed. The live price stream and the price.updated webhooks both read this one.
+        if (newPrices.Count > 0)
+        {
+            await publishEndpoint.Publish(new ElementPricesChangedEvent(changedAt, newPrices), stoppingToken);
         }
 
         await context.SaveChangesAsync(stoppingToken);

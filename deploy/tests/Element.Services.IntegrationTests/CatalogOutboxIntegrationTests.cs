@@ -21,8 +21,8 @@ namespace Element.Services.IntegrationTests;
 [Trait("Category", "Integration")]
 public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContainers>
 {
-    private const string PriceChanged = nameof(ElementPriceChangedIntegrationEvent);
-    private const string PriceChangedUrn = "urn:message:Element.Shared.Events:ElementPriceChangedIntegrationEvent";
+    private const string PriceChanged = nameof(ElementPricesChangedEvent);
+    private const string PriceChangedUrn = "urn:message:Element.Shared.Events:ElementPricesChangedEvent";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     private readonly IntegrationTestContainers _containers;
@@ -129,8 +129,10 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         }, Timeout, "the committed price event");
         var priceEvent = Assert.Single(events);
         AssertMassTransitEnvelope(priceEvent);
+        var price = Assert.Single(priceEvent.GetProperty("message").GetProperty("prices").EnumerateArray().ToList());
+        Assert.Equal("Cu", price.GetProperty("symbol").GetString());
         // MassTransit's serializer writes decimals as JSON strings (StringDecimalJsonConverter), outbox or not.
-        Assert.Equal(newPrice, decimal.Parse(priceEvent.GetProperty("message").GetProperty("newPrice").GetString()!,
+        Assert.Equal(newPrice, decimal.Parse(price.GetProperty("price").GetString()!,
             System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -165,7 +167,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         var copper = (await db.LockElementAsync("Cu"))!;
         var point = copper.RecordTrade(10m, buy: true, DateTime.UtcNow);
         db.PriceHistories.Add(point);
-        await publish.Publish(new ElementPriceChangedIntegrationEvent(copper.Symbol, point.Price, point.Timestamp));
+        await publish.Publish(new ElementPricesChangedEvent(point.Timestamp, [new ElementPriceItem(copper.Symbol, point.Price)]));
         await db.SaveChangesAsync();
 
         if (commit)

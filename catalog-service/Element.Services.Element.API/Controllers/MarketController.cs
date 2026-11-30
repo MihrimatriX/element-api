@@ -17,7 +17,8 @@ public class MarketController : ControllerBase
 {
     private const int DefaultMoversLimit = 12;
     private const int MaxMoversLimit = 50;
-    private const int ChangeWindowHours = 24;
+    /// <summary>Length of the window the "24h change" of the board, the movers and the live stream looks back over.</summary>
+    public const int ChangeWindowHours = 24;
 
     private readonly EfElementRepository _repository;
     private readonly MarketOptions _market;

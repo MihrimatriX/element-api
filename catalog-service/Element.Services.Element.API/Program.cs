@@ -1,6 +1,7 @@
 using System.Data;
 using System.Reflection;
 using Element.Services.Element.API;
+using Element.Services.Element.API.Streaming;
 using Element.Services.Element.Infrastructure.Inventory;
 using Element.Services.Element.Infrastructure.Messaging.Consumers;
 using Element.Services.Element.Infrastructure.Persistence;
@@ -36,6 +37,11 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<MarketOptions>(builder.Configuration.GetSection(MarketOptions.SectionName));
 builder.Services.AddScoped<EfElementRepository>();
 
+// Live price stream (GET /api/v1/market/stream): the hub holds the open connections of this replica.
+var streamMaxConnections = builder.Configuration.GetValue(
+    $"{MarketOptions.SectionName}:{nameof(MarketOptions.StreamMaxConnections)}", new MarketOptions().StreamMaxConnections);
+builder.Services.AddSingleton(new PriceStreamHub(Math.Max(1, streamMaxConnections)));
+
 builder.Services.AddMassTransit(bus =>
 {
     // Stock reserve/release/fulfill owned by inventory-service. Catalog keeps price nudges
@@ -43,6 +49,10 @@ builder.Services.AddMassTransit(bus =>
     bus.AddConsumer<OrderCompletedConsumer>();
     bus.AddConsumer<ElementSoldConsumer>();
     bus.AddConsumer<StockLevelsChangedConsumer>();
+
+    // Feeds the live price stream from the catalogue's own price event. It gets a queue of its own below,
+    // one per process, so it is left out of the shared, durable endpoints ConfigureEndpoints creates.
+    bus.AddConsumer<PriceStreamConsumer>().ExcludeFromConfigureEndpoints();
 
     // Transactional outbox (ADR 0003): events are rows committed with the price change, and a delivery
     // service sends them afterwards. UseBusOutbox covers publishes outside consumers (PriceSimulator).
@@ -64,6 +74,20 @@ builder.Services.AddMassTransit(bus =>
     {
         rabbit.ConfigureRabbitMqHost(builder.Configuration);
         rabbit.UseMessageRetry(retry => retry.Interval(MessageRetryCount, messageRetryInterval));
+
+        // A fan-out queue per process: every replica streams every price change, and nothing piles up for a
+        // replica that is gone. Exclusive, because RabbitMQ 4.3 and later refuse a queue that is neither
+        // durable nor exclusive; the broker deletes it when this process disconnects. No inbox or outbox:
+        // the consumer writes nothing, and one message at a time keeps the frames in the order they were sent.
+        rabbit.ReceiveEndpoint(PriceStreamConsumer.NewQueueName(), endpoint =>
+        {
+            endpoint.Durable = false;
+            endpoint.AutoDelete = true;
+            endpoint.Exclusive = true;
+            endpoint.ConcurrentMessageLimit = 1;
+            endpoint.ConfigureConsumer<PriceStreamConsumer>(context);
+        });
+
         rabbit.ConfigureEndpoints(context);
     });
 });

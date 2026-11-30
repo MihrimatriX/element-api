@@ -70,11 +70,19 @@ public record OrderStockReleaseEvent(
     decimal Quantity
 );
 
-/// <summary>Published when an element's market price changes.</summary>
-public record ElementPriceChangedIntegrationEvent(
-    string ElementSymbol,
-    decimal NewPrice,
-    DateTime ChangedAt
+/// <summary>
+/// Published once for every set of market prices that changed together: every element after a simulator
+/// tick, one element after an order or a desk sale. One message per change, not one per element.
+/// </summary>
+public record ElementPricesChangedEvent(
+    DateTime ChangedAt,
+    IReadOnlyList<ElementPriceItem> Prices
+);
+
+/// <summary>One element's new last price inside an <see cref="ElementPricesChangedEvent"/>.</summary>
+public record ElementPriceItem(
+    string Symbol,
+    decimal Price
 );
 
 /// <summary>Permanently deducts the reserved stock once an order completes successfully.</summary>
