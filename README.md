@@ -105,7 +105,7 @@ npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Playwright ilk kullanımdan önce `web-app` içinde bir kez `npx playwright install chromium` ister.
 
-Hepsini tek komutla çalıştırmak için `./deploy/scripts/test-all.ps1` (kısayol `./scripts/test.ps1`). Bu script her zaman web lint/test/build, order-service build/check/test, .NET derleme ve birim testleri ile npm audit çalıştırır. İsteğe bağlı anahtarlar: `-Browser` (`test:e2e` + `test:e2e:auth`), `-Integration`, `-Live` (canlı API script’leri + `test:e2e:live`; web adresi `-WebBase`, varsayılan `http://localhost:6241`), `-Recovery` (PostgreSQL yedek/geri yükleme provası). Java birim testleri bu script’te yok; Jenkins onları yol eşleşmesiyle koşar ([CI-JENKINS.md](docs/CI-JENKINS.md)).
+Hepsini tek komutla çalıştırmak için `./deploy/scripts/test-all.ps1` (kısayol `./scripts/test.ps1`). Bu script her zaman web lint/test/build, order-service build/check/test, .NET derleme ve birim testleri ile npm audit çalıştırır. İsteğe bağlı anahtarlar: `-Browser` (`test:e2e` + `test:e2e:auth`), `-Integration`, `-Live` (canlı API script’leri + `test:e2e:live`; web adresi `-WebBase`, varsayılan `http://localhost:6241`), `-Recovery` (PostgreSQL yedek/geri yükleme provası). Java birim testleri bu script’te yok; CI onları yol eşleşmesiyle koşar ([CI-GITHUB.md](docs/CI-GITHUB.md)).
 
 Canlı script’lerin yaptıkları: `test-saga.ps1` gerçek PostgreSQL’de geçici bir şemada çift ödeme, iade, zaman aşımı ve geç mesajları sınar, sonunda şemayı kaldırır. `test-e2e.mjs` ve `test-smoke.ps1` ayrı deneme hesapları açıp sipariş ve satış akışını dener. `test-platform.mjs` sağlık uçlarını, derlenmiş web sayfalarını ve ticker fiyatını doğrular. Hesap yaşam döngüsü ve yedek provasının kaydı: [LOCAL-VERIFICATION.md](docs/LOCAL-VERIFICATION.md).
 
@@ -357,10 +357,10 @@ Bunları public’e çıkmadan önce netleştir. Ortadaki sütun repo tarafında
 | Abuse / hız | Gateway: kayıt 5/dk, auth POST 15/dk, genel 60/10sn; public `WALLET_WELCOME_GRANT=1000`; login kilidi 5 hatada 15 dk; Caddy headers + body 1MB; Turnstile (`CAPTCHA_SECRET_KEY` + `VITE_CAPTCHA_SITE_KEY`, boş = kapalı) | DNS sonrası istersen Cloudflare orange-cloud (gerçek WAF) |
 | Gözlem yığını yok | Kasıtlı 404 | — |
 | Fotoğraf boşlukları | 75/118; bilinçli null | Lisansı uygun olmayan görselle doldurma |
-| Playwright | `e2e/` (hesaplar kapalı), `e2e-auth/` (taklit identity), `e2e-live/` (tam platformda ticaret yolculuğu); Jenkins `test:e2e` koşar | `e2e-live`’ı yayın öncesi platforma karşı koşmak |
+| Playwright | `e2e/` (hesaplar kapalı), `e2e-auth/` (taklit identity), `e2e-live/` (tam platformda ticaret yolculuğu); CI `test:e2e` koşar | `e2e-live`’ı yayın öncesi platforma karşı koşmak |
 | Kılavuzdaki yerel sırlar | `/kilavuz` altyapı sayfası compose’un yerel varsayılan sırlarını gösterir (Postgres/RabbitMQ şifresi, `INTERNAL_API_KEY`, JWT yer tutucusu); public overlay JWT ve iç anahtarı zorunlu tutar, `-Server` yer tutucuyu reddeder | Karar: bu satırlar public derlemede görünsün mü ([open-risks.md](docs/memory-bank/open-risks.md)) |
 | Learning Progress | Identity + tarayıcı | Ayrı servis (sonra) |
-| CI | Jenkins Multibranch + path matrix ([CI-JENKINS.md](docs/CI-JENKINS.md)) | Host’ta Multibranch job + status check |
+| CI | GitHub Actions PR kapısı + path matrix ([CI-GITHUB.md](docs/CI-GITHUB.md)); Jenkins Multibranch isteğe bağlı ([CI-JENKINS.md](docs/CI-JENKINS.md)) | `main` için `CI result` kontrolünü zorunlu kılmak |
 
 Kısa operatör adımları (DNS hazır olunca):
 
