@@ -24,7 +24,9 @@ Failed bir siparişe geç gelen olay siparişi geri açmaz. Geç `StockReservedE
 
 Servis kopan bağlantıyı kendisi onarmaz. PostgreSQL havuzu veya RabbitMQ bağlantısı/kanalı beklenmedik şekilde kapanırsa süreç kapanır ve Docker onu yeniden başlatır (saga mesajları bu sırada RabbitMQ'da bekler). `docker stop` (SIGTERM/SIGINT) gelince zamanlayıcıları durdurur, saga tüketicisini iptal eder, sonra HTTP sunucusunu, RabbitMQ'yu ve veritabanı havuzunu sırayla kapatır. 8 sn içinde bitmezse zorla çıkar.
 
-Hesap silinince siparişler de silinir. identity-service silmeyi `UserDeletedEvent` ile duyurur; bu servis o müşterinin bitmiş (Completed ya da Failed) siparişlerini, saga satırlarını, `processed_messages` işaretlerini ve yayınlanmış outbox olaylarını tek işlemde kaldırır. Süren bir sipariş silinmez, çünkü ayrılmış stok ve çekilmiş para ancak saga bitince kesinleşir ya da geri verilir. Son 10 dakikada bitmiş sipariş de bekletilir (`ERASE_SETTLED_AFTER_SECONDS`): Failed bir siparişe geç gelen stok ya da ödeme yanıtı telafiyi ancak sipariş satırı duruyorsa başlatabilir. identity-service duyuruyu yaklaşık yarım saat sonra bir kez daha yapar ve kalanlar o zaman silinir. Olmayan siparişi silmek bir şey yapmadığı için tekrar zararsızdır. Gerekçe: [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md).
+Müşteri siparişini iptal edebilir: `POST /api/v1/orders/{id}/cancel`. İptal yeni bir durum değildir; sipariş "Cancelled by customer" sebebiyle Failed olur ve her hatadaki telafi bir kez yollanır (stok bırakılır, çekilmiş KREDI varsa iade edilir). İptal yalnızca kargo istenmeden önce, yani Submitted ve StockReserved durumlarında yapılabilir. Shipping ya da Completed siparişte yanıt 409'dur (`ORDER_NOT_CANCELLABLE`), çünkü shipment-service yola çıkan gönderiyi geri çağıramaz. İptal ile aynı anda gelen saga olayı arasında kararı sipariş satırının kilidi verir: ödeme yanıtı önce işlenirse sipariş Shipping olur ve iptal 409 alır; iptal önce işlenirse geç gelen `PaymentProcessedEvent` iadeyi yeniden ister. Sağlıklı bir sipariş bu iki durumu bir saniyeden kısa sürede geçer; iptal asıl olarak bir servis kapalıyken bekleyen siparişler içindir (yoksa durum başına 120 sn'lik zaman aşımı beklenirdi). Gerekçe: [ADR 0008](../adr/0008-order-cancellation-is-a-failed-order.md).
+
+Hesap silinince siparişler de silinir. identity-service silmeyi `UserDeletedEvent` ile duyurur. Bu servis önce o müşterinin bitmemiş siparişlerini durdurur: Submitted, StockReserved ve Shipping siparişler "Account deleted" sebebiyle Failed olur ve telafileri yollanır (müşterinin iptal edemediği Shipping de durdurulur, çünkü gramı teslim alacak hesap kalmamıştır). Sonra bitmiş (Completed ya da Failed) siparişleri, saga satırlarını, `processed_messages` işaretlerini ve yayınlanmış outbox olaylarını tek işlemde kaldırır. Son 10 dakikada bitmiş sipariş bekletilir (`ERASE_SETTLED_AFTER_SECONDS`); az önce durdurulanlar da buna girer: Failed bir siparişe geç gelen stok ya da ödeme yanıtı telafiyi ancak sipariş satırı duruyorsa başlatabilir. identity-service duyuruyu yaklaşık yarım saat sonra bir kez daha yapar ve kalanlar o zaman silinir. Olmayan siparişi silmek bir şey yapmadığı için tekrar zararsızdır. Kalan açık: sipariş, duyuru bu servise ulaşmadan hemen önce tamamlanırsa ve wallet hesabı çoktan silmişse `AssetsCreditedEvent` wallet'ın `_failed` kuyruğuna park edilir (saniyenin altında bir yarış). Gerekçe: [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md), [ADR 0008](../adr/0008-order-cancellation-is-a-failed-order.md).
 
 Bu servisin yapmadıkları: gerçek tahsilat, KREDI defteri ve holdings (wallet), stok ayırma (inventory), bildirim gönderme (notification), katalog fiyatı üretme (catalog). Sağlık ve bilgi uçları (`/health*`, `/info`, `/api/v1`) gateway üzerinden yayınlanmaz; gateway bu servise yalnızca `/api/v1/orders/**` yolunu yönlendirir.
 
@@ -42,6 +44,7 @@ Bu servisin yapmadıkları: gerçek tahsilat, KREDI defteri ve holdings (wallet)
 | GET | `/api/v1/orders/search` | API anahtarı (gateway) + İç servis anahtarı + `X-User-Id` | `status`, `elementSymbol`, `q` (sipariş no veya sembolde arar, en fazla 64 karakter), `page`, `pageSize` (en fazla 100) ile filtreli ve sayfalı arama; `q` çok uzunsa veya sayfa değeri geçersizse 400. |
 | GET | `/api/v1/orders/stats` | API anahtarı (gateway) + İç servis anahtarı + `X-User-Id` | Duruma göre sipariş sayıları, toplam sipariş ve harcanan toplam KREDI. |
 | GET | `/api/v1/orders/{id}` | API anahtarı (gateway) + İç servis anahtarı + `X-User-Id` | Tek siparişi döner; başka kullanıcının siparişi veya geçersiz id için 404. |
+| POST | `/api/v1/orders/{id}/cancel` | API anahtarı (gateway) + İç servis anahtarı + `X-User-Id` | Kargo istenmemiş (Submitted, StockReserved) siparişi iptal eder: 200 ve Failed durumundaki sipariş (zaten Failed ise de 200, tekrar zararsızdır), 409 sipariş Shipping ya da Completed ise (`reason: ORDER_NOT_CANCELLABLE`, `orderStatus`), 404 başka kullanıcının siparişi veya geçersiz id. Gövde istemez. |
 | Herhangi | Tanımsız her yol | Herkese açık | problem+json biçiminde 404 (`Not found.`) döner; Express'in HTML "Cannot GET" sayfası gösterilmez. |
 
 ## Mesajlar
@@ -49,20 +52,20 @@ Bu servisin yapmadıkları: gerçek tahsilat, KREDI defteri ve holdings (wallet)
 | Yön | Olay | Ne zaman | Ne yapar |
 |---|---|---|---|
 | Yayınlar | OrderSubmittedEvent | Sipariş kaydedildiğinde (`POST /api/v1/orders`) | inventory-service stoğu ayırır; catalog-service de dinler. |
-| Yayınlar | UpdateOrderStatusEvent | Her durum değişikliğinde (Submitted, StockReserved, Shipping, Completed, Failed) | notification-service müşteriye durum bildirimi yollar. |
+| Yayınlar | UpdateOrderStatusEvent | Her durum değişikliğinde (Submitted, StockReserved, Shipping, Completed, Failed) | notification-service müşteriye durum bildirimi yollar. Failed'da sebep `errorMessage` alanındadır (iptalde "Cancelled by customer"). |
 | Yayınlar | PaymentRequestedEvent | Sipariş StockReserved olduğunda (toplam ≤ 50.000 KREDI ise) | wallet-service tutarı müşterinin bakiyesinden çeker. |
 | Yayınlar | ShipmentRequestedEvent | Ödeme onaylanıp sipariş Shipping olduğunda | shipment-service gönderiyi hazırlar. |
 | Yayınlar | AssetsCreditedEvent | Sipariş Completed olduğunda | wallet-service alınan gramı müşterinin varlıklarına (holdings) ekler. |
 | Yayınlar | OrderCompletedEvent | Sipariş Completed olduğunda | inventory-service ayrılan stoğu kesinleştirir; catalog-service de dinler. |
-| Yayınlar | OrderStockReleaseEvent | Sipariş Failed olduğunda ve Failed siparişe geç gelen StockReservedEvent'te | inventory-service ayrılan stoğu geri bırakır (telafi). |
-| Yayınlar | PaymentRefundRequestedEvent | Sipariş Failed olduğunda ve Failed siparişe geç gelen PaymentProcessedEvent'te | wallet-service çekilmiş KREDI varsa iade eder (telafi; wallet tarafında sipariş başına idempotent). |
+| Yayınlar | OrderStockReleaseEvent | Sipariş Failed olduğunda (iptal dahil) ve Failed siparişe geç gelen StockReservedEvent'te | inventory-service ayrılan stoğu geri bırakır (telafi). |
+| Yayınlar | PaymentRefundRequestedEvent | Sipariş Failed olduğunda (iptal dahil) ve Failed siparişe geç gelen PaymentProcessedEvent'te | wallet-service çekilmiş KREDI varsa iade eder (telafi; wallet tarafında sipariş başına idempotent). |
 | Dinler | StockReservedEvent | inventory stoğu ayırdığında | Submitted ise StockReserved'a geçer ve ödeme ister (tavan aşılırsa Failed); sipariş zaten Failed ise stoğu geri bıraktırır. |
 | Dinler | StockReservationFailedEvent | inventory stok ayıramadığında | Submitted ise Failed yapar ve telafi olaylarını yollar. |
 | Dinler | PaymentProcessedEvent | wallet tutarı çektiğinde | StockReserved ise Shipping'e geçer ve kargo ister; sipariş zaten Failed ise (ör. zaman aşımından sonra gelen tahsilat) durumu değiştirmeden iadeyi yeniden ister. |
 | Dinler | PaymentFailedEvent | wallet tutarı çekemediğinde | StockReserved ise Failed yapar (sebep yoksa "Payment failed") ve telafi yollar. |
 | Dinler | ShipmentDispatchedEvent | shipment gönderiyi çıkardığında | Shipping ise takip numarasını kaydeder, Completed yapar, AssetsCredited + OrderCompleted yollar. |
 | Dinler | ShipmentFailedEvent | shipment gönderemediğinde | Shipping ise Failed yapar ve telafi olaylarını yollar. |
-| Dinler | UserDeletedEvent | identity-service bir hesabı sildiğinde ve yaklaşık yarım saat sonra bir kez daha | O müşterinin en az 10 dakika önce bitmiş siparişlerini ve izlerini siler; süren ya da yeni bitmiş sipariş ikinci duyuruya kalır. |
+| Dinler | UserDeletedEvent | identity-service bir hesabı sildiğinde ve yaklaşık yarım saat sonra bir kez daha | O müşterinin bitmemiş siparişlerini Failed yapıp telafilerini yollar, sonra en az 10 dakika önce bitmiş siparişlerini ve izlerini siler; az önce durdurulan ya da yeni bitmiş sipariş ikinci duyuruya kalır. |
 
 Olaylar MassTransit JSON zarfıyla taşınır; exchange adı `Element.Shared.Events:<OlayAdı>` biçimindedir (fanout). Dinlenen olaylar `order-service-saga` kuyruğuna bağlanır; 4 denemeden sonra hâlâ işlenemeyen mesajlar `order-service-saga_failed` kuyruğuna park edilir.
 
@@ -188,6 +191,7 @@ Sipariş deposu (repository): `Order` aggregate'ini satırdan kurar, kararların
 | `saveOrder(client, order)` | Çağıranın işlemi içinde siparişin kararını yazar: durum değiştiyse sipariş durumunu, takip numarasını ve saga satırını (yeni son tarih ve hata sebebiyle), sonra kaydedilen her olayı outbox'a. |
 | `findExpiredSagas()` | Son tarihi geçmiş ve bitmemiş sagaları (sipariş no + durum) listeler. |
 | `isSagaStillExpired(client, orderId, state)` | İşlem içinde saga satırını kilitleyip saganın hâlâ aynı durumda ve süresi geçmiş olduğunu doğrular; arada bir olay siparişi ilerlettiyse `false`. |
+| `findUnfinishedOrderIds(customerId)` | Müşterinin Completed ya da Failed olmayan siparişlerinin numaralarını eskiden yeniye listeler; hesap silinince durdurulacak siparişler bunlardır. |
 | `eraseCustomerOrders(customerId)` | Silinen hesabın bitmiş ve en az `ERASE_SETTLED_AFTER_SECONDS` (600 sn) önce son kez değişmiş siparişlerini, saga satırlarını, `processed_messages` işaretlerini ve yayınlanmış outbox olaylarını tek işlemde siler; yayınlanmamış olay yerinde kalır. Silinen sipariş sayısını döner; tekrarında `0`. |
 | `getOrderById(id)` | Tek siparişi getirir, yoksa `null`. |
 | `getOrdersByCustomer(customerId)` | Müşterinin en yeni 100 siparişini yeniden eskiye getirir (sınırlı yanıt; daha eskiler arama ile). |
@@ -265,10 +269,11 @@ Müşteri sipariş uçları (`/api/v1/orders`).
 | `GET /search` | `q` uzunluğunu (en fazla 64, `MAX_SEARCH_QUERY_LENGTH`) ve sayfa değerlerini doğrular, filtreli ve sayfalı arama sonucunu döner. |
 | `GET /stats` | Kullanıcının sipariş istatistiklerini döner. |
 | `GET /:id` | Kullanıcının tek siparişini döner; yoksa veya başkasınınsa 404. |
+| `POST /:id/cancel` | `cancelOrder` kullanım durumunu çağırır: sipariş yoksa veya başkasınınsa 404, iptal için geç kaldıysa güncel durumla 409 (`ORDER_NOT_CANCELLABLE`), yoksa siparişin son hâlini 200 ile döner. |
 | `GET /` | Kullanıcının en yeni 100 siparişini döner. |
 
 ### `src/domain/order.ts`
-`Order` aggregate'i: bir siparişin durumu ve onu değiştiren kurallar. Saf TypeScript; veritabanı, RabbitMQ veya HTTP içe aktarmaz. Durum yalnızca `place`, `apply` ve `expire` ile değişir ve bunlar `sagaTransitions.ts` matrisini kullanır, kurallar başka yerde tekrar yazılmaz. Koruduğu kurallar: yalnızca izinli geçişler; Completed ve Failed son durumdur (geri açılmaz); Failed'a tek yoldan girilir ve telafi (stok bırakma + iade) yalnızca o geçişle bir kez yollanır; Failed siparişe geç gelen rezervasyon veya tahsilat yalnızca kendi telafisini alır; yeni siparişte gram sıfırdan büyük, tutar sıfırdan büyük ve 50.000 KREDI tavanı içindedir. Her karar giden olaylarını `events` listesine ekler; uygulama katmanı bunları aynı işlemde outbox'a yazar.
+`Order` aggregate'i: bir siparişin durumu ve onu değiştiren kurallar. Saf TypeScript; veritabanı, RabbitMQ veya HTTP içe aktarmaz. Durum yalnızca `place`, `apply`, `cancel` ve `expire` ile değişir ve bunlar `sagaTransitions.ts` matrisini kullanır, kurallar başka yerde tekrar yazılmaz. Koruduğu kurallar: yalnızca izinli geçişler; Completed ve Failed son durumdur (geri açılmaz); Failed'a tek yoldan girilir ve telafi (stok bırakma + iade) yalnızca o geçişle bir kez yollanır; Failed siparişe geç gelen rezervasyon veya tahsilat yalnızca kendi telafisini alır; yeni siparişte gram sıfırdan büyük, tutar sıfırdan büyük ve 50.000 KREDI tavanı içindedir. Her karar giden olaylarını `events` listesine ekler; uygulama katmanı bunları aynı işlemde outbox'a yazar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -276,6 +281,7 @@ Müşteri sipariş uçları (`/api/v1/orders`).
 | `Order.place(facts)` | Yeni siparişi Submitted durumunda kurar ve UpdateOrderStatus + OrderSubmitted olaylarını kaydeder; gram veya tutar geçersizse `InvalidOrderError` fırlatır. |
 | `Order.restore(facts, status, trackingNumber)` | Depodan yüklenen siparişi kurar; yeniden doğrulamaz, böylece eski bir satır da sagasını bitirebilir. |
 | `apply(eventType, details)` | Saga olayını uygular: StockReserved'da ödeme ister (tavan aşılırsa Failed), PaymentProcessed'da kargo ister, ShipmentDispatched'da takip numarasını alıp Completed yapar ve AssetsCredited + OrderCompleted kaydeder, hata olaylarında Failed yapar (PaymentFailed sebepsizse "Payment failed"). Duruma uymayan (geç, tekrar, sırasız) olayda hiçbir şey değişmez. |
+| `cancel(by)` | Siparişi iptal eder: `"customer"` için yalnızca Submitted ve StockReserved'da, `"account-deleted"` için bitmemiş her durumda (Shipping dahil) "Cancelled by customer" ya da "Account deleted" sebebiyle Failed yapar ve telafiyi kaydeder. Sonucu döner: `"cancelled"`, sipariş zaten Failed ise `"already-failed"`, izin verilmeyen durumda hiçbir şey değiştirmeden `"too-late"`. |
 | `expire()` | Son tarihi geçen sagayı "Saga timed out in state …" sebebiyle Failed yapar ve telafi kaydeder; bitmiş siparişte `false` döner. Bu durum olayında `trackingNumber` alanı yoktur (eskiden de yoktu). |
 | `statusChanged` / `failureReason` | Durumun değişip değişmediğini (kaydedilmesi gerekip gerekmediğini) ve bu işlemde verilen hata sebebini söyler. |
 
@@ -286,7 +292,8 @@ Saga geçiş matrisi, saf fonksiyonlar olarak. `Order` aggregate'i kararlarını
 |---|---|
 | `sagaAccepts(status, eventType)` | Bu durum + olay çifti için bir şey yapılıp yapılmadığını söyler (Failed + StockReserved/PaymentProcessed telafi için kabul edilir). |
 | `sagaNextStatus(status, eventType)` | Olaydan sonraki ana durumu döner; geçiş yoksa `null` (telafi olayları Failed siparişi canlandırmaz). |
-| `sagaCanTimeOut(status)` | Başka bir servisi bekleyen (son tarihi olan) durumlarda `true`: Submitted, StockReserved, Shipping. |
+| `sagaCanTimeOut(status)` | Başka bir servisi bekleyen (son tarihi olan) durumlarda `true`: Submitted, StockReserved, Shipping. Silinen hesabın siparişi de bu durumlarda durdurulur. |
+| `sagaCustomerCanCancel(status)` | Müşterinin iptal edebildiği durumlarda `true`: Submitted ve StockReserved (kargo istenmeden önce). Web arayüzündeki `canCancelOrder` bunun kopyasıdır; ikisi birlikte değişir. |
 
 ### `src/domain/paymentDecision.ts`
 Kredi tavanı kuralı (`CREDIT_LIMIT = 50.000` KREDI, dahil).
@@ -301,10 +308,12 @@ Saga kullanım durumları. Her biri tek bir veritabanı işlemidir (`inTransacti
 | Fonksiyon | Ne yapar |
 |---|---|
 | `applySagaEvent(event)` | Siparişi kilitler, mesaj kimliğini `processed_messages` tablosuna yazar (tekrar teslimse burada durur), olayı `Order.apply` ile uygular ve `saveOrder` ile kaydeder. Bilinmeyen siparişin olayını yok sayar. |
+| `cancelOrder(orderId, customerId)` | Siparişi kilitler, sahibini kontrol eder, `Order.cancel("customer")` kararını kaydeder ve sonucunu döner; sipariş yoksa ya da başkasınınsa `"not-found"`. Kilit sayesinde iptal ile aynı siparişin saga olayı aynı anda karar veremez. |
+| `cancelOrdersOfDeletedAccount(customerId)` | Silinen hesabın bitmemiş her siparişini ayrı işlemde `Order.cancel("account-deleted")` ile durdurur; liste okunduktan sonra kendiliğinden biten siparişi atlar. Durdurulan sipariş sayısını döner; duyurunun tekrarında `0`. |
 | `expireSaga(orderId, state)` | Siparişi kilitler, saganın hâlâ aynı durumda ve süresi geçmiş olduğunu tekrar kontrol eder (arada gelen bir olay kazanır), `Order.expire` ile Failed yapar ve kaydeder; başarısız yaptıysa `true` döner. |
 
 ### `src/saga/orchestrator.ts`
-Saga kuyruğundan gelen mesajın adaptörü: saga olayını çözüp `applySagaEvent` kullanım durumuna verir, hesap silme duyurusunda (`UserDeletedEvent`) müşterinin siparişlerini sildirir. Karar vermez.
+Saga kuyruğundan gelen mesajın adaptörü: saga olayını çözüp `applySagaEvent` kullanım durumuna verir, hesap silme duyurusunda (`UserDeletedEvent`) müşterinin bitmemiş siparişlerini durdurtur, bitmişlerini sildirir. Karar vermez.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -314,7 +323,7 @@ Saga kuyruğundan gelen mesajın adaptörü: saga olayını çözüp `applySagaE
 | `readEnvelope(body)` | Gövdeyi MassTransit zarfı olarak okur; JSON değilse `null`. |
 | `toSagaEvent(envelope)` | Zarfı olay türü, mesaj kimliği, sipariş numarası, sebep ve takip numarasıyla saga olayına çevirir; kullanılamazsa `null`; mesaj kimliği yoksa olay türü + sipariş numarasından sabit bir kimlik (UUID v5) türetir. |
 | `deletedUserIdOf(envelope)` | `UserDeletedEvent` yükünden hesabın kimliğini (`userId` veya `UserId`) okur ve veritabanındaki gibi küçük harfe çevirir; UUID değilse `undefined`. |
-| `eraseDeletedAccount(envelope)` | Kimlik okunabiliyorsa `eraseCustomerOrders`'ı çağırır ve silinen sipariş sayısını loglar (kimliği loglamaz). |
+| `eraseDeletedAccount(envelope)` | Kimlik okunabiliyorsa önce `cancelOrdersOfDeletedAccount`'ı, sonra `eraseCustomerOrders`'ı çağırır; durdurulan ve silinen sipariş sayılarını loglar (kimliği loglamaz). |
 | `handleSagaMessage(body)` | Zarfı okur; `UserDeletedEvent` ise `eraseDeletedAccount`'a, değilse `toSagaEvent` + `applySagaEvent`'e verir. Kullanılamayan mesajı sessizce bırakır (çağıran ack'ler). |
 
 ### `src/saga/timeoutSweeper.ts`
@@ -344,16 +353,16 @@ catalog, inventory ve compound servislerinden fiyat, stok ve bileşik bilgisini 
 `keysMatch`, `requireUser` (401'in problem+json olması), `createOrderBodySchema`, `idempotencyKeySchema`, `problem` (problem+json) ve `isQuantity` için birim testleri.
 
 ### `src/domain/order.test.ts`
-`Order` aggregate'inin kurallarını veritabanısız test eder (önce bu testler yazıldı, sonra kod): yeni siparişin Submitted başlaması ve olayları, tutar/gram sınırları, ödeme ve kargo isteği, tavan aşımında Failed, takip numarasıyla Completed, hata olaylarında tek telafi, Failed siparişe geç gelen rezervasyon/tahsilatın yalnızca kendi telafisini alması, bayat ve son durum sonrası olayların hiçbir şey değiştirmemesi, her durum × olay çiftinde geçiş matrisine uyulması ve zaman aşımı.
+`Order` aggregate'inin kurallarını veritabanısız test eder (önce bu testler yazıldı, sonra kod): yeni siparişin Submitted başlaması ve olayları, tutar/gram sınırları, ödeme ve kargo isteği, tavan aşımında Failed, takip numarasıyla Completed, hata olaylarında tek telafi, Failed siparişe geç gelen rezervasyon/tahsilatın yalnızca kendi telafisini alması, bayat ve son durum sonrası olayların hiçbir şey değiştirmemesi, her durum × olay çiftinde geçiş matrisine uyulması, zaman aşımı ve iptal: müşterinin kargodan önce iptal edebilmesi ve tek telafi, Shipping/Completed'da hiçbir şeyin değişmemesi, tekrarın ikinci telafi yollamaması, iptalden sonra gelen tahsilatın iade edilmesi ve gönderinin hiçbir şey eklememesi, silinen hesabın siparişinin Shipping'de de durdurulması.
 
 ### `src/domain/paymentDecision.test.ts`
 Kredi tavanının dahil olduğunu, tavan üstü ve sonsuz/NaN tutarların reddedildiğini test eder.
 
 ### `src/routes/orders.test.ts`
-Sipariş rotalarını yerel bir Express sunucusunda, kardeş servis çağrılarını (global `fetch`) sahteleyip sayarak test eder: iç anahtar olmadan 401, geçersiz `Idempotency-Key`'in hiçbir fiyat çağrısından önce 400 alması, 64 karakteri aşan `q` için 400; ayrıca `resolveCompound`'un bileşiği yalnızca kendi ana elementiyle fiyatladığını ve ana element yoksa `null` döndüğünü doğrular.
+Sipariş rotalarını yerel bir Express sunucusunda, kardeş servis çağrılarını (global `fetch`) sahteleyip sayarak test eder: iç anahtar olmadan 401, geçersiz `Idempotency-Key`'in hiçbir fiyat çağrısından önce 400 alması, 64 karakteri aşan `q` için 400, iptal ucunun iç anahtarsız 401 ve bozuk sipariş numarasıyla veritabanına gitmeden 404 dönmesi; ayrıca `resolveCompound`'un bileşiği yalnızca kendi ana elementiyle fiyatladığını ve ana element yoksa `null` döndüğünü doğrular.
 
 ### `src/domain/sagaTransitions.test.ts`
-Mutlu yolu (Submitted → StockReserved → Shipping → Completed), hata geçişlerini, bayat olayların reddini, Failed siparişe geç gelen rezervasyon/tahsilatın siparişi canlandırmadan telafi edildiğini ve yalnızca bekleyen durumların zaman aşımına uğradığını test eder.
+Mutlu yolu (Submitted → StockReserved → Shipping → Completed), hata geçişlerini, bayat olayların reddini, Failed siparişe geç gelen rezervasyon/tahsilatın siparişi canlandırmadan telafi edildiğini, yalnızca bekleyen durumların zaman aşımına uğradığını ve müşterinin yalnızca kargodan önceki iki durumda iptal edebildiğini test eder.
 
 ### `src/domain/paymentDecision.check.ts`
 `paymentDecision` için assert tabanlı hızlı kontrol betiği (`npm run check`).
@@ -369,7 +378,7 @@ Hızlı kontrol betiği (`npm run check`).
 `asyncRouter` + `httpErrorHandler` ikilisinin async hatada 503 dönüp ayrıntı sızdırmadığını ve `isQuantity`'nin hatalı değerleri reddettiğini gerçek bir yerel sunucuyla doğrulayan betik (`npm run check`).
 
 ### `src/saga.integration.check.ts`
-Gerçek yerel PostgreSQL üzerinde, geçici bir şemada saga senaryolarını çalıştıran entegrasyon kontrolü: ödeme isteği, tek iade, geç tamamlanma, zaman aşımı, tek AssetsCredited, zaman aşımından sonra gelen tahsilatın iadeyi yeniden istemesi, aynı sipariş numarasının iki kez kaydedilmemesi, tavan aşımında Failed ve outbox'ta durum olaylarının karar sırasıyla durması, outbox yazımı başarısız olunca durumun ve `processed_messages` kaydının da geri alınması (ve tekrar teslimin başarması), veritabanının bilinmeyen bir durumu reddetmesi, hesap silme duyurusunda oturmuş siparişlerin izleriyle birlikte silinip süren ve yeni bitmiş siparişin kalması, yeni bitmiş siparişe geç gelen rezervasyonun yine de serbest bırakılması ve ikinci duyurunun kalanı silmesi. Şema sonunda silinir; çalışan sisteme veri bırakmaz.
+Gerçek yerel PostgreSQL üzerinde, geçici bir şemada saga senaryolarını çalıştıran entegrasyon kontrolü: ödeme isteği, tek iade, geç tamamlanma, zaman aşımı, tek AssetsCredited, zaman aşımından sonra gelen tahsilatın iadeyi yeniden istemesi, aynı sipariş numarasının iki kez kaydedilmemesi, tavan aşımında Failed ve outbox'ta durum olaylarının karar sırasıyla durması, outbox yazımı başarısız olunca durumun ve `processed_messages` kaydının da geri alınması (ve tekrar teslimin başarması), veritabanının bilinmeyen bir durumu reddetmesi, hesap silme duyurusunda oturmuş siparişlerin izleriyle birlikte silinip süren ve yeni bitmiş siparişin kalması, yeni bitmiş siparişe geç gelen rezervasyonun yine de serbest bırakılması ve ikinci duyurunun kalanı silmesi; iptal için: başkasının siparişinin iptal edilememesi, iptalin tek telafi yollaması ve tekrarının hiçbir şey değiştirmemesi, iptalden sonra gelen tahsilatın iade edilip kargo istenmemesi, Shipping siparişte iptalin geç kalması, iptal ile ödeme yanıtı aynı anda geldiğinde tek sonucun kalması, silinen hesabın bitmemiş siparişlerinin (Shipping dahil) durdurulması ve durdurulan siparişe geç gelen gönderinin varlık eklememesi. Şema sonunda silinir; çalışan sisteme veri bırakmaz.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -406,9 +415,9 @@ Kuyruk adı `order-service-saga` sabittir (ortam değişkeni değildir). docker-
 
 ## Testler
 
-- Birim testleri: `src/domain/order.test.ts`, `src/domain/sagaTransitions.test.ts`, `src/domain/paymentDecision.test.ts`, `src/http.validation.test.ts`, `src/routes/orders.test.ts`, `src/saga/orchestrator.test.ts` (Node yerleşik test koşucusu, 45 test). `Order` aggregate'inin kurallarını, saga geçiş matrisini (geç telafiler ve zaman aşımı dahil), kredi tavanını, anahtar karşılaştırmayı, istek şemalarını, problem+json biçimini, gram hassasiyetini, rota korumalarını (iç anahtar, `Idempotency-Key`, `q` uzunluğu) ve bileşik fiyatlama korumasını doğrular. Alan (domain) kuralları önce test yazılarak geliştirilir.
+- Birim testleri: `src/domain/order.test.ts`, `src/domain/sagaTransitions.test.ts`, `src/domain/paymentDecision.test.ts`, `src/http.validation.test.ts`, `src/routes/orders.test.ts`, `src/saga/orchestrator.test.ts` (Node yerleşik test koşucusu, 52 test). `Order` aggregate'inin kurallarını, saga geçiş matrisini (geç telafiler ve zaman aşımı dahil), kredi tavanını, anahtar karşılaştırmayı, istek şemalarını, problem+json biçimini, gram hassasiyetini, rota korumalarını (iç anahtar, `Idempotency-Key`, `q` uzunluğu, iptal ucu), iptal kurallarını ve bileşik fiyatlama korumasını doğrular. Alan (domain) kuralları önce test yazılarak geliştirilir.
 - Hızlı kontroller: `src/domain/paymentDecision.check.ts`, `src/compoundPrice.check.ts`, `src/http.check.ts`. Kredi tavanını, satır fiyat hesabını ve async hata yakalamayı doğrular.
-- Entegrasyon kontrolü: `src/saga.integration.check.ts` (16 kontrol, `deploy/scripts/test-saga.ps1` çalıştırır). Yalnızca yerel bir PostgreSQL ile çalışır (`localhost`/`127.0.0.1` dışını reddeder), geçici bir şema açıp sonunda siler; RabbitMQ gerekmez. İşlem garantilerini (durum, gelen kutusu ve outbox'ın birlikte yazılması veya birlikte geri alınması) gerçek veritabanında kanıtlar.
+- Entegrasyon kontrolü: `src/saga.integration.check.ts` (24 kontrol, `deploy/scripts/test-saga.ps1` çalıştırır). Yalnızca yerel bir PostgreSQL ile çalışır (`localhost`/`127.0.0.1` dışını reddeder), geçici bir şema açıp sonunda siler; RabbitMQ gerekmez. İşlem garantilerini (durum, gelen kutusu ve outbox'ın birlikte yazılması veya birlikte geri alınması) gerçek veritabanında kanıtlar.
 
 Çalıştırma:
 

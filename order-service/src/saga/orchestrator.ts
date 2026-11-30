@@ -1,5 +1,9 @@
 import { v5 as uuidv5 } from "uuid";
-import { applySagaEvent, type SagaEvent } from "../application/orderSaga.js";
+import {
+  applySagaEvent,
+  cancelOrdersOfDeletedAccount,
+  type SagaEvent,
+} from "../application/orderSaga.js";
 import { eraseCustomerOrders } from "../db/orders.js";
 import { parseEnvelope } from "../messaging/massTransit.js";
 import { isUuid } from "../http.js";
@@ -72,18 +76,26 @@ export function deletedUserIdOf(envelope: Envelope): string | undefined {
   return isUuid(userId) ? userId.toLowerCase() : undefined;
 }
 
-/** Removes the finished orders of a deleted account; a repeat of the event finds nothing to remove. */
+/**
+ * A deleted account: stops its unfinished orders (stock released, payment refunded) and removes the
+ * finished ones. The orders stopped here are removed by the second announcement, once their compensation
+ * has had time to arrive. A repeat of the event finds nothing to do.
+ */
 async function eraseDeletedAccount(envelope: Envelope): Promise<void> {
   const userId = deletedUserIdOf(envelope);
   if (!userId) return;
+  const cancelled = await cancelOrdersOfDeletedAccount(userId);
   const erased = await eraseCustomerOrders(userId);
-  if (erased > 0) logger.info({ erased }, "Erased the orders of a deleted account");
+  if (cancelled > 0 || erased > 0) {
+    logger.info({ cancelled, erased }, "Cancelled and erased the orders of a deleted account");
+  }
 }
 
 /**
  * Handles one message of the saga queue. A saga event is parsed and handed to the applySagaEvent use case,
  * where the Order aggregate decides: Submitted → StockReserved → Shipping → Completed, or → Failed with
- * compensation. A UserDeletedEvent from identity-service removes that account's finished orders instead.
+ * compensation. A UserDeletedEvent from identity-service cancels that account's unfinished orders and
+ * removes its finished ones instead.
  */
 export async function handleSagaMessage(body: Buffer): Promise<void> {
   const envelope = readEnvelope(body);

@@ -60,7 +60,7 @@ Bu bölümün kendi HTTP uç noktası yoktur. Script'lerin çağırdığı adres
 | `./deploy/scripts/test-all.ps1 -Recovery` | Kalite kapısına yedekten geri yükleme provasını da ekler |
 | `./scripts/lint.ps1` | Web ESLint + sipariş servisi TypeScript derlemesi |
 | `./deploy/scripts/test-smoke.ps1 -WebBase http://localhost:6241` | Çalışan sisteme hızlı duman testi (katalog, yetki, satın alma, satış) |
-| `node deploy/scripts/test-e2e.mjs` | Uçtan uca regresyon: idempotent sipariş, saga, holding, eşzamanlı satış |
+| `node deploy/scripts/test-e2e.mjs` | Uçtan uca regresyon: idempotent sipariş, saga, holding, eşzamanlı satış, sipariş iptali |
 | `node deploy/scripts/test-platform.mjs` | Her servisin health/info uçları, SPA sayfaları ve gateway üzerinden iki rota |
 | `node deploy/scripts/test-public.mjs https://<alan-adı>` | Yayındaki siteye salt-okunur duman testi (hesap açmaz): güvenlik başlıkları, açık bilimsel API, özel ve iç rotaların kapalı olması; `--rate-limit` ile 429 + `Retry-After` |
 | `node deploy/scripts/test-scientific-api.mjs` | Açık bilim API'si (v2) sözleşme kontrolü |
@@ -346,9 +346,10 @@ Yerel PostgreSQL kurtarma provası: her veritabanını yedekler, geçici veritab
 | `createAccount()` | Yeni hesap açar, giriş yapar ve API anahtarı üretir. |
 | `waitForCompletedOrder(id, key)` | Sipariş Completed olana kadar bekler; Failed görürse hemen hata verir. |
 | `waitForHoldings(key, isReady, label)` | Holding listesi koşulu sağlayana kadar bekler. |
+| `waitUntilSettled(read, isSettled, label)` | Bir değeri 500 ms arayla okur ve koşul art arda dört kez sağlanınca döner; mesajla gelen ve arkasından geç bir etki gelebilen sonuçlar içindir (iptalden sonra gelen tahsilat ve iadesi). |
 | `fetchLedger(key, pageSize)` | Cüzdan defterini `nextCursor` imlecini izleyerek `pageSize` satırlık sayfalarla baştan sona okur; hiçbir sayfanın sınırdan uzun olmadığını da doğrular. |
 | `fetchAllPages(firstPath)` | Sayfalı listenin `next` linklerini izleyerek bütün sonuçları toplar. |
-| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. |
+| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. Sonra iptali dener: teslim edilmiş sipariş 409 (`ORDER_NOT_CANCELLABLE`), başka hesabın siparişi 404, anahtarsız istek 401 alır; ardından bir sipariş verip hemen iptal eder. Bu istek saga ile yarışır ve iki sonuç da geçerlidir: iptal kazanırsa sipariş Failed kalır, bakiye eski değerine oturur ve varlık eklenmez; saga kazanırsa yanıt 409'dur, sipariş tamamlanır, gram varlıklara eklenir ve tutar bir kez çekilir. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. |
 
 ### `deploy/scripts/test-platform.mjs`
 Her servisin health/info uçlarını, derlenmiş SPA sayfalarını ve gateway üzerinden iki rotayı kontrol eder.
@@ -625,7 +626,7 @@ Hesap özellikleri: öğrenme ilerlemesi, kilitleme, şifre değiştirme/sıfır
 | `CapturingMailer.SendAsync(...)` / `CapturingMailer.Token` / `CapturingMailer.Count` | Son e-postayı saklar, gönderim sayısını tutar ve içindeki linkten token'ı çıkarır. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/OrderServiceIntegrationTests.cs`
-Gerçek Node sipariş servisi: sahiplik, yetki, sağlık ve hesap silme. Cüzdan davranışı wallet-service'te olduğu için `WalletServiceIntegrationTests` içinde test edilir.
+Gerçek Node sipariş servisi: sahiplik, yetki, sağlık, iptal ve hesap silme. Cüzdan davranışı wallet-service'te olduğu için `WalletServiceIntegrationTests` içinde test edilir.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -633,9 +634,15 @@ Gerçek Node sipariş servisi: sahiplik, yetki, sağlık ve hesap silme. Cüzdan
 | `PostOrder_WithoutUser_Returns401()` | Kullanıcısız siparişin 401 aldığını doğrular. |
 | `GetOrder_WrongUser_Returns404()` | Başkasının siparişinin 404, kendi siparişinin 200 döndüğünü doğrular. |
 | `Health_ReturnsHealthy_WhenDependenciesUp()` | `/health` ucunun sağlıklı cevap verdiğini doğrular. |
-| `DeletedAccount_LosesItsFinishedOrders_AndAnOrderInFlightStays()` | Bir müşteriye Completed, Failed ve Shipping siparişleri yazar, `UserDeletedEvent` yayınlar; bitmiş iki siparişin silindiğini, süren siparişin ve başka müşterinin siparişinin kaldığını doğrular. |
+| `Cancel_StopsAnOrderBeforeShipment_CompensatesOnce_AndOnlyForItsOwner()` | StockReserved bir siparişi başka bir kullanıcının iptal edemediğini (404), sahibinin iptal edince siparişin Failed olduğunu, isteğin tekrarının aynı yanıtı verdiğini, stok bırakma ve iade isteğinin RabbitMQ'ya çıktığını ve iki istek için outbox'ta her olaydan tek satır olduğunu doğrular. |
+| `Cancel_IsRefused_OnceTheOrderIsOnItsWay(status)` | Shipping ve Completed siparişte iptalin 409 problem yanıtı (`ORDER_NOT_CANCELLABLE`, güncel `orderStatus`) aldığını, siparişin durumunun değişmediğini ve hiçbir telafi olayının yazılmadığını doğrular. |
+| `DeletedAccount_LosesItsFinishedOrders_AndAnOrderInFlightIsStoppedFirst()` | Bir müşteriye Completed, Failed ve Shipping siparişleri yazar, `UserDeletedEvent` yayınlar; bitmiş iki siparişin silindiğini, süren siparişin Failed olarak kaldığını ve telafisinin bir kez yazıldığını, başka müşterinin süren siparişine dokunulmadığını doğrular. |
+| `CancelPath(orderId)` / `ClientOf(host, customerId)` | İptal yolunu ve gateway gibi `X-User-Id` başlığı ekleyen istemciyi üretir. |
 | `OrdersOfAsync(host, customerId)` | Müşterinin siparişlerini API'den okur. |
-| `InsertOrderAsync(orderId, customerId, status)` | API'yi atlayıp sipariş tablosuna 1 g altın siparişi yazar. |
+| `CountFor(envelopes, orderId)` | Yakalanan zarflardan kaçının bu siparişe ait olduğunu sayar. |
+| `InsertOrderAsync(orderId, customerId, status, inFlight)` | API'yi atlayıp sipariş tablosuna 1 g altın siparişi yazar; `inFlight` ise her gerçek siparişte bulunan saga satırını da (son tarihsiz) ekler. |
+| `CountOutboxAsync(orderId, messageType)` | Bir siparişin outbox'taki belirli türde olay sayısını döner (yayınlanmış ya da bekleyen). |
+| `OpenOrderDbAsync()` | Test konteynerindeki `element_order_db` veritabanına bağlantı açar. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/SagaFlowIntegrationTests.cs`
 Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sının Completed'a ulaştığını doğrular; Java inventory ve wallet servisleri açılmadığı için stok ve ödeme olaylarını test verir.

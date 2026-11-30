@@ -73,6 +73,72 @@ describe("Order.place", () => {
   });
 });
 
+describe("Order.cancel", () => {
+  it("lets the customer cancel before shipping: fails with the reason and compensates once", () => {
+    for (const status of ["Submitted", "StockReserved"]) {
+      const order = at(status);
+      assert.equal(order.cancel("customer"), "cancelled");
+      assert.equal(order.status, "Failed");
+      assert.equal(order.statusChanged, true);
+      assert.equal(order.failureReason, "Cancelled by customer");
+      assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
+      assert.deepEqual(order.events[0].payload, {
+        orderId: facts.id,
+        customerId: facts.customerId,
+        status: "Failed",
+        errorMessage: "Cancelled by customer",
+        trackingNumber: null,
+      });
+    }
+  });
+
+  it("is too late for the customer once the order is shipping or delivered", () => {
+    for (const status of ["Shipping", "Completed"]) {
+      const order = at(status);
+      assert.equal(order.cancel("customer"), "too-late");
+      assert.equal(order.status, status);
+      assert.equal(order.statusChanged, false);
+      assert.deepEqual(order.events, []);
+    }
+  });
+
+  it("stops a deleted account's order in every unfinished state, shipping included", () => {
+    for (const status of ["Submitted", "StockReserved", "Shipping"]) {
+      const order = at(status);
+      assert.equal(order.cancel("account-deleted"), "cancelled");
+      assert.equal(order.status, "Failed");
+      assert.equal(order.failureReason, "Account deleted");
+      assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
+    }
+    const delivered = at("Completed");
+    assert.equal(delivered.cancel("account-deleted"), "too-late");
+    assert.deepEqual(delivered.events, []);
+  });
+
+  it("changes nothing on an order that already failed, whoever asks", () => {
+    for (const by of ["customer", "account-deleted"] as const) {
+      const order = at("Failed");
+      assert.equal(order.cancel(by), "already-failed");
+      assert.equal(order.statusChanged, false);
+      assert.deepEqual(order.events, []);
+    }
+  });
+
+  it("leaves a cancelled order closed to the rest of its saga", () => {
+    const order = at("StockReserved");
+    order.cancel("customer");
+    const decided = order.events.length;
+
+    // The wallet charged before it saw the cancellation: the late debit is refunded, not shipped.
+    order.apply("PaymentProcessedEvent");
+    assert.equal(order.status, "Failed");
+    assert.deepEqual(types(order).slice(decided), ["PaymentRefundRequestedEvent"]);
+    order.apply("ShipmentDispatchedEvent", { trackingNumber: "TRK-9" });
+    assert.equal(order.status, "Failed");
+    assert.equal(order.trackingNumber, null);
+  });
+});
+
 describe("Order.apply", () => {
   it("requests payment once stock is reserved", () => {
     const order = at("Submitted");

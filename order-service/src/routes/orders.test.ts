@@ -60,6 +60,22 @@ describe("orders routes guards", () => {
     assert.equal(upstreamCalls, 0);
   });
 
+  it("guards the cancel endpoint like the others and never looks up a malformed id", async () => {
+    const unauthenticated = await realFetch(
+      `${base}/11111111-1111-4111-8111-111111111111/cancel`,
+      { method: "POST", headers: { "X-User-Id": user } },
+    );
+    assert.equal(unauthenticated.status, 401);
+
+    // No database is reachable in this test: a 404 proves the id was refused before any query.
+    const malformed = await realFetch(`${base}/not-a-uuid/cancel`, {
+      method: "POST",
+      headers: authed,
+    });
+    assert.equal(malformed.status, 404);
+    assert.equal(malformed.headers.get("content-type")?.split(";")[0], "application/problem+json");
+  });
+
   it("caps the search term length", async () => {
     const res = await realFetch(`${base}/search?q=${"a".repeat(65)}`, {
       headers: authed,

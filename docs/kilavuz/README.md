@@ -54,7 +54,7 @@ flowchart LR
 
 Her servisin kendi veritabanı vardır ve başka bir servisin tablosuna dokunmaz. Servisler arası iş akışı RabbitMQ olaylarıyla yürür: olayı yayınlayan servis onu önce kendi veritabanına yazar (outbox), dinleyen servis aynı mesajı ikinci kez işlemez (`processed_messages`). Redis yalnız gateway'de, API anahtarı başına saniyelik kotayı saymak için kullanılır.
 
-Hesap silme de bir olaydır. identity-service hesabı silerken `UserDeletedEvent` yayınlar ve yaklaşık yarım saat sonra bir kez daha yayınlar; wallet cüzdanı ve defteri, shipment kargo kayıtlarını, order bitmiş siparişleri siler. İkinci duyuru, silme anında süren bir siparişin sonradan yazdıklarını temizler (ayrıntı: [kimlik servisi](identity.md), [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md)).
+Hesap silme de bir olaydır. identity-service hesabı silerken `UserDeletedEvent` yayınlar ve yaklaşık yarım saat sonra bir kez daha yayınlar; wallet cüzdanı ve defteri, shipment kargo kayıtlarını siler; order bitmemiş siparişleri durdurur ve bitmiş siparişleri siler. İkinci duyuru, silme anında süren bir siparişin sonradan yazdıklarını temizler (ayrıntı: [kimlik servisi](identity.md), [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md), [ADR 0008](../adr/0008-order-cancellation-is-a-failed-order.md)).
 
 Bağımsız atlas (`science-service`, 5080) bu yapının dışında kalır: tek bir süreç hem web sayfasını hem de salt okunur `/api/v2` yanıtlarını sunar; veritabanı, broker ve hesap yoktur.
 

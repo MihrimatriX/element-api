@@ -3,6 +3,30 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — sipariş iptali: `POST /api/v1/orders/{id}/cancel`
+
+Kırıcı değişiklik yok; yeni bir uç ve hesap silmede bir davranış değişikliği.
+
+- Eklendi: `POST /api/v1/orders/{id}/cancel` kargo istenmemiş bir siparişi iptal eder. Gövde
+  istemez; diğer sipariş uçları gibi API anahtarı ister.
+- Ne zaman: sipariş `Submitted` ya da `StockReserved` iken. Sağlıklı bir sipariş bu iki durumu bir
+  saniyeden kısa sürede geçer; uç asıl olarak bir servis yanıt vermediği için bekleyen sipariş
+  içindir.
+- Yanıt `200`: siparişin kendisi, `status: "Failed"`. Yeni bir durum yoktur; iptal edilen sipariş
+  başarısız sipariş gibi görünür. Zaten `Failed` olan sipariş için de `200` döner, yani isteği
+  tekrarlamak güvenlidir ve ikinci bir iade doğurmaz.
+- Yanıt `409`: sipariş `Shipping` ya da `Completed`. Gövde problem+json'dur ve
+  `"reason": "ORDER_NOT_CANCELLABLE"` ile güncel `"orderStatus"` alanlarını taşır.
+- Yanıt `404`: sipariş yok ya da başka bir hesabın.
+- Sonrası eşzamansızdır: ayrılan stok serbest kalır, ödeme alındıysa KREDI birkaç saniye içinde
+  iade edilir (defterde `refund` satırı). Hiç ödenmemiş siparişte defter satırı oluşmaz.
+- Webhook: `order.updated` gövdesinde `Status: "Failed"` ve `ErrorMessage: "Cancelled by customer"`
+  gelir.
+- Değişti: hesap silinirken süren siparişler artık tamamlanmayı beklemez; silme duyurulduğunda
+  durdurulur (`Shipping` durumundakiler de) ve kayıtları yine yaklaşık yarım saat sonra silinir.
+- Web: hesap ve mağaza sayfalarındaki sipariş tablosunda, iptal edilebilen siparişlerde "İptal et"
+  düğmesi var.
+
 ## 2026-11-30 — cüzdan hareket defteri: `GET /api/v1/me/ledger`
 
 Kırıcı değişiklik yok; yeni bir uç.
