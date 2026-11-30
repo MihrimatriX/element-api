@@ -41,6 +41,8 @@ interface QuoteBoardProps {
   failed: boolean;
   /** How often the page refreshes the rows, for the caption. */
   pollMs: number;
+  /** True while the live price stream delivers the rows; the caption says so. */
+  live?: boolean;
   selectedSymbol: string;
   onSelect: (symbol: string) => void;
   onRetry: () => void;
@@ -56,6 +58,7 @@ export function QuoteBoard({
   loading,
   failed,
   pollMs,
+  live = false,
   selectedSymbol,
   onSelect,
   onRetry,
@@ -108,7 +111,7 @@ export function QuoteBoard({
             Fiyatlar
           </h2>
           <p className="text-[13px] text-ink-3">
-            Kredi / gram · {pollMs / 1000} saniyede bir yenilenir
+            Kredi / gram · {live ? "canlı" : `${pollMs / 1000} saniyede bir yenilenir`}
           </p>
         </div>
         <SearchField
