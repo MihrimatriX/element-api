@@ -42,15 +42,13 @@ export default function Login() {
     }
     setSubmitting(true);
     try {
-      const response = await authService.login({
+      await authService.login({
         email,
         password,
         ...(captchaToken ? { captchaToken } : {}),
       });
-      if (response.token) {
-        setIsAuthenticated(true);
-        navigate(safeReturnTo(returnTo));
-      }
+      setIsAuthenticated(true);
+      navigate(safeReturnTo(returnTo));
     } catch (caught) {
       setError(loginError(caught));
       // The server spent this Turnstile token on the failed attempt; remount the widget for a fresh one.

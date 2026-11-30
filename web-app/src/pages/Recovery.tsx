@@ -12,7 +12,7 @@ import { Input } from "../components/ui/input";
 import { Notice } from "../components/ui/notice";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAuthCapabilities } from "../hooks/useAuthCapabilities";
-import { clearSession } from "../services/session";
+import { clearSession } from "../services/webSession";
 
 /** verify: confirm an address from a mailed link · reset: set a new password from a mailed link · request: ask for that link. */
 type Mode = "verify" | "reset" | "request";

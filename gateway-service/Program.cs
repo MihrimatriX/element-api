@@ -1,5 +1,6 @@
 using Element.Gateway;
 using Element.Gateway.Middleware;
+using Element.Gateway.Middleware.Sessions;
 using Element.Shared.Extensions;
 using Element.Shared.Middleware;
 using Microsoft.AspNetCore.RateLimiting;
@@ -32,6 +33,16 @@ var redisOptions = ConfigurationOptions.Parse(redisConnection);
 redisOptions.AbortOnConnectFail = false;
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisOptions));
 
+// The web session's access token is checked here, with the secret identity-service signs it with (ADR 0009).
+// Without it every signed-in page would answer 401, so a gateway that lacks it does not start.
+if (string.IsNullOrWhiteSpace(builder.Configuration["JwtSettings:Secret"]))
+{
+    throw new InvalidOperationException(
+        "JWT Secret not configured. Give the gateway the same JwtSettings:Secret as identity-service.");
+}
+
+builder.Services.AddSingleton<SessionTokenReader>();
+
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
@@ -48,6 +59,9 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var corsOrigins = ResolveCorsOrigins(builder.Configuration);
+// The same list answers two questions: which pages may read answers (CORS), and which pages may send a
+// request that changes something (CrossOriginGuardMiddleware).
+builder.Services.AddSingleton(new TrustedOrigins(corsOrigins));
 builder.Services.AddCors(options =>
 {
     // Scientific v2 data is public: any site may read it, but only with GET.
@@ -79,6 +93,9 @@ app.UseWhen(
     branch => branch.UseResponseCompression());
 
 app.UseRateLimiter();
+
+// After the per-IP limiter, so refused requests count against their sender too.
+app.UseMiddleware<CrossOriginGuardMiddleware>();
 
 // Must run before YARP so protected routes are rejected without reaching a backend.
 app.UseMiddleware<ApiKeyValidationMiddleware>();

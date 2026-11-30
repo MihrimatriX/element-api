@@ -27,12 +27,14 @@ const EXISTING: MockUser = {
   lastName: "Yılmaz",
 };
 
-const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+/** The access cookie identity-service sets at sign-in (ADR 0009); the mock keys sessions by its value. */
+const SESSION_COOKIE = "element_session";
 
-/** Unsigned JWT with the claims the web app reads (`sub`, `exp`). */
-function jwtFor(user: MockUser): string {
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `${base64url({ alg: "HS256", typ: "JWT" })}.${base64url({ sub: user.id, email: user.email, exp })}.mock-signature`;
+function sessionCookieOf(cookieHeader: string | undefined): string | undefined {
+  return cookieHeader
+    ?.split(/;\s*/)
+    .find((pair) => pair.startsWith(`${SESSION_COOKIE}=`))
+    ?.slice(SESSION_COOKIE.length + 1);
 }
 
 interface MockApi {
@@ -42,7 +44,7 @@ interface MockApi {
 
 async function mockIdentityApi(page: Page): Promise<MockApi> {
   const users = new Map([[EXISTING.email, EXISTING]]);
-  const tokens = new Map<string, MockUser>();
+  const sessions = new Map<string, MockUser>();
   const api: MockApi = { calls: [], unhandled: [] };
 
   await page.route("**/api/v1/**", async (route) => {
@@ -51,8 +53,11 @@ async function mockIdentityApi(page: Page): Promise<MockApi> {
     const call = `${request.method()} ${path}`;
     api.calls.push(call);
     const json = (status: number, body: unknown) => route.fulfill({ status, json: body });
-    const bearer = request.headers().authorization?.replace(/^Bearer /, "");
-    const user = bearer ? tokens.get(bearer) : undefined;
+    // The browser sends the httpOnly cookie on its own; the page has no token to put in a header.
+    const headers = await request.allHeaders();
+    expect(headers.authorization, `${call} carries no Authorization header`).toBeUndefined();
+    const sessionId = sessionCookieOf(headers.cookie);
+    const user = sessionId ? sessions.get(sessionId) : undefined;
 
     switch (call) {
       case "GET /auth/capabilities":
@@ -74,10 +79,29 @@ async function mockIdentityApi(page: Page): Promise<MockApi> {
         const match = users.get(body.email);
         if (!match || match.password !== body.password)
           return route.fulfill({ status: 401, contentType: "text/plain", body: "Invalid credentials." });
-        const token = jwtFor(match);
-        tokens.set(token, match);
-        return json(200, { token, email: match.email, fullName: `${match.firstName} ${match.lastName}` });
+        const sessionId = crypto.randomUUID();
+        sessions.set(sessionId, match);
+        return route.fulfill({
+          status: 200,
+          headers: {
+            "set-cookie": `${SESSION_COOKIE}=${sessionId}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=900`,
+          },
+          json: {
+            token: "mock-access-token-kept-in-the-cookie",
+            email: match.email,
+            fullName: `${match.firstName} ${match.lastName}`,
+            userId: match.id,
+            expiresInSeconds: 900,
+            sessionExpiresAt: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+          },
+        });
       }
+      case "POST /auth/session/logout":
+        if (sessionId) sessions.delete(sessionId);
+        return route.fulfill({
+          status: 204,
+          headers: { "set-cookie": `${SESSION_COOKIE}=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0` },
+        });
       case "GET /auth/profile":
         if (!user) return json(401, { message: "Unauthorized" });
         return json(200, {
@@ -236,7 +260,10 @@ test.describe("login and logout", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Atomdan bileşiğe." })).toBeVisible();
     // The closing menu hands focus to the new page, not back to its trigger.
     await expect(page.locator("#main-content")).toBeFocused();
-    expect(await page.evaluate(() => localStorage.getItem("token"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("elementapi:session"))).toBeNull();
+    expect(api.calls).toContain("POST /auth/session/logout");
+    const cookies = await page.context().cookies();
+    expect(cookies.map((cookie) => cookie.name)).not.toContain(SESSION_COOKIE);
     const area = await accountArea(page, isMobile);
     await expect(area.getByRole("link", { name: "Giriş yap" })).toBeVisible();
 

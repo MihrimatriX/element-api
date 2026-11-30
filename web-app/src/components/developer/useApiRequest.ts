@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { publicApiUrl } from "@/config";
 import { fetchJson, isTimeout } from "@/lib/http";
 import { playgroundView } from "@/services/apiDocs";
+import { sessionFetch, sessionUser } from "@/services/webSession";
 
 /** A finished HTTP exchange, as the playground shows it. */
 export interface ApiResponse {
@@ -26,8 +27,10 @@ async function requestApi(
   signal: AbortSignal,
 ): Promise<Outcome | null> {
   const started = performance.now();
+  // A signed-in visitor tries the keyed v1 endpoints with the session cookie instead of a key.
+  const send = path.startsWith("/api/v1") && sessionUser() ? sessionFetch : fetchJson;
   try {
-    const { status, headers: responseHeaders, data } = await fetchJson(publicApiUrl(path), {
+    const { status, headers: responseHeaders, data } = await send(publicApiUrl(path), {
       headers,
       cache: "no-store",
       timeoutMs: TIMEOUT_MS,

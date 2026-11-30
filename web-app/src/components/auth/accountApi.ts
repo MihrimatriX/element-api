@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { API_BASE_URL } from "../../config";
 import { ApiHttpError, fetchJson, isTimeout } from "../../lib/http";
-import { readStorage } from "../../lib/storage";
 import { apiError } from "../../services/api";
-import { clearSession } from "../../services/session";
+import { sessionFetch } from "../../services/webSession";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const UNREACHABLE = "Servise ulaşılamadı. Biraz sonra yeniden deneyebilirsin.";
@@ -50,7 +49,7 @@ export interface AccountResponse<T> {
 interface AccountRequestOptions {
   method?: "GET" | "POST";
   body?: unknown;
-  /** Send the session token (default). Recovery links work without a session. */
+  /** Send the session cookies (default). Recovery links work without a session. */
   auth?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -66,7 +65,8 @@ function messageOf(ok: boolean, status: number, data: unknown): string | null {
 
 /**
  * Calls an identity-service account endpoint (`/auth/profile`, `/auth/delete`, …).
- * HTTP errors resolve with `ok: false`; a 401 for the current token signs out.
+ * HTTP errors resolve with `ok: false`; a 401 means the session is over (`sessionFetch`
+ * renewed it first if it could, and forgot it when the server said so).
  * Network failures, timeouts and aborts reject.
  */
 export async function accountRequest<T = unknown>(
@@ -79,15 +79,13 @@ export async function accountRequest<T = unknown>(
     signal,
   }: AccountRequestOptions = {},
 ): Promise<AccountResponse<T>> {
-  const token = auth ? readStorage("token") : null;
-  const { ok, status, data } = await fetchJson<T>(API_BASE_URL + path, {
+  const send = auth ? sessionFetch : fetchJson;
+  const { ok, status, data } = await send<T>(API_BASE_URL + path, {
     method,
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body,
     timeoutMs,
     signal,
   });
-  if (token && status === 401 && token === readStorage("token")) clearSession();
   return { ok, status, data, message: messageOf(ok, status, data) };
 }
 

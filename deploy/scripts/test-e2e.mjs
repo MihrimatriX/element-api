@@ -2,7 +2,8 @@
  * End-to-end regression against the running local stack (gateway on :5000 by default).
  * Uses only the local simulation: creates isolated throwaway accounts and never uses real payments.
  * Covers the catalog, input validation, idempotent checkout, the buy saga, holdings, compound
- * orders, desk sells, concurrency guards, order cancellation and the wallet ledger.
+ * orders, desk sells, concurrency guards, order cancellation, the wallet ledger and the cookie
+ * web session (sign-in, cross-site refusal, refresh, sign-out).
  *
  * Run: node deploy/scripts/test-e2e.mjs   (API_BASE overrides the gateway URL; must stay local)
  */
@@ -48,6 +49,30 @@ async function call(path, { method = 'GET', body, key, headers = {}, expected = 
   assert.ok([expected].flat().includes(response.status), `${method} ${path}: expected ${expected}, got ${response.status}: ${text.slice(0, 250)}`);
   const isJson = response.headers.get('content-type')?.includes('json');
   return text && isJson ? JSON.parse(text) : text || null;
+}
+
+/** `name=value` pairs and attributes of the session cookies a response sets, by cookie name. */
+function setCookies(response) {
+  const cookies = {};
+  for (const line of response.headers.getSetCookie()) {
+    const [pair, ...attributes] = line.split(/;\s*/);
+    const at = pair.indexOf('=');
+    cookies[pair.slice(0, at)] = { value: pair.slice(at + 1), attributes: attributes.map((a) => a.toLowerCase()) };
+  }
+  return cookies;
+}
+
+/**
+ * One request the way a browser on the site sends it with the session cookies (ADR 0009):
+ * `Sec-Fetch-Site` tells the gateway where it comes from. Returns the raw response.
+ */
+async function browserCall(path, { method = 'GET', cookies = {}, site = 'same-origin', headers = {} } = {}) {
+  const cookie = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ');
+  return fetch(`${base}${path}`, {
+    method,
+    headers: { ...(cookie ? { Cookie: cookie } : {}), ...(site ? { 'Sec-Fetch-Site': site } : {}), ...headers },
+    signal: AbortSignal.timeout(15000),
+  });
 }
 
 /** Registers a fresh account, logs in and returns a new API key for it. */
@@ -292,6 +317,50 @@ try {
   });
   await call('/api/v1/me/ledger?cursor=yesterday', { key, expected: 400 });
   check('ledger refuses a cursor it did not issue', () => {});
+  // The web session: two httpOnly cookies instead of a token in browser storage (ADR 0009).
+  const webEmail = `e2e-web-${randomUUID()}@element.test`;
+  await call('/api/v1/auth/register', { method: 'POST', body: { firstName: 'E2E', lastName: 'Web', email: webEmail, password: 'Element-Test123!' }, expected: [200, 201] });
+  const signIn = await fetch(`${base}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
+    body: JSON.stringify({ email: webEmail, password: 'Element-Test123!' }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const issued = setCookies(signIn);
+  check('sign-in sets httpOnly, SameSite=Strict session and refresh cookies', () => {
+    assert.equal(signIn.status, 200);
+    for (const name of ['element_session', 'element_refresh']) {
+      assert.ok(issued[name]?.value, `${name} is set`);
+      assert.ok(issued[name].attributes.includes('httponly'), `${name} is httpOnly`);
+      assert.ok(issued[name].attributes.includes('samesite=strict'), `${name} is SameSite=Strict`);
+    }
+    assert.ok(issued.element_refresh.attributes.includes('path=/api/v1/auth/session'));
+  });
+  const access = { element_session: issued.element_session.value };
+  const byCookie = await browserCall('/api/v1/me/wallet', { cookies: access });
+  check('the session cookie opens the wallet without an API key', () => assert.equal(byCookie.status, 200));
+  const crossSite = await browserCall('/api/v1/orders', { method: 'POST', cookies: access, site: 'cross-site', headers: { Origin: 'https://evil.example' } });
+  const noOrigin = await browserCall('/api/v1/orders', { method: 'POST', cookies: access, site: null });
+  check('a state-changing request with the cookie from another site, or from nowhere, is refused', () => {
+    assert.equal(crossSite.status, 403);
+    assert.equal(noOrigin.status, 403);
+  });
+  const renewed = await browserCall('/api/v1/auth/session/refresh', { method: 'POST', cookies: { element_refresh: issued.element_refresh.value } });
+  const rotated = setCookies(renewed);
+  check('refresh hands out a new access and refresh cookie', () => {
+    assert.equal(renewed.status, 200);
+    assert.ok(rotated.element_session?.value && rotated.element_session.value !== issued.element_session.value);
+    assert.ok(rotated.element_refresh?.value && rotated.element_refresh.value !== issued.element_refresh.value);
+  });
+  const current = { element_session: rotated.element_session.value, element_refresh: rotated.element_refresh.value };
+  const signOut = await browserCall('/api/v1/auth/session/logout', { method: 'POST', cookies: current });
+  const afterSignOut = await browserCall('/api/v1/me/wallet', { cookies: { element_session: current.element_session } });
+  const refreshAfterSignOut = await browserCall('/api/v1/auth/session/refresh', { method: 'POST', cookies: { element_refresh: current.element_refresh } });
+  check('sign-out ends the session at once, at the gateway too', () => {
+    assert.equal(signOut.status, 204);
+    assert.equal(afterSignOut.status, 401);
+    assert.equal(refreshAfterSignOut.status, 401);
+  });
   console.log(`\n${passed} end-to-end checks passed.`);
 } catch (error) {
   console.error(`FAIL after ${passed} checks:`, error.message);

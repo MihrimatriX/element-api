@@ -16,7 +16,7 @@ Kullanıcının ekranda gördüğü ElementAPI budur. Tek sayfalık bir uygulama
 
 Uygulama `src/main.tsx` dosyasında başlar: `StrictMode` → `ErrorBoundary` (son çare çökme ekranı) → `App`. `App` içindeki sağlayıcıların sırası: `MotionConfig reducedMotion="user"` (işletim sistemi "azaltılmış hareket" diyorsa animasyonlar kapanır) → `BrowserRouter` → `SelectedElementProvider` → `ProductShell` → `Pages`: `ErrorBoundary` (çöken sayfa kabuğun içinde hata ekranı gösterir, başka adrese geçince temizlenir) → `Suspense` (`RouteFallback` iskeleti) → `RouteStage` → `AppRoutes`. Yönlendiricinin içinde, kabuğun yanında `Toaster` (bildirimler) ve `RouteFocus` da bağlanır. Yeni sürüm yayınlanınca eski sekmenin istediği karma adlı parça sunucuda kalmaz. `main.tsx` bu durumda (`vite:preloadError`) sayfayı bir kez yeniden yükler, 60 sn içinde ikinci kez gerekirse çökme ekranına bırakır (`sessionStorage` anahtarı `elementapi:chunk-reload`).
 
-`SelectedElementProvider` (`src/context/selection.tsx`) iki ortak şeyi tutar: seçili element (önce `?symbol=`, sonra localStorage `elementapi:selectedSymbol`, yoksa `AU`; bilinmeyen sembol altına döner) ve istemci tarafındaki oturum bayrağı. Bayrak saklanan JWT'nin süresine bakar; 15 sn'de bir, başka sekmede değişiklik olunca (`storage`) ve oturum silinince (`element:session`) yeniden hesaplanır. `ProductShell` her sayfanın çerçevesidir: "İçeriğe geç" bağlantısı, yapışkan üst başlık (masaüstünde birincil menü, "Daha fazla" menüsü, "API" kısayolu ve hesap alanı; `lg` altında soldan açılan menü), `#main-content` odak hedefi ve alt bilgi. Menü içeriği `src/productNav.ts` dosyasındaki listelerden gelir.
+`SelectedElementProvider` (`src/context/selection.tsx`) iki ortak şeyi tutar: seçili element (önce `?symbol=`, sonra localStorage `elementapi:selectedSymbol`, yoksa `AU`; bilinmeyen sembol altına döner) ve istemci tarafındaki oturum bayrağı. Bayrak oturum notuna (`elementapi:session`) bakar; 15 sn'de bir, başka sekmede değişiklik olunca (`storage`) ve bu sekmede giriş ya da çıkış olunca (`element:session`) yeniden hesaplanır. `ProductShell` her sayfanın çerçevesidir: "İçeriğe geç" bağlantısı, yapışkan üst başlık (masaüstünde birincil menü, "Daha fazla" menüsü, "API" kısayolu ve hesap alanı; `lg` altında soldan açılan menü), `#main-content` odak hedefi ve alt bilgi. Menü içeriği `src/productNav.ts` dosyasındaki listelerden gelir.
 
 Sayfa geçişlerini üç parça yönetir. `RouteStage` sayfayı yaylı bir solma ile gösterir; anahtarı yolun ilk parçası olduğu için `/element/fe` → `/element/cu` geçişinde sayfa yeniden kurulmaz. `RouteFocus` bir bağlantıyla yeni sayfaya geçince en üste kaydırır, odağı `#main-content`'e verir ve yeni başlığı ekran okuyucuya duyurur; geri/ileri gezinmede kaydırmayı tarayıcıya bırakır (odak ve duyuru yine yapılır), `#` içeren bağlantılarda ve yönlendirmelerde hiçbirini yapmaz. Menüden veya mobil menüden açılan sayfada kapanan panel odağı tetikleyicisine geri vermez, `#main-content`'e bırakır (`shell/navigationFocus.ts`). `html { scroll-padding-top: 4.5rem }` odaklanan öğeyi ve `#` hedefini yapışkan başlığın altında durdurur. `useRecordTracking` element veya bileşik kaydı açıldığında isteğe bağlı tanılama günlüğüne `record_opened` yazar. `/` ve `/periodic` ilk paketle gelir; diğer bütün sayfalar `lazy` ile ayrı parça olarak yüklenir.
 
@@ -24,7 +24,7 @@ Veri dört kaynaktan gelir:
 
 - Bilim API'si (v2): `src/services/science.ts`. `useScience(kind, id)` tek kaydı ya da bütün listeyi, `listScience(kind)` listeyi `pageSize=100&view=summary` ile bütün sayfaları paralel isteyerek getirir. Adres `SCIENCE_BASE_URL`'dir (geliştirmede Vite vekili üzerinden `/api/v2`, derlemede gateway kökeninde `/api/v2`, bağımsız atlasta aynı kökende `/api/v2`). Yanıtlar yol başına bellekte tutulur, başarısız istek önbellekten atılır, istek 15 sn'de zaman aşımına uğrar.
 - Paketteki veriler: API'ye ulaşılamazsa `src/services/scienceCatalog.ts` devreye girer: catalog-service ve compound-service'in depodaki bilimsel JSON dosyalarından kurulan yaklaşık 1,4 MB'lık ayrı bir parça. Yerel kayıt önce ekrana gelir, API yanıtı gelince onun yerine geçer; hata yalnız iki kaynakta da kayıt yoksa gösterilir. Ayrıca `src/services/elementData.ts` içindeki `STATIC_ELEMENTS` (118 elementin tablo konumu, ağ olmadan da çalışır), `src/data/known-compounds.json` (laboratuvar kataloğu, 214 bileşik), `src/data/lessons.json` (altı öğrenme rotası; identity-service de okur) ve derleme script'lerinin ürettiği `src/data/coverage.json` ile `src/data/guide.json` kullanılır. `guide.json` pakete gömülmez, `/kilavuz` açılınca ayrı dosya olarak çekilir.
-- Gateway (v1): `src/services/api.ts`, adres `API_BASE_URL`. Giriş ve kayıt, API anahtarları, webhook'lar, element fiyatları (`/elements`, `/market/board`, `/market/movers`, ticker; canlı değişimler `/market/stream` akışından, `src/hooks/usePriceStream.ts`), mağaza ürünleri (`/compounds`), cüzdan, varlıklar ve kredi hareketleri (`/me/wallet`, `/me/holdings`, `/me/ledger`), geri satış (`/desk/sell`) ve siparişler (`/orders`) buradan gider. JWT localStorage'da `token` anahtarında durur. Cüzdan, sipariş ve satış uçları (`/me`, `/orders`, `/desk`) ayrıca API anahtarı istediği için uygulama ilk ihtiyaçta kendine "Web Dashboard Key" adlı, saniyede 10 isteklik bir anahtar üretir (`apiKey`); 20 anahtarlık kota doluysa en eski panel anahtarını iptal edip yeniden dener, başka yerde iptal edilmiş anahtarı 401'de bir kez yeniler. Hesap ayarları `src/components/auth/accountApi.ts` üzerinden `/auth/profile`, `/auth/password/*`, `/auth/email/*`, `/auth/export` ve `/auth/delete` uçlarını, `src/hooks/useAuthCapabilities.ts` de `GET /auth/capabilities` ile sunucunun e-posta ve captcha yeteneklerini kullanır. Bu istemcilerin hepsi, defter eşitlemesi ve geliştirici deneme alanı tek HTTP çekirdeğinden geçer: `src/lib/http.ts` içindeki `fetchJson` (JSON gövde, gövdeyi de kapsayan zaman aşımı, çağıranın iptali); her istemci kendi adresini, başlıklarını ve süresini verir.
+- Gateway (v1): `src/services/api.ts`, adres `API_BASE_URL`. Giriş ve kayıt, API anahtarları, webhook'lar, element fiyatları (`/elements`, `/market/board`, `/market/movers`, ticker; canlı değişimler `/market/stream` akışından, `src/hooks/usePriceStream.ts`), mağaza ürünleri (`/compounds`), cüzdan, varlıklar ve kredi hareketleri (`/me/wallet`, `/me/holdings`, `/me/ledger`), geri satış (`/desk/sell`) ve siparişler (`/orders`) buradan gider. Oturum iki httpOnly çerezdedir (ADR 0009) ve tarayıcı deposunda hiçbir kimlik bilgisi tutulmaz: identity girişte erişim (`element_session`, 15 dk) ve yenileme (`element_refresh`) çerezlerini kurar, gateway cüzdan, sipariş ve satış uçlarında (`/me`, `/orders`, `/desk`) API anahtarı yerine erişim çerezini kabul eder. Bütün istekler `credentials: "include"` ile gider; `src/services/webSession.ts` erişim token'ı dolmadan 10 sn önce ve bir 401'den sonra bir kez `POST /auth/session/refresh` ile oturumu yeniler. localStorage'da yalnız `elementapi:session` notu durur: kullanıcı kimliği ve iki bitiş zamanı; kopyalanması kimseye erişim vermez. Eski sürümlerin `token` ve `apiKey` anahtarları her açılışta silinir. Hesap ayarları `src/components/auth/accountApi.ts` üzerinden `/auth/profile`, `/auth/password/*`, `/auth/email/*`, `/auth/export` ve `/auth/delete` uçlarını, `src/hooks/useAuthCapabilities.ts` de `GET /auth/capabilities` ile sunucunun e-posta ve captcha yeteneklerini kullanır. Bu istemcilerin hepsi, defter eşitlemesi ve geliştirici deneme alanı tek HTTP çekirdeğinden geçer: `src/lib/http.ts` içindeki `fetchJson` (JSON gövde, gövdeyi de kapsayan zaman aşımı, çağıranın iptali); her istemci kendi adresini, başlıklarını ve süresini verir.
 - Tarayıcıda öğrenme: `src/services/useLearning.ts` keşif defterini `elementapi:learning:<kullanıcı>:v1` (misafirde `guest`) anahtarında tutar; localStorage kapalıysa ilerleme sekme kapanana kadar bellekte kalır. Girişliyken her değişiklik `PUT /auth/learning` ile gönderilir ve sunucunun kopyasıyla birleşimi alınır, böylece cihazlar aynı deftere varır; misafirken biriken ilerleme hesaba aktarılabilir. Diğer yerel anahtarlar: `elementapi:games:v1` (yan oyun skorları, defterden ayrı), `elementapi:lab:v1` (eski laboratuvar kaydı; misafir defterine devredilir), `elementapi:elementalCart` (mağaza sepeti), `elementapi:diagnostics:v1` ve `elementapi:diagnostics:enabled` (yalnız onay verilirse tutulan, hiçbir yere gönderilmeyen tanılama). Bütün erişim `src/lib/storage.ts` üzerinden yapılır; depolama kapalıysa hata fırlatılmaz.
 
 Sayfalar sunucuda üretilmez. Başlık, açıklama, kanonik adres, Open Graph ve `robots` etiketlerini her sayfa `Seo` bileşeniyle çalışma anında yazar; `index.html`, `robots.txt` ve `sitemap.xml` içindeki `__SITE_URL__` yer tutucusu Docker'da konteyner açılışında, bağımsız atlasta derleme sonunda gerçek adresle değiştirilir. Tam platformda derleme nginx ile sunulur; nginx `/health` ve `/info` uçlarına sabit JSON döner ve bilinmeyen her yolu `index.html`'e düşürür. Bağımsız atlas (`science-service`) aynı derlemeyi hesaplar kapalı olarak kendi `wwwroot` klasöründen sunar.
@@ -154,7 +154,7 @@ KREDI demosu sayfalarının (`/market`, `/shop`, `/account`) paylaştığı canl
 |---|---|
 | `fetchWalletBalance()` | API istemcisini tembel yükleyip cüzdanı okur ve `balanceElx` değerini sayı olarak döner; hata olursa `null` döner. |
 | `CommerceProvider({ children })` | Statik element tohumlarını canlı fiyat ve stokla birleştirir: canlı fiyat akışı açıkken fiyatı her kareden (`applyElementPrices`) alır ve listenin tamamını yalnız 5 dakikada bir yeniden okur, akış yokken sekme görünürken 30 sn'de bir okur (istek düşerse tohumlar kalır, `dataAvailable` false olur), oturum açıkken cüzdan bakiyesini yükler ve seçili elementi listeden bulur. |
-| `refreshWallet()` (`CommerceProvider` içinde) | Jeton ve API anahtarı varsa bakiyeyi yeniden çeker; istek sürerken giriş/çıkış olduysa eski sonucu yazmaz. |
+| `refreshWallet()` (`CommerceProvider` içinde) | Oturum varsa bakiyeyi yeniden çeker; istek sürerken giriş/çıkış olduysa (kullanıcı değiştiyse) eski sonucu yazmaz. |
 | `useCommerce()` | Ticaret bağlamını döner; `CommerceProvider` dışında çağrılırsa hata fırlatır. |
 
 ### `web-app/src/context/selection.tsx`
@@ -163,8 +163,8 @@ Uygulama genelinde seçili elementi ve istemci tarafı oturum bayrağını tutan
 | Fonksiyon | Ne yapar |
 |---|---|
 | `isKnownSymbol(symbol)` | Sembolün statik 118 element listesinde olup olmadığını söyler. |
-| `hasSession()` | Hesaplar açıksa ve yerel JWT geçerli bir kullanıcı veriyorsa true döner. |
-| `SelectedElementProvider({ children })` | Seçili sembolü sırayla `?symbol=` parametresinden, localStorage'dan ya da altından (AU) alır ve bilinmeyen sembolü altına düşürür; oturum bayrağını 15 sn'de bir ve `onSessionChange` bildirdiğinde (başka sekmenin `storage` olayı, bu sekmenin `clearSession`'ı) yeniden hesaplar. |
+| `hasSession()` | Hesaplar açıksa ve oturum notu süresi geçmemiş bir kullanıcı veriyorsa (`sessionUser`) true döner. |
+| `SelectedElementProvider({ children })` | Seçili sembolü sırayla `?symbol=` parametresinden, localStorage'dan ya da altından (AU) alır ve bilinmeyen sembolü altına düşürür; oturum bayrağını 15 sn'de bir ve `onSessionChange` bildirdiğinde (başka sekmenin `storage` olayı, bu sekmede giriş ya da çıkış) yeniden hesaplar. |
 | `setSelectedSymbol(symbol)` (`SelectedElementProvider` içinde) | Sembolü büyük harfe çevirip saklar, localStorage'a yazar ve adres çubuğundaki `?symbol=` değerini günceller. |
 | `useSelectedElement()` | Seçili element ve oturum bağlamını döner; sağlayıcı dışında çağrılırsa hata fırlatır. |
 
@@ -229,14 +229,14 @@ Bağımlılık kullanmadan JSON metnini renklendiren ve herhangi bir değeri JSO
 | `jsonSource(value)` | Değeri 2 boşluk girintili JSON metnine çevirir; dizgiyi olduğu gibi bırakır, çevrilemezse `String(value)` döner. |
 
 ### `web-app/src/lib/http.ts`
-Uygulamanın tek HTTP çekirdeği: `services/api.ts`, `auth/accountApi.ts`, `useLearning`, `useAuthCapabilities` ve geliştirici deneme alanı istekleri bununla atar; adresi, başlıkları ve süreyi her istemci kendisi verir.
+Uygulamanın tek HTTP çekirdeği: `services/api.ts`, `auth/accountApi.ts`, `useLearning`, `useAuthCapabilities`, oturum (`services/session.ts`) ve geliştirici deneme alanı istekleri bununla atar; adresi, başlıkları ve süreyi her istemci kendisi verir.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `ApiHttpError` (sınıf) | 2xx olmayan yanıtı durum kodu ve ayrıştırılmış gövdeyle (`data`: JSON, ham metin ya da `null`) taşıyan hata; isteği atan istemci fırlatır. |
 | `abortAfter(ms, signal)` | `ms` sonra `TimeoutError` ile (`ms` verilmezse hiç) ya da dış `signal` iptal olunca onun nedeniyle iptal olan bir sinyal üretir; hedef tarayıcılarda (Chrome 111, Safari 16.4) olmayan `AbortSignal.any` yerine geçer. İstek bitince zamanlayıcıyı ve dinleyiciyi temizleyen `release` döner. |
 | `isTimeout(error)` | Hatanın `fetchJson`'un zaman aşımı (`TimeoutError`) olup olmadığını söyler; giriş, defter eşitlemesi ve deneme alanı bunu "ulaşılamadı" ya da "zaman aşımı" cümlesi için kullanır. |
-| `fetchJson(url, { method, headers, body, timeoutMs, signal, cache })` | Tek istek atar: `body` varsa JSON'a çevirip `Content-Type: application/json` ekler; zaman aşımı gövdenin okunmasını da kapsar. Her HTTP durumunda çözülür ve `ok`, `status`, `headers`, `data` (JSON ya da `null`) ve `text` (ham gövde) döner; ağ hatası, zaman aşımı ve çağıranın iptali reddeder. |
+| `fetchJson(url, { method, headers, body, timeoutMs, signal, cache, credentials })` | Tek istek atar (`credentials: "include"` oturum çerezlerini başka porttaki gateway'e de gönderir ve kaydeder): `body` varsa JSON'a çevirip `Content-Type: application/json` ekler; zaman aşımı gövdenin okunmasını da kapsar. Her HTTP durumunda çözülür ve `ok`, `status`, `headers`, `data` (JSON ya da `null`) ve `text` (ham gövde) döner; ağ hatası, zaman aşımı ve çağıranın iptali reddeder. |
 | `parseJson(text)` | Gövdeyi JSON olarak okur; boş ya da JSON olmayan gövdede `null` döner. |
 
 ### `web-app/src/lib/storage.ts`
@@ -266,28 +266,20 @@ Tailwind sınıflarını birleştiren tek yardımcı.
 | `cn(...inputs)` | Koşullu sınıf listesini `clsx` ile birleştirir, çakışan Tailwind sınıflarını `tailwind-merge` ile ayıklar. |
 
 ### `web-app/src/services/api.ts`
-Hesap ve ticaret kapısının (`/api/v1`) istemcisi. Her isteğe saklı JWT'yi, cüzdan ve sipariş uçlarına da uygulamanın kendine ürettiği panel API anahtarını ekler. Giriş, anahtar, katalog, cüzdan, webhook, sepet ve sipariş işlemlerini toplar. İstekleri `lib/http.ts` içindeki `fetchJson` ile atar.
+Hesap ve ticaret kapısının (`/api/v1`) istemcisi. İstekleri oturum çerezleriyle `webSession.ts` içindeki `sessionFetch` üzerinden atar (giriş ve kayıt doğrudan `fetchJson` ile); hiçbir kimlik başlığı eklemez. Giriş, anahtar, katalog, cüzdan, webhook, sepet ve sipariş işlemlerini toplar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `authHeaders()` | localStorage'daki `token` için `Authorization: Bearer`, `apiKey` için `X-API-Key` başlığını hazırlar. |
 | `toQuery(params)` | `?a=1&b=2` sorgu dizgisini kurar; `null`, `undefined` ve boş değerleri atlar. |
-| `invalidatesSession(path)` | Giriş ve kayıt dışındaki `/auth/`, `/api-keys` ve `/webhooks` yollarında 401 alınmasının oturumun bittiği anlamına geldiğini söyler. |
-| `DASHBOARD_KEY_DESCRIPTION` (sabit) | Web uygulamasının kendine ürettiği anahtarın açıklaması ("Web Dashboard Key"); eski panel anahtarlarını bulmak ve `ApiKeysPanel`'de "Web paneli" rozeti için de kullanılır. |
-| `request(method, path, options)` | Ortak istek akışı: isteği kimlik başlıkları ve sorgu dizgisiyle `fetchJson`'a verir (varsayılan 10 sn zaman aşımı, gövdenin okunmasını da kapsar); düz metin hata gövdesini (ASP.NET `BadRequest("…")`) olduğu gibi tutar. Panel anahtarı gereken yollarda (`/me`, `/orders`, `/desk`) anahtar yoksa önce üretir; 401'de (bu arada başka sekme giriş yapmadıysa) oturumu temizler ve başka cihazda iptal edilmiş panel anahtarını bir kez yenileyip isteği tekrarlar; başarısızlıkta `ApiHttpError` fırlatır. |
+| `DASHBOARD_KEY_DESCRIPTION` (sabit) | Eski sürümlerin kendine ürettiği anahtarın açıklaması ("Web Dashboard Key"); site artık anahtar üretmez, `ApiKeysPanel` kalan etkin anahtarları "Eski web anahtarı" rozetiyle işaretler. |
+| `request(method, path, options)` | Ortak istek akışı: isteği sorgu dizgisiyle `sessionFetch`'e verir (`anonymous` seçeneğiyle, yani giriş ve kayıtta, çerezleri yine kaydeden düz `fetchJson`'a); varsayılan 10 sn zaman aşımı gövdenin okunmasını da kapsar. Düz metin hata gövdesini (ASP.NET `BadRequest("…")`) olduğu gibi tutar; başarısızlıkta `ApiHttpError` fırlatır. Buraya ulaşan 401, oturumun bittiği anlamına gelir (`sessionFetch` yenilemeyi zaten denedi). |
 | `IDENTITY_ERRORS` (sabit) | Kayıtta karşılaşılabilecek ASP.NET Identity kodlarının Türkçe cümleleri: `DuplicateEmail` ve `DuplicateUserName` "Bu e-posta zaten kayıtlı.", `InvalidEmail`, `InvalidUserName`, `PasswordTooShort` "Şifre en az 10 karakter olmalı.". identity-service yalnız uzunluk istediği için `PasswordRequires*` kodları gelmez. |
 | `apiError(error, fallback)` | Gateway hata gövdesinden kullanıcıya gösterilecek mesajı seçer: düz metin gövde olduğu gibi; sonra `error`, `message` ya da `detail`; sonra alan ya da hata koduna göre mesaj listeleri (ASP.NET doğrulamasının `errors` nesnesi; kayıt hataları da artık oradadır. Eski bir identity sürümünün çıplak `{"DuplicateEmail": ["…"]}` gövdesi de okunur). Bilinen Identity kodları Türkçe cümleye çevrilir, aynı cümle bir kez yazılır; bulamazsa `fallback` döner. |
-| `storeCredential(key, value)` | Jetonu veya API anahtarını yazar; depolama kapalıysa Türkçe hata fırlatarak girişin görünür biçimde başarısız olmasını sağlar. |
-| `authService.login(credentials)` | `POST /auth/login` atar; jeton gelirse önceki kullanıcının panel anahtarını silip yeni jetonu saklar. |
+| `authService.login(credentials)` | `POST /auth/login` atar; yanıtın çerezlerini tarayıcı saklar, kendisi `startSession` ile yalnız kullanıcı kimliğini ve bitiş zamanlarını not eder. Gövdedeki `token`'ı saklamaz. Yanıtta bu alanlar yoksa hata fırlatır. |
 | `authService.register(userData)` | `POST /auth/register` ile ad, soyad, e-posta, şifre ve isteğe bağlı CAPTCHA jetonuyla hesap açar. |
-| `mintDashboardKey(token)` | "Web Dashboard Key" açıklamalı, 10 TPS'lik bir API anahtarı üretir; bu sırada kullanıcı değiştiyse anahtarı reddeder, değişmediyse saklar. |
-| `mintFreeingQuota(token)` | 20 anahtarlık kota doluysa (409) en eski etkin panel anahtarını iptal edip bir kez daha üretmeyi dener. |
 | `apiKeyService.generate(description, rateLimitTps)` | `POST /api-keys/generate` ile yeni API anahtarı üretir (varsayılan 5 TPS). |
 | `apiKeyService.list()` | Kullanıcının anahtarlarını maskeli olarak listeler. |
 | `apiKeyService.revoke(id)` | Bir anahtarı `DELETE /api-keys/{id}` ile iptal eder. |
-| `apiKeyService.adoptDashboardKey(apiKey)` | Tarayıcının henüz panel anahtarı yoksa verilen anahtarı panel anahtarı yapar; yaptıysa true döner. |
-| `apiKeyService.forgetDashboardKey(matches)` | Saklı panel anahtarını `matches` kabul ederse (ör. az önce iptal edildi) siler; sildiyse true döner. |
-| `apiKeyService.ensureDashboardKey()` | Saklı panel anahtarını döner, yoksa üretir; aynı jeton için paralel çağrılar tek üretimi paylaşır, jeton yoksa 401 fırlatır. |
 | `pagesAfterFirst(total)` | Kalan sayfaları paralel çekmek için 2..`total` sayfa numaralarını üretir. |
 | `toCompoundList(data)` | Eski gateway'in düz dizi yanıtını ve yeni sayfa zarfını (eksik alanlı olsa bile) tek `CompoundList` biçimine çevirir. |
 | `compoundService.all(params)` | Bütün bileşik ürünlerini (isteğe bağlı tek element için) bütün sayfaları çekerek döner. |
@@ -328,175 +320,34 @@ API dokümanları ve geliştirici sayfalarındaki deneme alanı (playground) ile
 | `statusTone(status)` | HTTP durumunun rozet tonunu seçer: 2xx başarı, 304 bilgi, diğer 4xx uyarı, geri kalanı tehlike. |
 
 ### `web-app/src/services/session.ts`
-Tarayıcıdaki oturumun yardımcıları: JWT'yi okuma, oturumu kapatma, oturum değişikliğini dinleme ve güvenli geri dönüş adresi.
+Tarayıcıdaki web oturumunun kuralları (ADR 0009). Kimlik bilgisi iki httpOnly çerezdedir ve hiçbir betik okuyamaz; bu modül yalnız kimin, ne zamana kadar girişli olduğunu söyleyen bir not tutar (`elementapi:session`: kullanıcı kimliği, erişim token'ının ve oturumun bitişi). Tarayıcı (fetch, depolama, saat, kilit) dışarıdan verildiği için kurallar Node test koşucusunda sınanır; uygulamanın tek oturumu `webSession.ts`'te kurulur.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `decodeJwtPayload(token)` | JWT'nin orta (payload) parçasını base64url'den çözüp JSON olarak okur; bozuk girdide hata fırlatır. |
-| `tokenUser(token)` | Saklı JWT hâlâ geçerliyse kullanıcı kimliğini (`sub`) döner; jeton yoksa, bozuksa ya da süresi dolduysa `null` döner. |
-| `clearSession()` | Jetonu ve panel anahtarını siler, ardından `window` üzerinde `element:session` olayını yayınlayarak dinleyenlere haber verir. |
-| `onSessionChange(listener)` | Oturum değişmiş olabilecek her an `listener`'ı çağırır: bu sekme oturumu kapattığında (`element:session`) ya da başka sekme depolamaya yazdığında (`storage`); aboneliği bırakan fonksiyonu döner. |
+| `SESSION_KEY` (sabit) | Notun localStorage anahtarı: `elementapi:session`. |
+| `LEGACY_CREDENTIAL_KEYS` (sabit) | Eski sürümlerin JWT ve API anahtarı tuttuğu `token` ve `apiKey` anahtarları; oturuma her dokunuşta silinir. |
+| `createSession(deps)` | Bir sekmenin oturumunu kurar (`apiBase`, `fetchJson`, `storage`, `now`, `exclusive`, `notify` verilir) ve eski anahtarları hemen siler. Depolama kapalıysa not sayfa yenilenene kadar bellekte durur. |
+| `user()` (`createSession` dönüşü) | Notu süresi geçmemişse kullanıcı kimliğini, değilse `null` döner; sunucuya sormaz. |
+| `start(answer)` (`createSession` dönüşü) | Girişin yanıtından notu yazar (erişim bitişi bu tarayıcının saatiyle hesaplanır) ve dinleyenlere haber verir. |
+| `clear()` (`createSession` dönüşü) | Sunucu oturumun bittiğini söylediğinde (yenilemede 401, yeni şifre, silinen hesap) notu siler ve haber verir; çerezler sunucunun işidir. |
+| `renew()` (`createSession` dönüşü) | `POST /auth/session/refresh` ile yeni çerezler alır. Sekmedeki eşzamanlı çağrılar tek isteği paylaşır; sekmeler arasında `exclusive` (Web Locks) sırayla çalıştırır ve sırasını bekleyen sekme başka sekmenin yenilediğini görürse yeniden istemez. 401'de oturumu siler; ağ hatasında oturumu bırakır ve `false` döner. |
+| `fetch(url, request)` (`createSession` dönüşü) | Çerezli istek: erişim token'ının bitmesine 10 sn'den az kaldıysa önce yeniler; 401 gelirse (bu arada başka kullanıcı girmediyse ve önceden yenilenmediyse) bir kez yenileyip isteği tekrarlar. Oturumu olmayan ziyaretçiye düz istek atar. |
+| `signOut()` (`createSession` dönüşü) | Notu hemen siler ve `POST /auth/session/logout` ile sunucudan oturumu kapatmasını ister; sunucuya ulaşılamadıysa `false` döner (çerezler sürelerinin sonuna kadar tarayıcıda kalır). |
+| `isSessionAnswer(value)` | Giriş ya da yenileme yanıtının `userId`, `expiresInSeconds` ve `sessionExpiresAt` alanlarını doğrular. |
+| `parseNote(raw)` | Saklı notu okur; bozuksa `null`. |
 | `safeReturnTo(value, fallback)` | `returnTo` sorgu değerini aynı kökene ait bir yola çevirir; tarayıcı gibi ayrıştırdığı için `/\t/evil.com` ve `/.//evil.com` gibi başka siteye kaçan değerleri reddeder ve `fallback` (varsayılan `/collection`) döner. |
 
-### `web-app/src/services/diagnostics.ts`
-İsteğe bağlı, yalnız bu tarayıcıda kalan ürün tanılaması: olaylar localStorage'da durur, ziyaretçi geri bildirim sayfasından dışa aktarmadıkça hiçbir yere gönderilmez.
+### `web-app/src/services/webSession.ts`
+Uygulamanın tek web oturumu: `createSession`'ı bu tarayıcıya (gateway adresi, `fetchJson`, `lib/storage`, Web Locks kilidi `elementapi:session-renew`, `element:session` olayı) bağlar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `DIAGNOSTICS_CONSENT` (sabit) | Ziyaretçinin onayını (`"true"` / `"false"`) tutan localStorage anahtarı. |
-| `isLocalEvent(value)` | Saklı bir kaydın `event` ve `at` alanları olan geçerli bir olay olup olmadığını söyler. |
-| `diagnosticEvents()` | Saklı olayları (en yenisi sonda, en fazla 200) bozuk kayıtları atlayarak döner. |
-| `isRecentDuplicate(last, event, item)` | Aynı olay aynı öğe için son 1 sn içinde zaten yazıldıysa true döner (çift tıklama, yeniden çizim). |
-| `track(event, item)` | Ziyaretçi onay verdiyse olayı zaman damgasıyla yazar; `item` yalnız kısa bir kimlikse (harf, rakam, `_`, `-`, en fazla 64) saklanır; depolama hatası yok sayılır. |
-| `setDiagnostics(enabled)` | Onay seçimini saklar; vazgeçildiğinde saklı olayları da siler; depolama kullanılamıyorsa `false` döner. |
-
-### `web-app/src/services/lessons.ts`
-Öğrenme rotalarını (`src/data/lessons.json`, identity-service de okur) yükler ve öğrenme ilerlemesini doğrular ve birleştirir.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `lessons` (sabit) | Öğrenme rotalarının listesi: her rota keşfedilecek bileşikleri ve kapanış sorularını taşır. |
-| `normalizeLearning(value)` | Güvenilmeyen girdiyi (depolama, sunucu, içe aktarılan dosya) geçerli ilerlemeye çevirir: bilinmeyen bileşikleri atar ve bir rotayı yalnız bütün bileşikleri keşfedildiyse tamamlanmış sayar. |
-| `mergeLearning(a, b)` | İki ilerleme kaydının (bu cihaz ve hesap ya da geri yüklenen yedek) birleşimini alıp yeniden doğrular. |
-
-### `web-app/src/services/scienceCatalog.ts`
-`science.ts` arkasındaki çevrimdışı veri: catalog ve compound servislerinin depodaki bilimsel JSON dosyalarını kendi parçası (yaklaşık 1,4 MB) olarak tembel yüklenen bir modülde toplar; `/api/v2` çökükse yedek olarak kullanılır.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `structureBySlug` (sabit) | compound-service JSON'undaki yapı çizimlerini bileşik slug'ına göre eşler. |
-| `localCompounds` (sabit) | Laboratuvar kataloğundaki bilinen bileşikleri bilim kaydına çevirir ve yapı çizimi varsa `media.structure` olarak ekler. |
-| `localScience(kind, id)` | Kimlik verilirse tek yerel kaydı (element sembolü ya da bileşik slug'ı, büyük/küçük harf fark etmez), verilmezse bütün listeyi döner. |
-| `recordId(kind, row)` | API satırını yerel kayıtla eşleştirmek için kimliği çıkarır: elementte küçük harfli sembol, bileşikte slug. |
-| `mergeRemote(kind, remote)` | Yerel kayıtların üzerine API satırlarını serer: aynı kimlikli API satırı yerel kaydın yerini tamamen alır, yalnız API'nin bildiği kayıtlar sona eklenir. |
-
-### `web-app/src/services/chemistry.ts`
-Laboratuvarın, oyunların ve bileşik sayfalarının formül motoru. Formülü okur ve yazar, atom torbasını 214 bileşiklik katalogla (`data/known-compounds.json`) eşleştirir, bilinmeyen bir torbanın kimyasal olarak mümkün olup olmadığını yükseltgenme basamakları ve değerlikle tartar, bileşikleri geometri ve konuya göre sınıflar. Düz Node'dan da (testler, script'ler) içe aktarılabilir.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `knownCompounds` (sabit) | Katalogdaki bütün bileşikler. |
-| `compoundBySlug` (sabit) | Katalog bileşiklerinin slug'a göre sözlüğü. |
-| `wordSet(list)` | Boşlukla ayrılmış sembol listesinden bir `Set` kurar (soygazlar, ametaller, kovalent elementler gibi tablolar için). |
-| `addAtoms(counts, symbol, count)` | Sayım nesnesinde bir sembolün atom sayısını artırır. |
-| `parseFormula(formula)` | `Ca(OH)2` gibi bir formülü (iç içe parantez dahil) `{ Ca: 1, H: 2, O: 2 }` sayımına çevirir; desteklenmeyen girdide Türkçe hata fırlatır. |
-| `readMultiplier()` (`parseFormula` içinde) | Bulunulan konumdaki rakamları çarpan olarak okur, yoksa 1 döner. |
-| `readGroup()` (`parseFormula` içinde) | Kapanan paranteze kadar atomları ve iç grupları özyinelemeli okuyup çarpanlarıyla toplar. |
-| `prune(counts)` | Sıfır ya da negatif sayıları atar ve sembolleri alfabetik sıralar. |
-| `compositionKey(counts)` | Bileşimin sıradan bağımsız kimliğini üretir (`H:2\|O:1`). |
-| `atomCount(counts)` | Toplam atom sayısını döner. |
-| `molecularWeight(counts)` | Mol kütlesini g/mol olarak 3 ondalığa yuvarlayıp hesaplar; kütlesi bilinmeyen elementte hata fırlatır. |
-| `formulaText(formula)` | Formüldeki rakamları Unicode alt simgeye çevirir (`H2O` → `H₂O`). |
-| `compareForFormula(a, b, symbols)` | Formül yazım sırasını belirler: karbonlu bileşikte Hill sırası (C, H, sonra alfabetik); diğerlerinde en elektropozitif önce, basit hidrürlerde H merkez atomdan sonra (NH₃), diğerlerinde önce (H₂O). |
-| `writeFormula(counts)` | Sayımı alışılmış formül olarak yazar (`{ O: 1, H: 2 }` → `H2O`). |
-| `compoundByComposition` (sabit) | Her bileşim için katalogdaki ilk bileşiği tutar (izomerler tek anahtarı paylaşır). |
-| `lookup(counts)` | Tam olarak bu atom sayılarına sahip katalog bileşiğini döner. |
-| `bagFormula(counts)` | Bilinen bileşimde katalogdaki yazımı, değilse alışılmış biçimde yazılmış formülü döner. |
-| `sameElements(counts)` | Aynı elementlerden herhangi bir oranda oluşan katalog bileşiklerini döner. |
-| `canBalanceCharges(counts)` | Elementlere birer yükseltgenme basamağı (ya da Fe₃O₄ gibi karışık değerlik için iki basamağa bölünmüş atomlar) seçerek toplam yükün sıfır olabildiğini arar. |
-| `balances(index, charge)` (`canBalanceCharges` içinde) | Yük toplamını elementler üzerinde özyinelemeli deneyen arama adımı. |
-| `satisfiesValence(counts)` | Yalnız ametallerden oluşan, fazla hidrojenli olmayan (H ≤ 2C + 2 + N + P) ve değerlik toplamı bütün atomları bağlayabilecek tam sayıda bağ veren torbaları kabul eder. |
-| `fits(index, valenceSum)` (`satisfiesValence` içinde) | Değerlik seçeneklerini özyinelemeli deneyip toplamın çift ve en az atom−1 bağ verdiğini kontrol eder. |
-| `isPlausible(counts)` | 36 atomdan büyük torbayı aramadan mümkün sayar; diğerlerinde yük dengesi ya da değerlik kuralından biri tutarsa true döner. |
-| `formCompound(input)` | Atom torbasından bileşik oluşturmayı dener: yalnız katalog bileşikleri başarır; başarısızlıkta Türkçe açıklamalı kod döner (boş, soygaz, doğru elementler yanlış oran + öneriler, kimyasal olarak imkânsız, mümkün ama katalogda yok). |
-| `labElements` (sabit) | Laboratuvarda sunulan elementler: katalogdaki her element artı He, Ne ve Ar, hafiften ağıra sıralı. |
-| `GEOMETRY_LABEL` / `KNOWN_GEOMETRY` / `GEOMETRY_NOTE` (veri) | Şekillerin Türkçe ve İngilizce adları ve açıklamaları, ders kitabı şekli bilinen bileşiklerin listesi ve bileşiğe özel notlar. |
-| `geometryBySlug` (sabit) | `KNOWN_GEOMETRY` listesini slug → şekil eşlemesine açar. |
-| `inferGeometryKind(compound)` | Listedeki şekli, yoksa kuralla tahmini döner: metal içeriyorsa iyon örgüsü, iki atomluysa doğrusal, değilse genel molekül. |
-| `geometryOf(compound)` | Bileşiğin şeklini Türkçe ve İngilizce adı ve (varsa bileşiğe özel) notuyla döner. |
-| `COMPOUND_GROUP_LABELS` (sabit) | Bileşik filtre gruplarının Türkçe etiketleri: Günlük, Organik, Tuzlar, Oksitler, Asitler, Malzemeler, Çevre. |
-| `compoundGroups(compound)` | Bileşiğin slug'ına, formülüne, adına ve kullanım alanlarına bakarak ait olduğu filtre gruplarını (sıfır ya da daha fazla) döner. |
-| `asScienceCompound(compound)` | Katalog bileşiğinden çevrimdışı kullanım için `/api/v2` biçiminde asgari bir bilim kaydı (adlar, PubChem bağlantısı, mol kütlesi, bileşim, kaynak bilgisi) üretir. |
-
-### `web-app/src/services/priceStream.ts`
-Canlı fiyat akışının React'siz ve tarayıcı nesnesi kullanmayan çekirdeği: kareyi okur, satırlara uygular ve bağlantıyı yönetir. Bağlantı, sekme görünürlüğü ve zamanlayıcılar dışarıdan verilir, bu yüzden kurallar testte elle oynatılır.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `applyQuotes(rows, quotes)` | Karede adı geçen satırların `last`, `bid`, `ask` ve `change24hPct` alanlarını değiştirip yeni liste döner (sembol büyük/küçük harfe bakmadan eşlenir); hiçbir satır geçmiyorsa aynı listeyi döner, böylece başka elementlerin karesi yeniden çizim yapmaz. |
-| `applyElementPrices(elements, quotes)` | Karede adı geçen elementlerin `currentPrice` ve `pricePerGram` değerini yeni son fiyat yapar; hiçbiri geçmiyorsa aynı listeyi döner. |
-| `parseFrame(data)` | `prices` olayının gövdesini okur; sembolü ya da sayıları bozuk kalemi atar, metin kare değilse ya da kalem kalmadıysa `null` döner. 24 saatlik değişim yoksa `null` sayılır. |
-| `createPriceStream(deps)` | Sekmedeki bütün aboneler için tek bağlantı yönetir. Bağlantı yalnız en az bir abone varken ve sekme görünürken açıktır. `ready`, `ping` ya da `prices` gelince akış canlı sayılır. Kopan bağlantıyı tarayıcı kendisi yeniden kurar; sunucunun reddettiği (429, 503) ya da 45 sn (`SILENT_AFTER_MS`) sessiz kalan bağlantı 10, 30, sonra 60 sn (`REOPEN_AFTER_MS`) bekleyip yeniden açılır. `subscribe`, `onStatus` ve `isLive` döner. |
-| `PriceQuote` / `PriceFrame` / `StreamSource` / `PriceStreamDeps` / `PriceStream` (tipler) | Karedeki tek fiyat, karenin gövdesi, `EventSource`'un kullanılan kısmı, tarayıcıdan istenenler ve akışın dışarıya açtığı üç fonksiyon. |
-
-### `web-app/src/services/elementData.ts`
-118 elementin tablo konumunu taşıyan çevrimdışı tohum listesi ve aile etiketleri. Uygulamadaki tek aile yardımcıları (`familyOf`, `familyColor`) ve gateway'den gelen canlı satırları bu tohumun üzerine bindiren birleştirici de burada.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `categoryLabels` (sabit) | Her periyodik tablo ailesinin Türkçe etiketi (Alkali metal, Geçiş metali, Soy gaz …). |
-| `familyOf(category)` | Tohum ya da katalog kategorisini `ElementTile` ailesine daraltır; `categoryLabels`'ta olmayan her şey `"unknown"` olur. Bütün sayfalar aileyi buradan okur. |
-| `familyColor(family)` | Ailenin CSS rengini (`var(--color-family-<aile>)`) `--family` özel değişkeni için döner. |
-| `rawElements` (veri) | Tek satırlık sıkıştırılmış tohum dizgisi (atom numarası, sembol, Türkçe ad, aile, tablo satırı, sütunu); `write-sitemap.mjs` ve `refresh-scientific-catalog.mjs` bunu ilk regex eşleşmesiyle okuduğu için tek satır kalmalıdır. |
-| `STATIC_ELEMENTS` (sabit) | 118 elementi atom numarası sırasıyla, periyot, grup ve tablo konumuyla döner; f-blok satırlarında (8 ve 9) periyodu 2 azaltır ve grubu 3 yapar; API çağrısından önce, çevrimdışı çalışır. |
-| `enriched` / `genericSummaries` (veri) | Birkaç örnek element (H, C, O, Fe, Au, U) için kütle, faz ve özet; ayrıca gateway özet vermediğinde aile başına yedek özet. |
-| `dbCategoryToStaticCategory(dbCategory)` | Gateway kategorisini ("Alkaline earth metal", "Post-transition metal") aile anahtarına çevirir; bilinmeyen değer `nonmetal` olur. |
-| `mergeElementData(liveElements, seedElements)` | Her tohum elementi (tohum sırasıyla) döner ve gateway'in bildiği alanlarla zenginleştirir: Türkçe ad, kütle, faz, özet, görünüş, blok, elektronegatiflik, görsel, satıcı bilgileri, gram fiyatı, stok, yoğunluk, erime/kaynama noktası; gateway'de olmayan element tohum değerlerini korur. |
-
-### `web-app/src/services/lab.ts`
-Laboratuvarın malzeme listesi ve keşif ilerlemesi yardımcıları; `chemistry.ts` motorunun laboratuvarın kullandığı parçalarını da yeniden dışa verir.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `missTone(result)` | Başarısız `formCompound` sonucunu geri bildirim tonuna çevirir: yanlış oran "almost", boş tezgâh "empty", soygaz ya da kararsız "impossible", diğerleri "unknown". |
-| `moveChip(order, from, to)` | Tezgâhtaki çipi bir sıradan diğerine taşır; aralık dışı ya da eşit indekste sırayı olduğu gibi döner. |
-| `syncChipOrder(order, counts)` | Çiplerin gösterim sırasını sayımlarla uyumlu tutar: kaldırılan kimlikleri atar, yenilerini sona ekler. |
-| `LAB_VERSION` / `LAB_STORAGE_KEY` (sabit) | Defter öncesi keşif deposunun sürümü (1) ve anahtarı (`elementapi:lab:v1`); `useLearning` misafirler için bunu bir kez okur. |
-| `catalogSize` (sabit) | Laboratuvarda keşfedilebilecek bileşik sayısı. |
-| `atomicNumber(symbol)` | Sembolün atom numarasını döner; bilinmiyorsa en büyük tam sayıyı vererek sona atar. |
-| `materials` (sabit) | Palet elementlerini (atom numarası sırasıyla) ve katalog bileşiklerini tek kimlikle (sembol ya da slug) adreslenen malzeme listesine çevirir. |
-| `materialById` (sabit) | Bütün malzemelerin kimliğe göre sözlüğü. |
-| `elementMaterials` (sabit) | Yalnız palet elementleri (katalogdaki her element artı He, Ne, Ar), atom numarası sırasıyla. |
-| `findLabElement(value)` | Adresten gelen `fe` ya da `Fe` gibi bir değeri palet sembolüne çevirir; laboratuvarda öyle bir element yoksa `undefined` döner. |
-| `normalizeDiscoveries(input)` | Girdiden yalnız benzersiz ve katalogda bilinen bileşik slug'larını tutar. |
-| `discover(discovered, slug)` | Keşif listesine slug'ı ekleyip yeniden doğrular. |
-| `hint(discovered)` | Henüz keşfedilmemiş ilk katalog bileşiğini döner. |
-| `parseProgress(raw)` | Eski `elementapi:lab:v1` değerini okur; sürüm tutmazsa ya da okunamazsa boş liste döner. |
-
-### `web-app/src/services/games.ts`
-Laboratuvarın iki yan oyununun ("Formülü kur" ve "Element dedektifi") soru seçimi, değerlendirmesi ve tarayıcıda tutulan skoru; skor keşif defterinden ayrı saklanır.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `GAMES_KEY` (sabit) | Oyun skorlarının localStorage anahtarı (`elementapi:games:v1`). |
-| `elementSymbols` / `elementNames` (sabit) | Tohum listesinden bilinen semboller kümesi ve sembol → Türkçe ad sözlüğü. |
-| `knownIds(value, isKnown)` | Girdiden `isKnown` testini geçen benzersiz dizgi kimlikleri tutar, gerisini atar. |
-| `normalizeGames(value)` | Saklı ilerlemeyi temizler: bilinmeyen slug ve sembolleri ve tekrarları çıkarır. |
-| `readGames()` | Bu tarayıcının ilerlemesini döner: saklı kopya ya da depolama yazmayı reddettiyse bu ziyaretin kaydedilemeyen kopyası; bozuk veri boş sayılır. |
-| `rememberGame(kind, id)` | Çözülen bulmacayı ekler ve yeni ilerlemeyi döner; başka sekmede çözülenleri korumak için depodan başlar, yazılamazsa sayfa yenilenene kadar bellekte tutar. |
-| `nextAfter(items, rank, currentRank)` | Sırası `currentRank` değerinden büyük ilk öğeyi, yoksa listenin başını döner; "geç" düğmesi iki öğe arasında gidip gelmez, listede ilerler. |
-| `isFormulaUnit(compound)` | Bileşik iyon örgüsü ya da ağ yapılı katıysa (formül bir molekül değil, formül birimiyse) true döner. |
-| `formulaTier(compound)` | Zorluk seviyesi: 1 = en fazla 2 element ve 3 atom, 2 = en fazla 3 element ve 7 atom, 3 = geri kalanı. |
-| `unlockedFormulaTier(solved)` | Doğru çözülen formül sayısına göre açık en yüksek seviyeyi döner (3 doğruda seviye 2, 8 doğruda seviye 3). |
-| `formulaPool(tier)` | Verilen seviyeye kadar olan katalog bileşiklerini katalog sırasıyla döner. |
-| `compoundRank` (sabit) | Bileşik slug'ından katalog sırasına eşleme. |
-| `pickFormula(solved, prefer, current)` | "Formülü kur" için sıradaki bileşiği seçer: adresteki `prefer` varsa o; yoksa açık seviyelerde `current` sonrasındaki ilk çözülmemiş bileşik; hepsi çözüldüyse kataloğu döngüyle gezer. |
-| `gradeFormula(slug, input)` | Girilen atom sayılarını bileşikle karşılaştırır; doğruysa molekül ya da formül birimi olduğunu söyler, yanlışsa her hatalı elementi eksik/fazla/olmamalı diye Türkçe adıyla sayar. |
-| `findElement(symbol)` | Elementi sembolüyle büyük/küçük harf gözetmeden bulur (`fe`, `FE`, `Fe`). |
-| `leaks(text, element)` | Metin elementin adını, sembolünü ya da İngilizce adını içeriyorsa (cevabı ele veriyorsa) true döner. |
-| `detectiveClues(element)` | Belirsizden belirgine doğru ipuçları üretir: aile, periyot ve grup, oda koşullarındaki hâl, adını vermeyen bir katalog bileşiği, özet ve sembolün harf sayısı; hiçbiri elementin adını söylemez. |
-| `detectiveElements` (sabit) | Dedektif havuzu: ilk 36 elementten en az üç ipucu çıkanlar. |
-| `detectivePool()` | Dedektif havuzunu döner. |
-| `buildDetective(symbol, solved)` | Bir element için vaka kurar: ipuçları ve aynı aileden ya da periyottan seçilmiş üç çeldiriciyle dört seçenek (çözülmemişler önce, sonra atom numarasına göre); bilinmeyen elementte `undefined` döner. |
-| `pickDetective(solved, prefer, current)` | Sıradaki dedektif vakasını seçer: adresteki `prefer` varsa o; yoksa `current` sonrasındaki ilk çözülmemiş havuz elementi; hepsi çözüldüyse havuzu döngüyle gezer. |
-| `gradeDetective(symbol, guess)` | Tahmini sembol ya da Türkçe ad olarak, büyük/küçük harf ve Türkçe aksan gözetmeden kabul eder; yanlışta yeni ipucu açmayı önerir. |
-| `recordKindQuestion(compound)` | Keşiften sonraki kısa soruyu kurar: kayıt ayrı bir molekülü mü, iyon veya ağ formül birimini mi, yoksa bir karışımı mı gösterir; açıklama geometri notundan gelir. |
-
-### `web-app/src/services/science.ts`
-Herkese açık bilim API'sinin (`/api/v2`) istemcisi; servis ulaşılamazsa kayıtlar `scienceCatalog.ts` içindeki depoya gömülü JSON'dan gelir.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `loadCatalog()` | Yaklaşık 1,4 MB'lık çevrimdışı veri parçasını ilk bilim görünümünde tembel yükler ve modülü saklar. |
-| `scienceUrl(path)` | `elements/fe` gibi bir yol için tam API adresini üretir. |
-| `responseCache` (sabit) | Süren ve biten yanıtları yola göre tutar; başarısız istek silinir ki yeniden denenebilsin. |
-| `ScienceNotFoundError` (sınıf) | API'nin 404 yanıtı: kayıt yok demektir, servisin kapalı olmasından ayrılır. |
-| `fetchJson(path)` | Çerez göndermeden ve 15 sn zaman aşımıyla (`AbortSignal.timeout`) GET atar; 404'te `ScienceNotFoundError` ("Kayıt bulunamadı."), ağ hatası ve zaman aşımı dahil diğer her hatada "Bilimsel veri servisine ulaşılamadı." fırlatır. |
-| `getCached(path)` | Aynı yol için tek bir isteği paylaştırır; hata olursa önbellekten siler. |
-| `listScience(kind)` | Bir türün bütün kayıtlarını (özet görünüm, 100'lük sayfalar paralel) çekip yerel verinin üzerine birleştirir; API başarısız olursa yalnız yerel veriyi döner. |
-| `localFallback(kind, id)` | Yerel verideki kaydı ya da listeyi döner; parça yüklenemezse `undefined` döner. |
-| `useScience(kind, id)` | Tek bir kaydı (`id` verilirse) ya da bütün listeyi veren kanca: yerel veri yüklenince önce o çizilir, API yanıtı gelince yerini alır; `error` yalnız iki kaynakta da kayıt yoksa dolar ve `notFound` o zaman API'nin kaydı tanımadığını (404) servisin ulaşılamaz olmasından ayırır; `retry()` isteği yeniden başlatır. |
-| `formatScience(value, unit)` | Ölçülen değeri Türkçe gösterimle (7 anlamlı basamak) ve birimiyle yazar; değer yoksa `—` döner. |
+| `sessionUser` | Girişli kullanıcının kimliği ya da `null`. |
+| `startSession` | Girişin yanıtını not eder. |
+| `clearSession` | Sunucu oturumu bitirdikten sonra bu tarayıcıda da unutur. Çıkış için `signOut` kullanılır. |
+| `sessionFetch` | Çerezli, gerektiğinde oturumu yenileyen `fetchJson`. |
+| `signOut` | Sunucuda ve bu tarayıcıda oturumu kapatır; sunucuya ulaşılamadıysa `false`. |
+| `onSessionChange(listener)` | Bu sekmede giriş ya da çıkış olunca (`element:session`) ve başka sekme notu değiştirince ya da depoyu temizleyince (`storage`) `listener`'ı çağırır; aboneliği bırakan fonksiyonu döner. |
 
 ### `web-app/src/services/useLearning.ts`
 Öğrenenin defteri: keşfedilen bileşikleri ve tamamlanan rotaları kullanıcıya (ya da misafire) göre localStorage'da tutar, oturum açıkken her değişikliği hesapla eşitler.
@@ -511,7 +362,7 @@ Herkese açık bilim API'sinin (`/api/v2`) istemcisi; servis ulaşılamazsa kay�
 | `parseRaw(value)` | Ham JSON'u doğrulanmış ilerlemeye çevirir; bozuksa boş ilerleme döner. |
 | `persist(user, progress)` | İlerlemeyi doğrulayıp yazar ve bütün kanca örneklerine haber verir; localStorage yazamazsa belleğe koyar ve `false` döner. |
 | `forgetLearning(user)` | Hesap silindikten sonra o kullanıcının ilerlemesini bu cihazdan siler. |
-| `useLearning()` | Defter kancası: ilerlemeyi depodan okur; kullanıcı girişliyse her değişiklikte `fetchJson` ile `PUT /auth/learning` atar (12 sn zaman aşımı), sunucunun kopyasını birleştirip geri yazar, 401'de oturumu kapatır; `progress`, `user`, `syncState`, `status`, `save`, `retry`, `guest` ve `importGuest` döner. |
+| `useLearning()` | Defter kancası: ilerlemeyi depodan okur; kullanıcı girişliyse her değişiklikte `sessionFetch` ile `PUT /auth/learning` atar (12 sn zaman aşımı; süresi dolan oturum önce yenilenir), sunucunun kopyasını birleştirip geri yazar; `progress`, `user`, `syncState`, `status`, `save`, `retry`, `guest` ve `importGuest` döner. |
 | `sync()` (`useLearning` içinde) | Tek bir eşitleme turu: ilerlemeyi gönderir, yanıtı mevcut kayıtla birleştirir, fark varsa saklar, `progress_saved` tanılama olayını yazar ve durumu "synced" yapar; HTTP hatası ya da JSON gövdesiz yanıt "failed", zaman aşımı (`isTimeout`) "timedOut" olur; bileşen kalktıysa ya da bu arada oturum değiştiyse sonucu yok sayar. |
 | `save(next)` (`useLearning` dönüşü) | Yeni ilerlemeyi saklar; yalnız belleğe yazılabildiyse durumu "memoryOnly" yapar. |
 | `retry()` (`useLearning` dönüşü) | İlerlemeyi hesaba yeniden göndermek için eşitlemeyi tekrar başlatır. |
@@ -699,7 +550,7 @@ Oturumu kapatma işleyicisini veren kanca.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `useSignOut()` | Çağrıldığında oturumu temizleyen (`clearSession`), oturum bayrağını kapatan ve ana sayfaya giden bir işlev döner. |
+| `useSignOut()` | Çağrıldığında `signOut` ile oturumu sunucuda ve tarayıcıda kapatan, oturum bayrağını kapatıp ana sayfaya giden bir işlev döner; sunucuya ulaşılamadıysa oturumun en geç 15 dakikada kendiliğinden kapanacağını söyleyen bir uyarı gösterir. |
 
 ### `web-app/src/pages/Landing.tsx`
 Herkese açık giriş sayfası (`/`, tembel değil, hemen yüklenir): kahraman alanı, kapsam rakamları, dört ürün alanı zikzak düzende ve kapanış çağrısı.
@@ -876,7 +727,7 @@ E-posta ve şifreyle giriş; başarıda `?returnTo` adresine (yalnız aynı kök
 | Fonksiyon | Ne yapar |
 |---|---|
 | `Login()` | Kimlik yeteneklerini yükler; e-posta, şifre ve CAPTCHA alanlı formu, şifre kurtarma açıksa "Şifremi unuttum" bağlantısını, kapalıysa e-postasız beta notunu ve `returnTo` korunarak kayıt bağlantısını çizer. |
-| `handleSubmit(event)` (`Login` içinde) | CAPTCHA yapılandırılmışsa jeton ister, girişi dener, jeton gelirse oturum bayrağını açıp güvenli geri dönüş adresine gider; hatada `loginError`'ın Türkçe mesajını gösterir ve CAPTCHA bileşenini yeniden kurar (sunucu jetonu başarısız denemede harcadığı için). |
+| `handleSubmit(event)` (`Login` içinde) | CAPTCHA yapılandırılmışsa jeton ister, girişi dener, başarılıysa oturum bayrağını açıp güvenli geri dönüş adresine gider; hatada `loginError`'ın Türkçe mesajını gösterir ve CAPTCHA bileşenini yeniden kurar (sunucu jetonu başarısız denemede harcadığı için). |
 
 ### `web-app/src/pages/Market.tsx`
 `/market`: sanal KREDI fiyat masası; hareketli elementler şeridi ve sıralanabilir fiyat tahtası elementi seçer, fiyat kartı canlı fiyatları alış bağlantısı ve satış formuyla gösterir, kasa varlıkları listeler.
@@ -911,7 +762,7 @@ Hesap açma; CAPTCHA yoksa doğrudan giriş yapıp `?returnTo` adresine döner (
 | `Register()` | Fayda listesini, ad, soyad, e-posta, şifre ve şifre tekrarı alanlarını, CAPTCHA'yı ve `returnTo` korunarak giriş bağlantısını çizer. |
 | `handleChange(event)` (`Register` içinde) | Değişen alanı forma yazar; şifre alanlarından biri değişince eşleşmeme uyarısını kaldırır. |
 | `goToLogin()` (`Register` içinde) | "Hesap oluştu" mesajını gösterip 1,2 sn sonra giriş sayfasına gider. |
-| `handleSubmit(event)` (`Register` içinde) | Şifre eşleşmesini ve gerekiyorsa CAPTCHA jetonunu kontrol eder, hesabı açar; CAPTCHA yoksa hemen giriş yapıp güvenli geri dönüş adresine gider; otomatik giriş reddedilirse nedenini (`loginError`) "Hesap oluştu, oturum açılamadı" uyarısında "Giriş yap" bağlantısıyla gösterir ve formu kilitler (hesap zaten var); jeton gelmezse ya da CAPTCHA varsa giriş sayfasına yönlendirir; hesap açılamazsa sunucunun mesajını `apiError` ile gösterir (Identity kodları Türkçe: "Bu e-posta zaten kayıtlı."). |
+| `handleSubmit(event)` (`Register` içinde) | Şifre eşleşmesini ve gerekiyorsa CAPTCHA jetonunu kontrol eder, hesabı açar; CAPTCHA yoksa hemen giriş yapıp güvenli geri dönüş adresine gider; otomatik giriş reddedilirse nedenini (`loginError`) "Hesap oluştu, oturum açılamadı" uyarısında "Giriş yap" bağlantısıyla gösterir ve formu kilitler (hesap zaten var); CAPTCHA varsa giriş sayfasına yönlendirir; hesap açılamazsa sunucunun mesajını `apiError` ile gösterir (Identity kodları Türkçe: "Bu e-posta zaten kayıtlı."). |
 
 ### `web-app/src/pages/Settings.tsx`
 `/settings`: hesap ayarları; profil, e-posta doğrulama, şifre, anahtarlar, veri dışa aktarma ve hesap silme.
@@ -1867,7 +1718,7 @@ identity servisinin hesap uçlarına (`/auth/profile`, `/auth/delete` …) giden
 |---|---|
 | `loginError(error)` | Başarısız girişin Türkçe metnini seçer: 401 "E-posta veya şifre yanlış.", 429 hesap kilidinde "Çok fazla hatalı deneme…", ağ geçidi hız sınırında "Çok fazla istek. Birkaç saniye sonra yeniden dene.", diğer sunucu yanıtlarında `apiError`; ağ hatası (`TypeError`) ve zaman aşımı (`isTimeout`) "Servise ulaşılamadı…", başka bir `Error` kendi cümlesi (ör. kapalı tarayıcı depolaması). Giriş ve kayıt sayfaları kullanır. |
 | `messageOf(ok, status, data)` | Sunucunun cümlesini bulur: başarıda gövdedeki `message`, hatada `apiError`'un hata gövdesinden çıkardığı metin. |
-| `accountRequest(path, { method, body, auth, timeoutMs, signal })` | `fetchJson` ile oturum belirteciyle (varsayılan) 15 sn zaman aşımlı istek atar; HTTP hatasını `ok: false` ile çözer, geçerli belirteç için 401 gelirse oturumu kapatır; ağ hatası, zaman aşımı ve iptalde reddeder. |
+| `accountRequest(path, { method, body, auth, timeoutMs, signal })` | 15 sn zaman aşımlı istek atar: `auth` (varsayılan) iken `sessionFetch` ile oturum çerezleriyle, değilse (kurtarma bağlantıları) düz `fetchJson` ile. HTTP hatasını `ok: false` ile çözer; buraya ulaşan 401 oturumun bittiği anlamına gelir (yenileme reddedildiyse oturum zaten silinmiştir); ağ hatası, zaman aşımı ve iptalde reddeder. |
 | `useAccountAction()` | Bir hesap formu ya da düğmesi için `busy`, `result`, `run` ve `clear` döndürür. |
 | `run(path, body, { auth, fallback })` | Uca POST atar, meşgul durumunu izler ve sonucu (sunucu mesajı ya da yedek metin, ağ hatasında "Servise ulaşılamadı…") satır içi bildirim için saklar; yanıtı ya da `null` döner. |
 
@@ -1940,12 +1791,12 @@ Hesabın API anahtarları paneli: anahtar üretme (bir kez gösterilir, açılan
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `ApiKeysPanel({ onDashboardKeyChange })` | Açıklama formunu, yeni anahtar kutusunu, hata kutusunu ve anahtar listesini çizer; yeni anahtar saniyede 5 istek (`NEW_KEY_TPS`) iznidir. |
+| `ApiKeysPanel()` | Açıklama formunu, yeni anahtar kutusunu, hata kutusunu ve anahtar listesini çizer; yeni anahtar saniyede 5 istek (`NEW_KEY_TPS`) iznidir. |
 | `reload()` | `apiKeyService.list()` ile anahtarları yükler; başarıda `ready`, hatada `error` durumuna geçer. |
-| `generate(event)` | Açıklamayla yeni anahtar üretir ve gösterir; tarayıcıda henüz panel anahtarı yoksa `apiKeyService.adoptDashboardKey` bunu panel anahtarı yapar ve `onDashboardKeyChange` çağrılır, sonra liste yenilenir. |
-| `revoke(key)` | Anahtarı iptal eder (hatada bildirim gösterip reddeder, böylece onay penceresi açık kalır); iptal edilen anahtar bu tarayıcının panel anahtarıysa `apiKeyService.forgetDashboardKey` onu siler ve haber verilir, sonra liste yenilenir. |
+| `generate(event)` | Açıklamayla yeni anahtar üretir ve gösterir, sonra listeyi yeniler. Anahtar tarayıcıda saklanmaz. |
+| `revoke(key)` | Anahtarı iptal eder (hatada bildirim gösterip reddeder, böylece onay penceresi açık kalır); başarıda listeyi yeniler. |
 | `FreshKey({ value })` | Yeni üretilen anahtarı ilk 8 karakteri dışında maskeli gösterir; göz düğmesiyle açılır, kopyalanır ve "yalnız şimdi gösterilir" uyarısı taşır. |
-| `KeyList({ state, onRetry, onRevoke })` | Yüklenirken iskelet, hatada "Yeniden dene", boşken not, doluyken açıklama, "Web paneli"/"İptal edildi" rozetleri, maske ve TPS ile listeyi çizer; etkin anahtarlara onaylı "İptal et" düğmesi koyar. |
+| `KeyList({ state, onRetry, onRevoke })` | Yüklenirken iskelet, hatada "Yeniden dene", boşken not, doluyken açıklama, "Eski web anahtarı, iptal edebilirsin" (etkin bir `Web Dashboard Key` için) ve "İptal edildi" rozetleri, maske ve TPS ile listeyi çizer; etkin anahtarlara onaylı "İptal et" düğmesi koyar. |
 
 ### `web-app/src/components/commerce/cart.ts`
 Mağazanın gram sepeti; React durumu esastır, `localStorage`'a (`elementapi:elementalCart`) yalnız tek bir effect yazar.
@@ -2158,9 +2009,9 @@ Bir v2 istemcisinin bilmesi gereken altı kural.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `keyHint(path, keyed, hasKey)` | Seçili isteğin anahtar isteyip istemediğini ve anahtarın nereden geldiğini açıklayan ipucunu üretir (bilimsel API açık; anahtarsızsa hesap sayfası bağlantısı). |
+| `keyHint(path, keyed, signedIn)` | Seçili isteğin anahtar isteyip istemediğini açıklayan ipucunu üretir: bilimsel API açık; girişliyse istek burada oturumla gider ama kendi kodunda anahtar gerekir; değilse hesap sayfası bağlantısı. |
 | `ApiPlayground()` | Bilimsel v2 ve (hesaplar açıksa) v1 simülasyon isteklerini gruplu seçim listesinde sunar, "Demir"/"Su" hızlı örneklerini, "Aynı ETag ile sor" ve "İsteği gönder" düğmelerini, kod örneklerini ve `ResponsePanel`'i gösterir. |
-| `run(target, extraHeaders)` | Gönderimi `api_example_run` olarak izler (`track`); v1 yolundaysa ve tarayıcıda anahtar varsa `X-API-Key` ekleyip isteği gönderir. |
+| `run(target, extraHeaders)` | Gönderimi `api_example_run` olarak izler (`track`) ve isteği gönderir; girişli ziyaretçinin v1 isteği oturum çereziyle gider. |
 | `runPreset(target)` | Seçimi hızlı örneğe çevirip hemen gönderir. |
 
 ### `web-app/src/components/developer/DocsToc.tsx`
@@ -2258,7 +2109,7 @@ Tezgâhlar için API'ye GET isteği atan hook (`ApiResponse` türünü de dışa
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `requestApi(path, headers, signal)` | İsteği `fetchJson` ile önbelleksiz ve 10 sn zaman aşımıyla atar; durum, ETag, `playgroundView` ile hazırlanmış gövde ve süreyle yanıt sonucu döner; zaman aşımında "10 saniye içinde yanıt gelmedi.", ağ hatasında "Sunucuya ulaşılamadı." der, iptalde `null` döner. |
+| `requestApi(path, headers, signal)` | İsteği (v1 yolunda ve girişliyse `sessionFetch`, değilse `fetchJson` ile) önbelleksiz ve 10 sn zaman aşımıyla atar; durum, ETag, `playgroundView` ile hazırlanmış gövde ve süreyle yanıt sonucu döner; zaman aşımında "10 saniye içinde yanıt gelmedi.", ağ hatasında "Sunucuya ulaşılamadı." der, iptalde `null` döner. |
 | `useApiRequest(initialPath)` | Açılışta `initialPath`'i yükler, `response`, `error`, `pending` ve `send` döndürür; yeni istek gelirken son yanıt görünür kalır, bileşen kalkınca uçuştaki istek iptal edilir. |
 | `start(path, headers)` | Uçuştaki isteği iptal edip yenisini başlatır; yalnız en son isteğin sonucunu duruma yazar. |
 | `send(path, headers)` | Beklemede durumunu açıp `start`'ı çağırır. |
@@ -2476,14 +2327,14 @@ Birim testleri `tests/*.test.mjs` altındaki 24 dosyadır ve Node'un yerleşik t
 - Kabuk, gezinme, tasarım yardımcıları: `product-nav.test.mjs` (birincil menünün atlas → lab → defter sırası, görünür API kısayolu, demonun "Daha fazla"nın sonunda olması, `/stack` → `/hakkinda`), `ui-lib.test.mjs` (Türkçe katlama, formül parçalama, tr-TR sayı biçimleri, işaretli kredi değişimi ve verilen saat diliminde tarih-saat, detay rotalarında etkin menü öğesi), `product-chrome.test.mjs` (başvuru sayfalarının ortak çerçevesi ve eski sınıfların yokluğu; KREDI şeridinin "gerçek para" uyarısı ve bütün ticaret rotalarını ve demoyu sarması).
 - İçerik sayfaları: `product-landing-css.test.mjs` (adı eskidir, artık CSS denetlemez: açılış sloganı, kristal görsel, WebSite JSON-LD, sayıların `coverage.json`'dan okunması, jeton kullanımı ve API örneğinin paketteki Fe kaydıyla eşleşmesi), `about-page.test.mjs` (tasarım sistemi, SEO yolu, açıklanan her sayfaya bağlantı, dürüst sınırlar), `guide-cards.test.mjs` (el kitabının laboratuvar, oyun ve deftere derin bağlantıları, hesaplar kapalıyken hesap sayfasına göndermemesi, laboratuvarı bugünkü hâliyle anlatması; sözlükte benzersiz bağlantılar, Türkçe alfabe sırası ve hesaplar kapalıyken `/demo`'ya yönlendirme).
 - Geliştirici sayfaları (`docs-auth-chrome.test.mjs`): deneme alanında 304'ün not olarak gösterilmesi, açık API için anahtarsız, v1 için anahtarı ortam değişkeninden okuyan kod örnekleri, durum kodu tonları, `lib/http.ts` çekirdeği (`abortAfter`'ın zaman aşımında `TimeoutError` vermesi ve çağıranın iptalini iletmesi; `fetchJson`'un JSON gönderip okuması, düz metin hata gövdesini `text`'te tutması ve zaman aşımında `isTimeout`'un tanıdığı hatayla reddetmesi), JSON renklendirmesinin işaretlemeyi kaçırması, API sayfalarının SEO'su, CodeBlock kullanımı, korunan bağlantılar ve deneme sayacı.
-- Hesap, güvenlik, gizlilik: `safe-return-to.test.mjs` (`returnTo`'nun yalnız aynı kökenli yolu kabul etmesi), `captcha-config.test.mjs` (Turnstile'ın `VITE_CAPTCHA_SITE_KEY`'e bağlı, açık temalı olması, giriş ve kaydın `captchaToken` göndermesi ve sunucu captcha beklerken uyarması), `feedback-void-chrome.test.mjs` (tanılamanın onaydan önce hiçbir şey yazmaması, onay geri alınınca silinmesi, e-posta gibi serbest metni saklamaması; geri bildirim sayfasının ağ çağrısı yapmayıp yalnız JSON indirmesi).
+- Hesap, güvenlik, gizlilik: `session.test.mjs` (oturum: eski `token` ve `apiKey` anahtarlarının silinmesi, notta kimlik bilgisi olmaması, isteklerin çerezle ve `Authorization` başlıksız gitmesi, bitmeye yakın token'ın önceden ve 401'in bir kez yenilenmesi, bir istek için iki kez yenilenmemesi, sekmedeki eşzamanlı yenilemelerin tek isteği paylaşması, başka sekmenin yenilemesinin kullanılması, yenileme 401'inde oturumun silinmesi ama ağ hatasında kalması, çıkışın notu hemen silip sunucuya ulaşılamadığını bildirmesi), `safe-return-to.test.mjs` (`returnTo`'nun yalnız aynı kökenli yolu kabul etmesi), `captcha-config.test.mjs` (Turnstile'ın `VITE_CAPTCHA_SITE_KEY`'e bağlı, açık temalı olması, giriş ve kaydın `captchaToken` göndermesi ve sunucu captcha beklerken uyarması), `feedback-void-chrome.test.mjs` (tanılamanın onaydan önce hiçbir şey yazmaması, onay geri alınınca silinmesi, e-posta gibi serbest metni saklamaması; geri bildirim sayfasının ağ çağrısı yapmayıp yalnız JSON indirmesi).
 - KREDI demosu: `commerce-model.test.mjs` (fiyat panosu sıralama ve süzme, işaretli Türkçe yüzdeler, ürün tanımları, varlık değerinin bid × çarpan olması ve imkânsız satışın engellenmesi, saga durumundan ilerleme ve rozet tonu, iptalin yalnız kargodan önceki iki durumda sunulması, "geç kaldın" yanıtının (409 `ORDER_NOT_CANCELLABLE`) diğer hatalardan ayrılması ve iptal edilen siparişin kendi satırına yazılması, defter türlerinin Türkçe adları, alış satırının bileşiğini siparişten alması ve satışın slug notu, yeni defter satırlarının üste bir kez eklenmesi ve ortak satır yoksa listenin baştan kurulması, eski sayfanın tekrarsız eklenmesi, sepette ask × çarpan fiyatı ve stok aşımı, anahtar maskeleme ve yalnız https webhook adresi), `demo-vitrin-chrome.test.mjs` (demo sayfasının sanal kredi olduğunu açıkça söylemesi ve bağlantıları, ticaret sayfalarının tek PageHeader'lı ortak çerçevesi, SEO yolları, hesap sayfasının `noindex` olması, eski CSS ve satır içi stil olmaması). `price-stream.test.mjs` canlı fiyat akışını tarayıcı olmadan dener (sahte `EventSource`, elle ilerletilen zamanlayıcılar): kare yalnız adı geçen satırların fiyat alanlarını değiştirir ve hiçbir satır geçmiyorsa aynı listeyi döner; bozuk kalem atılır, kare olmayan metin `null` olur; bütün aboneler tek bağlantıyı paylaşır ve son abone ayrılınca bağlantı kapanır; akış `ready` gelince canlı sayılır ve her kare her aboneye gider; tarayıcı kopan bağlantıyı yeniden kurarken ikinci bağlantı açılmaz; sunucu reddedince 10, 30, 60 sn bekleyip yeniden denenir; 45 sn sessiz kalan bağlantı bırakılır; gizli sekmede bağlantı kapanır, sekme görününce açılır; `EventSource` yoksa akış hiç canlı olmaz ve sayfalar yoklamayı sürdürür.
 - SEO (`seo-static.test.mjs`): `robots.txt` ve `sitemap.xml`'deki `__SITE_URL__` yer tutucusu ve kapalı yollar, `index.html`'deki Open Graph, Twitter ve JSON-LD etiketleri, `og.jpg`, `index.html`'deki `theme-color`'ın tuval rengi (`#f9fafb`) olması, giriş ve hesap sayfalarında `noindex`.
 
 Tarayıcı testleri Playwright ile üç yapılandırmada koşar:
 
 - `playwright.config.ts` → `e2e/`: masaüstü (1365×900) ve telefon (390×844, dokunmatik) Chromium projeleri, 2 işçi. `PLAYWRIGHT_BASE_URL` yoksa iki sunucu açar: `dotnet run` ile science-service (`127.0.0.1:5080`, .NET 10 SDK gerekir) ve hesaplar kapalı, bilim API'si 5080'e bağlı Vite (`127.0.0.1:5173`). `atlas-lab-notebook.spec.ts` tablo, laboratuvar ve defterin açıldığını; `periodic.spec.ts` "demir" + Enter'ın tam sayfa yüklemeden `/element/fe` açtığını ve aile çipinin kartları daralttığını; `record-detail.spec.ts` Fe kaydının başlık, temel değerler ve `fe-26.json` indirmesini, H₂O formülünü ve `/element/zz` için bulunamadı hâlini; `lab.spec.ts` yalnız klavyeyle suyun keşfedilip deftere düştüğünü, dedektifin `?element=fe` ile demiri açıp "Pas geç" ile başka vakaya geçtiğini ve formül oyununda "Başka kayıt"ın bileşiği değiştirdiğini; `system-guide.spec.ts` kılavuz aramasının `consumeSagaEvents` satırına derin bağlantıyla gittiğini; `accounts-off.spec.ts` `/market`'in hesap kapalı sayfası gösterdiğini ve `/`, `/periodic`, `/lab`, `/kilavuz` sayfalarının 390 px'te yatay taşmadığını; `auth-smoke.spec.ts` `/login`'in her iki derlemede çökmediğini denetler.
-- `playwright.auth.config.ts` → `e2e-auth/account.spec.ts`: hesaplar açık, `VITE_API_BASE_URL=/api/v1` ile Vite `127.0.0.1:5174`'te açılır; arka uç yoktur, her `/api/v1` çağrısını identity-service biçiminde bellekteki bir sahte yanıtlar, beklenmeyen çağrı testi düşürür. Kayıtta doğrulama hatalarının isteği engellediğini ve alınmış e-postanın Identity gövdesinden (`DuplicateUserName`, `DuplicateEmail`) tek bir "Bu e-posta zaten kayıtlı." cümlesiyle reddedildiğini, başarılı kaydın giriş yapıp aynı kökenli `returnTo` ile ayarlara gittiğini, yanlış şifrenin reddedildiğini, girişte hesap menüsünün çıktığını ve site dışı `returnTo`'nun yok sayıldığını, çıkışın oturumu sildiğini ve kapanan menünün odağı yeni sayfanın `#main-content`'ine bıraktığını denetler; telefonda menü, tembel sayfa yüklenirken açılsa da kendiliğinden kapanmaz.
+- `playwright.auth.config.ts` → `e2e-auth/account.spec.ts`: hesaplar açık, `VITE_API_BASE_URL=/api/v1` ile Vite `127.0.0.1:5174`'te açılır; arka uç yoktur, her `/api/v1` çağrısını identity-service biçiminde bellekteki bir sahte yanıtlar, beklenmeyen çağrı testi düşürür. Sahte, girişte `element_session` httpOnly çerezini kurar, oturumu yalnız bu çerezden tanır ve `Authorization` başlığı taşıyan her isteği hata sayar. Kayıtta doğrulama hatalarının isteği engellediğini ve alınmış e-postanın Identity gövdesinden (`DuplicateUserName`, `DuplicateEmail`) tek bir "Bu e-posta zaten kayıtlı." cümlesiyle reddedildiğini, başarılı kaydın giriş yapıp aynı kökenli `returnTo` ile ayarlara gittiğini, yanlış şifrenin reddedildiğini, girişte hesap menüsünün çıktığını ve site dışı `returnTo`'nun yok sayıldığını, çıkışın `POST /auth/session/logout` attığını, oturum notunu ve çerezi sildiğini ve kapanan menünün odağı yeni sayfanın `#main-content`'ine bıraktığını denetler; telefonda menü, tembel sayfa yüklenirken açılsa da kendiliğinden kapanmaz.
 - `playwright.live.config.ts` → `e2e-live/commerce-journey.spec.ts`: çalışan Docker platformuna (`WEB_BASE`, gateway 5000) karşı tek yolculuk: arayüzden yeni hesap, 10.000 KREDI hoş geldin bakiyesi, `/shop`'ta 1 g altın siparişi (202), saga "Teslim" olunca kasada altın ve düşen bakiye, `/market`'te geri satış ve cüzdanın satış tutarı kadar artması. Tek işçi, yeniden deneme yok; her koşuda gerçek bir hesap açar (rastgele `@example.test` adresi, şifre loglanmaz).
 
 Çalıştırma:

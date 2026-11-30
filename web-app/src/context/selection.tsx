@@ -10,7 +10,7 @@ import { ACCOUNTS_ENABLED } from "../config";
 import { usePolling } from "../hooks/usePolling";
 import { readStorage, writeStorage } from "../lib/storage";
 import { STATIC_ELEMENTS } from "../services/elementData";
-import { onSessionChange, tokenUser } from "../services/session";
+import { onSessionChange, sessionUser } from "../services/webSession";
 
 const SELECTED_SYMBOL_KEY = "elementapi:selectedSymbol";
 const FALLBACK_SYMBOL = "AU";
@@ -36,7 +36,7 @@ function isKnownSymbol(symbol: string): boolean {
 }
 
 function hasSession(): boolean {
-  return ACCOUNTS_ENABLED && tokenUser() !== null;
+  return ACCOUNTS_ENABLED && sessionUser() !== null;
 }
 
 /**

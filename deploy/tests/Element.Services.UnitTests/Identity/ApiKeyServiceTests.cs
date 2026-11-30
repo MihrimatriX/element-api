@@ -36,6 +36,8 @@ public class ApiKeyServiceTests
             Revoked.AddRange(keyHashes);
             return Task.CompletedTask;
         }
+
+        public Task MarkSessionsEndedAsync(IReadOnlyCollection<Guid> sessionIds) => Task.CompletedTask;
     }
 
     private static async Task<(string RawKey, ApiKey Key)> StoreKeyAsync(IdentityAppDbContext db, Guid userId, DateTime? createdAt = null)

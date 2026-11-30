@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Element.Services.Identity.Infrastructure.Persistence;
 
 /// <summary>
-/// EF Core context of the identity database: the ASP.NET Identity tables, API keys, webhook subscriptions,
-/// account erasures and the MassTransit outbox that carries <c>UserDeletedEvent</c>.
+/// EF Core context of the identity database: the ASP.NET Identity tables, API keys, web sessions, webhook
+/// subscriptions, account erasures and the MassTransit outbox that carries <c>UserDeletedEvent</c>.
 /// </summary>
 public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
@@ -19,6 +19,9 @@ public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     /// <summary>Issued API keys (hashes only).</summary>
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
+    /// <summary>Open web sessions (refresh token hashes only).</summary>
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
 
     /// <summary>Webhook endpoints registered by users.</summary>
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
@@ -39,6 +42,24 @@ public class IdentityAppDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(e => e.Description).HasMaxLength(200);
 
             entity.HasIndex(e => e.KeyHash).IsUnique();
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserSession>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.PreviousTokenHash).HasMaxLength(64);
+
+            // A renewal looks the session up by the token it was sent: the current one or the one before it.
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            entity.HasIndex(e => e.PreviousTokenHash);
+            entity.HasIndex(e => e.UserId);
 
             entity.HasOne<ApplicationUser>()
                 .WithMany()

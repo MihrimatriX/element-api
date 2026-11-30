@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Element.Gateway.Middleware;
+using Element.Gateway.Middleware.Sessions;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -20,6 +21,9 @@ public class TrustedHeaderTests
 {
     private const string ConfiguredInternalKey = "gateway-internal-key";
 
+    // These tests are about API keys: a reader without a secret accepts no session token.
+    private static readonly SessionTokenReader NoSessions = new(new ConfigurationBuilder().Build());
+
     [Fact]
     public async Task ClientSuppliedTrustHeaders_AreStripped_OnRoutesWithoutApiKey()
     {
@@ -28,7 +32,8 @@ public class TrustedHeaderTests
             ctx => { forwarded = ctx.Request.Headers; return Task.CompletedTask; },
             Mock.Of<IConnectionMultiplexer>(),
             Mock.Of<IHttpClientFactory>(),
-            new ConfigurationBuilder().Build());
+            new ConfigurationBuilder().Build(),
+            NoSessions);
 
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/stock/fe";
@@ -53,7 +58,8 @@ public class TrustedHeaderTests
             ctx => { forwarded = ctx.Request.Headers; return Task.CompletedTask; },
             GatewayHandlerTests.MultiplexerFor(GatewayHandlerTests.RedisWithCounter(1)),
             GatewayHandlerTests.IdentityFactory(owner),
-            ConfigWithInternalKey());
+            ConfigWithInternalKey(),
+            NoSessions);
 
         var context = ProtectedRequest();
         context.Request.Headers["X-API-Key"] = GatewayHandlerTests.ValidKey;
@@ -76,7 +82,8 @@ public class TrustedHeaderTests
             _ => { backendCalled = true; return Task.CompletedTask; },
             Mock.Of<IConnectionMultiplexer>(),
             Mock.Of<IHttpClientFactory>(),
-            ConfigWithInternalKey());
+            ConfigWithInternalKey(),
+            NoSessions);
 
         var context = ProtectedRequest();
         context.Request.Headers["X-User-Id"] = Guid.NewGuid().ToString();

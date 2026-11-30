@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { toast } from "@/components/ui/toast";
-import { clearSession, tokenUser } from "../../services/session";
+import { clearSession, sessionUser } from "../../services/webSession";
 import { forgetLearning } from "../../services/useLearning";
 import { useAccountAction } from "./accountApi";
 import { PasswordInput } from "./PasswordInput";
@@ -33,7 +33,7 @@ export function DeleteAccountSettings() {
     confirmation.trim().toLocaleUpperCase("tr-TR") === DELETE_PHRASE;
 
   async function deleteAccount() {
-    const user = tokenUser();
+    const user = sessionUser();
     const response = await run("/auth/delete", {
       password,
       confirmation: DELETE_PHRASE,

@@ -36,6 +36,20 @@ public class RateLimitPolicyTests
         policy.PartitionKey.Should().StartWith("register:");
     }
 
+    [Theory]
+    [InlineData("/api/v1/auth/session/refresh")]
+    [InlineData("/api/v1/auth/session/logout")]
+    public void Resolve_RenewingOrEndingASession_DoesNotUseUpTheSignInBucket(string path)
+    {
+        // Every signed-in browser behind one address renews its session every quarter of an hour;
+        // fifteen a minute would sign an office out. The refresh token cannot be guessed either.
+        var policy = RateLimitPolicy.Resolve(Request(HttpMethods.Post, path));
+
+        policy.PermitLimit.Should().Be(60);
+        policy.Window.Should().Be(TimeSpan.FromSeconds(10));
+        policy.PartitionKey.Should().StartWith("public:");
+    }
+
     [Fact]
     public void Resolve_PublicApi_IsSixtyPerTenSeconds()
     {

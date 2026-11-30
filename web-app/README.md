@@ -20,6 +20,7 @@ Kullanıcının gördüğü ürün budur; diğer servisler buna veri sağlar. Vi
 - `/docs`: bilimsel API başvurusu ve canlı deneme. Vite’de `/api/v2` istekleri science `:5080`’e gider; gateway gerekmez.
 - `/kilavuz`: sistem kılavuzu. `scripts/write-guide.mjs`, `docs/kilavuz/*.md` sayfalarını `src/data/guide.json` dosyasına çevirir. Bu dosya git’e girmez; `npm run dev`, `build` ve `test` öncesinde kendiliğinden yeniden üretilir.
 - `/market`, `/shop`, `/account`: kâğıt KREDI ile sanal ticaret; fiyatlar anketle güncellenir. Cüzdan istekleri gateway üzerinden wallet’a gider.
+- Oturum: tarayıcı hiçbir token ya da API anahtarı saklamaz. identity girişte iki httpOnly çerez kurar; istekler `credentials: "include"` ile gider ve `src/services/webSession.ts` süresi dolmak üzere olan oturumu sessizce yeniler. localStorage'da yalnız `elementapi:session` (kullanıcı kimliği ve bitiş zamanları) durur. Karar: `docs/adr/0009-web-session-in-httponly-cookies.md`.
 
 Uygulama statik bir SPA’dır. Docker imajındaki nginx bilinmeyen her yol için `index.html` döner, ayrıca `/health` ve `/info` sunar.
 
@@ -96,5 +97,7 @@ Konteyner açılırken `PUBLIC_SITE_URL`, `index.html`, `robots.txt` ve `sitemap
 | Docker sitede eski API adresi | `VITE_API_BASE_URL` imaja derleme anında gömülür; nginx `/api` sunmaz |
 | `/kilavuz` boş veya derlemede `guide.json` hatası | `docs/kilavuz/` sayfası beklenen kalıba uymuyor; `node scripts/write-guide.mjs` hatalı satırın numarasını yazar |
 | Cüzdan 502 | wallet `:5005` veya gateway’deki `me` rotası |
+| Giriş başarılı ama hesap sayfası 401 ya da hemen çıkış | Sayfa ile `VITE_API_BASE_URL` farklı sitelerde (ör. `localhost` ile `127.0.0.1`): `SameSite=Strict` çerez gönderilmez. İkisini aynı ana bilgisayar adıyla aç |
+| Değişiklik istekleri 403 | Sayfanın kökeni gateway'in `Cors:AllowedOrigins` / `PUBLIC_WEB_ORIGIN` listesinde değil |
 
 [← Ana README](../README.md) · [Servis kılavuzu](../docs/SERVIS-KILAVUZU.md)

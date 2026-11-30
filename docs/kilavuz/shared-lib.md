@@ -70,6 +70,20 @@ Gateway'in doğruladığı API anahtarı için Redis'te tuttuğu kaydın ve iden
 | `Active(userId, rateLimitTps)` | Gateway'in doğrulanmış anahtar için yazdığı değer: `active:<kullanıcı kimliği>:<saniyelik kota>`. |
 | `TryReadActive(entry, out userId, out rateLimitTps)` | `Active` ile yazılmış değeri okur. İptal işareti, boş değer, bozuk kimlik, sıfır ya da eksi kota ve başka her şey için `false` döner ve çağırana kullanıcı kimliği bırakmaz. |
 
+### `shared-lib/Sessions/WebSession.cs`
+Web oturumunun identity'nin verdiği ve gateway'in okuduğu biçimdeki tek tanımı (ADR 0009): iki çerez, iki tarafın uyması gereken token ayarları ve süresi dolmadan kapanan oturumun Redis işareti. İki ayrı kopya ayrışırsa ya web uygulaması dışarıda kalır ya da kapanan oturumlar çalışmaya devam eder.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `AccessCookieName`, `AccessCookiePath` (sabitler) | Erişim token'ının çerezi `element_session`, yolu `/api/v1` (bilim API'sine gitmez). |
+| `RefreshCookieName`, `RefreshCookiePath` (sabitler) | Yenileme token'ının çerezi `element_refresh`, yolu `/api/v1/auth/session` (yalnız yenileme ve çıkış uçlarına gider). |
+| `SessionIdClaim` (sabit) | Erişim token'ının ait olduğu oturumu söyleyen JWT iddiası: `session_id`. |
+| `DefaultIssuer`, `DefaultAudience` (sabitler) | Ayar yokken beklenen yayıncı (`ElementGateway`) ve hedef kitle (`ElementMicroservices`). |
+| `ClockSkew` | İmzalayan ve doğrulayan servisin saatleri arasında kabul edilen fark: 30 saniye. |
+| `EndedMark` (sabit) | Kapanan oturum için yazılan değer: `ended`. |
+| `EndedMarkRedisKey(sessionId)` | İşaretin Redis anahtarı: `session:<oturum kimliği>`. |
+| `EndedMarkLifetime(accessTokenLifetime)` | İşaretin ne kadar kalacağı: o oturumun bir erişim token'ı imza ve süre denetiminden geçebildiği sürece, artı bir dakika. |
+
 ### `shared-lib/Events/IntegrationEvents.cs`
 Sipariş, stok, ödeme, fiyat, desk satışı, stok düzeyi ve hesap silme olaylarının (`OrderSubmittedEvent` … `UserDeletedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir; `ElementPriceItem` de `ElementPricesChangedEvent` içindeki tek elementin fiyatıdır.
 
@@ -165,13 +179,14 @@ Proje dosyası: `Element.Shared.csproj` (paket bağımlılıkları). `README.md`
 | `RabbitMQ:Username` | `guest` | RabbitMQ kullanıcı adı. |
 | `RabbitMQ:Password` | `<yerel-varsayılan>`| RabbitMQ şifresi. |
 | `INTERNAL_API_KEY` | yok | Servisler arası iç anahtar; Production'da tanımlıysa en az 32 karakter olmalı, "ChangeMe" içermemeli ve geliştirme anahtarı olmamalıdır. |
-| `JwtSettings:Secret` | yok | JWT imza sırrı; Production'da `INTERNAL_API_KEY` ile aynı kurallarla denetlenir. |
+| `JwtSettings:Secret` | yok | JWT imza sırrı (identity imzalar, gateway web oturumunun token'ını doğrular); Production'da `INTERNAL_API_KEY` ile aynı kurallarla denetlenir. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Production'da sır denetimi açılır; Development'ta hata yanıtlarında hata mesajı gösterilir. |
 
 ## Testler
 
 - `deploy/tests/Element.Services.UnitTests/Element/ScientificCatalogTests.cs`: kimlik eşleştirme (Fe, FE, 26, fe-26), projeksiyonun null değerleri koruduğunu, hatalı sorguların 400 aldığını, sayfa bağlantılarının filtreleri koruduğunu, `include` ile özetin genişlediğini, ETag ile 304 döndüğünü ve `Cache-Control: public, max-age=3600` yazıldığını, `Page`/`PageSize` gibi farklı harf büyüklüklü anahtarlarla bile `next` bağlantısının geçerli kaldığını, Türkçe/ASCII aramanın çalıştığını ve filtrelerle birleştiğini, aspirin kaydının doğru olduğunu denetler.
 - `deploy/tests/Element.Services.UnitTests/Shared/ApiKeyCacheEntryTests.cs`: yazılan kaydın sahibi ve kotasıyla geri okunduğunu; iptal işaretinin, boş, eksik, fazla alanlı, tiresiz kimlikli, büyük harfli ya da eksi kotalı değerlerin kayıt sayılmadığını ve kullanıcı kimliği bırakmadığını; iptal işaretinin kayıttan ve gateway'in 5 saniyelik identity beklemesinden uzun yaşadığını; Redis anahtarının `apikey:` ön ekiyle özet olduğunu denetler.
+- `deploy/tests/Element.Services.UnitTests/Shared/WebSessionTests.cs`: çerez adlarını ve yollarını (yenileme çerezinin yalnız oturum uçlarına gittiğini), işaret anahtarının oturum kimliğiyle kurulduğunu ve işaretin oturumun her erişim token'ından uzun yaşadığını denetler.
 - `deploy/tests/Element.Services.UnitTests/Shipment/ShipmentRequestedConsumerTests.cs`: shared-lib olay tiplerini kullanan tüketiciyi denetler; catalog ve shipment olaylarının MassTransit zarfı (`messageId`, `messageType[0]`) `CatalogOutboxIntegrationTests` ve `ShipmentOutboxIntegrationTests` içinde gerçek RabbitMQ üzerinden doğrulanır.
 - Diğer parçalar (loglama, sağlık uçları, hata yakalama, veritabanı hazırlığı, RabbitMQ ayarı) servislerin entegrasyon testlerinde dolaylı olarak çalışır.
 

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useFallbackPolling } from "../hooks/usePolling";
 import { usePriceStream } from "../hooks/usePriceStream";
-import { readStorage } from "../lib/storage";
+import { sessionUser } from "../services/webSession";
 import {
   type ElementItem,
   STATIC_ELEMENTS,
@@ -88,11 +88,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated]);
 
   const refreshWallet = useCallback(async () => {
-    const token = readStorage("token");
-    const balance =
-      token && readStorage("apiKey") ? await fetchWalletBalance() : null;
+    const user = sessionUser();
+    const balance = user ? await fetchWalletBalance() : null;
     // A login or logout during the request makes this balance stale.
-    if (token === readStorage("token")) setWalletElx(balance);
+    if (user === sessionUser()) setWalletElx(balance);
   }, []);
 
   // selectedSymbol is validated against the static list, so the lookup only misses if live data drops it.

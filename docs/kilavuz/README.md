@@ -7,7 +7,7 @@
 | Ürün | Türkçe kimya atlası: 118 element, 214 bileşik, laboratuvar, öğrenme rotaları, defter ve açık bilim API'si (v2) |
 | Arayüz | `web-app`: React 19, TypeScript, Vite, Tailwind 4 |
 | Servisler | .NET 10 (gateway, identity, catalog, compound, shipment, notification, science), Node.js 22 (order), Java 21 + Spring Boot (wallet, inventory) |
-| Veri | PostgreSQL 16 (servis başına ayrı veritabanı), Redis 7 (gateway kotası ve doğrulanmış API anahtarı kaydı), depoda tutulan bilimsel JSON snapshot'ları |
+| Veri | PostgreSQL 16 (servis başına ayrı veritabanı), Redis 7 (gateway kotası, doğrulanmış API anahtarı kaydı ve kapanan oturum işaretleri), depoda tutulan bilimsel JSON snapshot'ları |
 | Mesajlaşma | RabbitMQ 4.4, MassTransit JSON zarfı; sipariş saga'sı, fiyat ve satış olayları |
 
 ## Ürün nedir?
@@ -20,7 +20,7 @@ Bilimsel veri çalışma anında internetten çekilmez. `deploy/scripts/refresh-
 
 ## Mimari
 
-Tarayıcı sayfayı web-app'ten alır, bütün API isteklerini ise tek kapıdan, gateway'den yapar. Gateway isteğin yoluna bakıp doğru servise iletir; korumalı rotalarda API anahtarını identity'ye sorar (cevabı Redis'te 30 saniye hatırlar; identity iptal edilen anahtarı orada işaretler) ve arka servise kullanıcı kimliğini (`X-User-Id`) ve iç servis anahtarını (`INTERNAL_API_KEY`) ekler. Servisler birbirine yalnız bu iç anahtarla ulaşır.
+Tarayıcı sayfayı web-app'ten alır, bütün API isteklerini ise tek kapıdan, gateway'den yapar. Gateway isteğin yoluna bakıp doğru servise iletir; başka siteden gelen değişiklik isteklerini durdurur, korumalı rotalarda API anahtarını identity'ye sorar (cevabı Redis'te 30 saniye hatırlar; identity iptal edilen anahtarı orada işaretler) ya da web oturumunun httpOnly erişim çerezini identity ile paylaştığı sırla kendisi doğrular (ADR 0009) ve arka servise kullanıcı kimliğini (`X-User-Id`) ve iç servis anahtarını (`INTERNAL_API_KEY`) ekler. Servisler birbirine yalnız bu iç anahtarla ulaşır.
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ flowchart LR
   identity & catalog & compound & order & wallet & inventory & shipment --> postgres
 ```
 
-Her servisin kendi veritabanı vardır ve başka bir servisin tablosuna dokunmaz. Servisler arası iş akışı RabbitMQ olaylarıyla yürür: olayı yayınlayan servis onu önce kendi veritabanına yazar (outbox), dinleyen servis aynı mesajı ikinci kez işlemez (`processed_messages`). Redis yalnız gateway'de, API anahtarı başına saniyelik kotayı saymak için kullanılır.
+Her servisin kendi veritabanı vardır ve başka bir servisin tablosuna dokunmaz. Servisler arası iş akışı RabbitMQ olaylarıyla yürür: olayı yayınlayan servis onu önce kendi veritabanına yazar (outbox), dinleyen servis aynı mesajı ikinci kez işlemez (`processed_messages`). Redis yalnız gateway'de kullanılır: API anahtarı ve oturumlu hesap başına saniyelik kotayı sayar, doğrulanmış anahtarları hatırlar ve identity'nin yazdığı iptal ve oturum kapandı işaretlerini tutar.
 
 Hesap silme de bir olaydır. identity-service hesabı silerken `UserDeletedEvent` yayınlar ve yaklaşık yarım saat sonra bir kez daha yayınlar; wallet cüzdanı ve defteri, shipment kargo kayıtlarını siler; order bitmemiş siparişleri durdurur ve bitmiş siparişleri siler. İkinci duyuru, silme anında süren bir siparişin sonradan yazdıklarını temizler (ayrıntı: [kimlik servisi](identity.md), [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md), [ADR 0008](../adr/0008-order-cancellation-is-a-failed-order.md)).
 

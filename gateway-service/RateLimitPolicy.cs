@@ -10,7 +10,9 @@ namespace Element.Gateway;
 /// Keep these numbers and the documentation in sync:
 ///   POST /api/v1/auth/register, password/forgot, email/send-verification → 5 / min (sign-up spam, mail bombing)
 ///   other POST /api/v1/auth/*  → 15 / min  (login; identity also locks an account after 5 failures / 15 min)
-///   everything else            → 60 / 10 s (anonymous traffic)
+///   everything else            → 60 / 10 s (anonymous traffic, and POST /api/v1/auth/session/*: renewing or
+///                                ending a session needs a 256-bit token, not a guessable password, and every
+///                                signed-in browser behind one address does it every quarter of an hour)
 /// On top of its window, GET /api/v1/market/stream is counted while it is open: 20 open streams per IP.
 /// The per-API-key Redis TPS limit is separate (see ApiKeyValidator).
 /// </summary>
@@ -18,6 +20,7 @@ public static class RateLimitPolicy
 {
     private const string RegisterPath = "/api/v1/auth/register";
     private const string AuthPathPrefix = "/api/v1/auth";
+    private const string SessionPathPrefix = "/api/v1/auth/session";
 
     // Anonymous endpoints that create accounts or send mail share the tight "register" bucket.
     private static readonly string[] RegisterBucketPaths =
@@ -84,7 +87,9 @@ public static class RateLimitPolicy
         if (IsRegisterBucketRequest(context.Request))
             return ($"register:{clientIp}", RegisterPermitLimit, RegisterWindow);
 
-        if (IsPost(context.Request) && context.Request.Path.StartsWithSegments(AuthPathPrefix))
+        if (IsPost(context.Request)
+            && context.Request.Path.StartsWithSegments(AuthPathPrefix)
+            && !context.Request.Path.StartsWithSegments(SessionPathPrefix))
             return ($"auth:{clientIp}", AuthPermitLimit, AuthWindow);
 
         return ($"public:{clientIp}", PublicPermitLimit, PublicWindow);
