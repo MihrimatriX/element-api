@@ -7,7 +7,7 @@
 | Ürün | Türkçe kimya atlası: 118 element, 214 bileşik, laboratuvar, öğrenme rotaları, defter ve açık bilim API'si (v2) |
 | Arayüz | `web-app`: React 19, TypeScript, Vite, Tailwind 4 |
 | Servisler | .NET 10 (gateway, identity, catalog, compound, shipment, notification, science), Node.js 22 (order), Java 21 + Spring Boot (wallet, inventory) |
-| Veri | PostgreSQL 16 (servis başına ayrı veritabanı), Redis 7 (yalnız gateway kotası), depoda tutulan bilimsel JSON snapshot'ları |
+| Veri | PostgreSQL 16 (servis başına ayrı veritabanı), Redis 7 (gateway kotası ve doğrulanmış API anahtarı kaydı), depoda tutulan bilimsel JSON snapshot'ları |
 | Mesajlaşma | RabbitMQ 4.4, MassTransit JSON zarfı; sipariş saga'sı, fiyat ve satış olayları |
 
 ## Ürün nedir?
@@ -20,7 +20,7 @@ Bilimsel veri çalışma anında internetten çekilmez. `deploy/scripts/refresh-
 
 ## Mimari
 
-Tarayıcı sayfayı web-app'ten alır, bütün API isteklerini ise tek kapıdan, gateway'den yapar. Gateway isteğin yoluna bakıp doğru servise iletir; korumalı rotalarda API anahtarını identity'ye sorar ve arka servise kullanıcı kimliğini (`X-User-Id`) ve iç servis anahtarını (`INTERNAL_API_KEY`) ekler. Servisler birbirine yalnız bu iç anahtarla ulaşır.
+Tarayıcı sayfayı web-app'ten alır, bütün API isteklerini ise tek kapıdan, gateway'den yapar. Gateway isteğin yoluna bakıp doğru servise iletir; korumalı rotalarda API anahtarını identity'ye sorar (cevabı Redis'te 30 saniye hatırlar; identity iptal edilen anahtarı orada işaretler) ve arka servise kullanıcı kimliğini (`X-User-Id`) ve iç servis anahtarını (`INTERNAL_API_KEY`) ekler. Servisler birbirine yalnız bu iç anahtarla ulaşır.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,8 @@ flowchart LR
 
   client -->|sayfa| web
   client -->|"/api/v1 · /api/v2"| gateway
-  gateway -.->|anahtar kotası| redis
+  gateway -.->|anahtar kotası ve kaydı| redis
+  identity -.->|iptal işareti| redis
   gateway --> identity["identity · 5001"]
   gateway --> catalog["catalog · 5002"]
   gateway --> compound["compound · 5007"]

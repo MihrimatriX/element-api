@@ -43,6 +43,11 @@ These processes exit in prod when `INTERNAL_API_KEY` is weak: order-service (`NO
 - [ ] Afterwards `rabbitmqctl list_queues name messages consumers` shows `shipment-user-deleted` with a consumer, and `rabbitmqctl list_bindings | grep UserDeletedEvent` lists `wallet-service`, `order-service-saga` and `shipment-user-deleted`.
 - [ ] Accounts deleted before this deploy were never announced. Their wallet, order and shipment rows stay until someone removes them by hand.
 
+## One-time: the gateway remembers API keys
+
+- [ ] First deploy that includes the API-key cache ([adr/0007](./adr/0007-api-key-cache-with-revoked-mark.md)): identity-service reads `RedisConnection` from compose and must reach the gateway's Redis. Deploy identity-service with or before the gateway. A new gateway in front of an old identity-service remembers keys that nobody marks, so a revoked key works for up to 30 more seconds.
+- [ ] Afterwards revoke a test key and send one more request with it: the answer is 401. A warning `Could not mark ... revoked API keys in Redis` in the identity-service log means it cannot reach Redis.
+
 ## Captcha / SMTP / DNS
 
 - [ ] Turnstile: [ops/TURNSTILE.md](./ops/TURNSTILE.md). Empty means off (OK for beta)
