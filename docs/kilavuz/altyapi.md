@@ -496,6 +496,13 @@ Testcontainers'ın yazdığı satırları (docker derleme çıktısı dahil) bel
 | `Log(logLevel, eventId, state, exception, formatter)` | Biçimlenmiş satırı (varsa istisna metniyle) saklar; 400 satırı aşınca en eskileri atar. |
 | `Tail(count)` | Saklanan son `count` satırı eskiden yeniye, satır satır döner. |
 
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/InboxConcurrencyAssert.cs`
+Bir servisin MassTransit inbox satırında PostgreSQL'in gerçekten değiştirdiği bir eşzamanlılık belirteci olduğunu denetleyen test yardımcısı. Inbox mesajı bir işlemde kaydeder, sonraki işlemde satırı yeniden okur; Entity Framework ise elindeki izlenen kopyayı geri verir. Çalışan bir belirteç yokken araya giren yeniden teslim fark edilmiyor, iki teslim de tüketiciyi çalıştırıyor ve her yanıt iki kez gidiyordu.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `RejectsTheStaleCopyAsync<TContext>(services)` | İki ayrı bağlamla bu sırayı oynatır (ilk teslim satırı ekler, yeniden teslim "işlendi" yapar, ilk teslim yazmaya devam eder) ve son yazmanın `DbUpdateConcurrencyException` vermesini bekler. |
+
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IntegrationTestContainers.cs`
 Test sınıfı başına geçici Postgres, Redis ve RabbitMQ konteynerlerini açan xUnit fixture'ı. Postgres ve RabbitMQ ayrıca sınıfa özel bir Docker ağına katılır; konteynerde çalışan servis (wallet-service) onlara compose'taki adlarıyla (`postgres`, `rabbitmq`) ulaşır.
 

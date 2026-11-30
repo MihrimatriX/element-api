@@ -32,7 +32,16 @@ public class ShipmentDbContext : DbContext
         shipment.ToTable("Shipments");
 
         // MassTransit transactional outbox/inbox (tables InboxState, OutboxMessage, OutboxState).
-        modelBuilder.AddInboxStateEntity();
+        // The inbox row needs a concurrency token that PostgreSQL really changes. MassTransit's own RowVersion
+        // is a bytea that stays NULL here, so a redelivery overlapping the first delivery was not noticed and
+        // both ran the consumer. xmin is the row's system version: the stale copy now fails and is retried.
+        modelBuilder.AddInboxStateEntity(inbox =>
+        {
+            if (Database.IsNpgsql())
+            {
+                inbox.Property<uint>("xmin").IsRowVersion();
+            }
+        });
         modelBuilder.AddOutboxMessageEntity();
         modelBuilder.AddOutboxStateEntity();
     }

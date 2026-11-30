@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Element.Services.IntegrationTests.Infrastructure;
 using Element.Services.Shipment.API;
+using Element.Services.Shipment.Infrastructure.Data;
 using Element.Shared.Events;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
@@ -9,8 +10,8 @@ namespace Element.Services.IntegrationTests;
 
 /// <summary>
 /// shipment-service against real Postgres and RabbitMQ (ADR 0003): concurrent and redelivered requests for one
-/// order open exactly one shipment and every reply carries its tracking number; the database refuses a shipped
-/// row without a tracking number.
+/// order open exactly one shipment and every reply carries its tracking number; a redelivery cannot slip past
+/// the inbox; the database refuses a shipped row without a tracking number.
 /// </summary>
 [Trait("Category", "Integration")]
 public class ShipmentOutboxIntegrationTests : IClassFixture<IntegrationTestContainers>
@@ -39,21 +40,24 @@ public class ShipmentOutboxIntegrationTests : IClassFixture<IntegrationTestConta
             BrokerSpy.PublishAsync(_containers, nameof(ShipmentRequestedEvent), request, messageId)));
 
         var replies = new List<JsonElement>();
+        // Wait for distinct replies, which is what the assertion below counts: the requests that lose the
+        // race for the unique index answer five seconds later (message retry), after the first copies.
         await BrokerSpy.UntilAsync(async () =>
         {
             replies.AddRange(await spy.DrainAsync());
-            return replies.Count >= messageIds.Count;
+            return ReplyIds(replies).Distinct().Count() >= messageIds.Count;
         }, Timeout, "one reply per distinct request message");
         await Task.Delay(TimeSpan.FromSeconds(3));
         replies.AddRange(await spy.DrainAsync());
 
         var stored = await ReadTrackingNumbersAsync(orderId);
         var trackingNumber = Assert.Single(stored);
-        // The outbox delivers at least once: when a broker redelivery races the first delivery, the same reply
-        // (same messageId) can reach the broker twice, and the saga drops it by that id (the catalog outbox test
-        // documents the same). What must hold is one distinct reply per distinct request. Counting raw copies
-        // failed once in a full run under heavy load (8 copies, ids not captured), so a failure now prints them.
-        var replyIds = replies.Select(reply => reply.GetProperty("messageId").GetString()).ToList();
+        // The outbox delivers at least once, so the same reply (same messageId) may reach the broker twice and
+        // the saga drops it by that id. What must hold is one distinct reply per distinct request: the
+        // redelivered copy must not be answered a second time. It was, about once in ten runs (6 distinct
+        // replies in 8 copies), until the inbox row got a concurrency token PostgreSQL really changes; see
+        // InboxRow_ChangedByARedelivery_RejectsTheStaleCopy. A failure prints the ids.
+        var replyIds = ReplyIds(replies);
         Assert.True(replyIds.Distinct().Count() == messageIds.Count,
             $"Expected {messageIds.Count} distinct replies, got {replyIds.Distinct().Count()} in {replyIds.Count} copies: {string.Join(", ", replyIds)}");
         Assert.All(replies, reply =>
@@ -62,6 +66,18 @@ public class ShipmentOutboxIntegrationTests : IClassFixture<IntegrationTestConta
             Assert.True(Guid.TryParse(reply.GetProperty("messageId").GetString(), out _));
             Assert.Equal(trackingNumber, reply.GetProperty("message").GetProperty("trackingNumber").GetString());
         });
+    }
+
+    /// <summary>The MassTransit message id of each captured reply, duplicates included.</summary>
+    private static List<string?> ReplyIds(IEnumerable<JsonElement> replies) =>
+        replies.Select(reply => reply.GetProperty("messageId").GetString()).ToList();
+
+    [Fact]
+    public async Task InboxRow_ChangedByARedelivery_RejectsTheStaleCopy()
+    {
+        await using var app = await StartShipmentAsync();
+
+        await InboxConcurrencyAssert.RejectsTheStaleCopyAsync<ShipmentDbContext>(app.Services);
     }
 
     [Fact]

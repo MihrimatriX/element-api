@@ -14,7 +14,8 @@ namespace Element.Services.IntegrationTests;
 
 /// <summary>
 /// catalog-service against real Postgres and RabbitMQ (ADR 0003): concurrent price nudges never lose an update,
-/// a price change and its event commit or roll back together, a redelivered message moves the price once,
+/// a price change and its event commit or roll back together, a redelivered message moves the price once
+/// (also when it overlaps the first delivery: the inbox row rejects the stale copy),
 /// the database rejects a non-positive price, and the outbox migration can run again on an existing database.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -93,6 +94,15 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         Assert.Single(events.Select(envelope => envelope.GetProperty("messageId").GetString()).Distinct());
         Assert.Equal(MarketMaker.NextLast(startPrice, 3m, Math.Max(stock, 3m), buy: false), (await ReadElementAsync("Ag")).Price);
         Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "InboxState" WHERE "MessageId" = @id""", messageId));
+    }
+
+    [Fact]
+    public async Task InboxRow_ChangedByARedelivery_RejectsTheStaleCopy()
+    {
+        await using var app = await StartCatalogAsync();
+
+        // Without this a sale redelivered while its first delivery was still running could move the price twice.
+        await InboxConcurrencyAssert.RejectsTheStaleCopyAsync<ElementDbContext>(app.Services);
     }
 
     [Fact]

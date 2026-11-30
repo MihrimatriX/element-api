@@ -25,6 +25,7 @@ Model aggregates and value objects where the service protects a rule that can be
 - **One use case = one database transaction.** Its boundary is visible in the application service (`TransactionTemplate`, `IDbContextTransaction`, `BEGIN … COMMIT`), not hidden on a listener.
 - **Lock the aggregate row first** (`SELECT … FOR UPDATE`), then read anything the decision depends on.
 - **Inbox:** record the delivery id (`processed_messages`) in the same transaction, so a redelivery is skipped and a rolled-back attempt is retried.
+  - In the .NET services the inbox is MassTransit's `InboxState` row, and on PostgreSQL its concurrency token is the `xmin` system column (added 2026-11-30). MassTransit maps a `RowVersion` that only SQL Server changes; here it stayed NULL, so a redelivery that overlapped the first delivery went unnoticed and both ran the consumer (about one run in ten of the shipment outbox test). With `xmin` the stale copy fails, is retried and finds the message handled.
 - **Outbox:** outgoing events are rows written in the same transaction as the state change. A relay publishes committed rows, waits for the broker confirm, then marks them; the row id is the message id so consumers can dedupe. Never publish to the broker inside or after the business transaction.
 - **The database enforces invariants too:** CHECK constraints, unique indexes. Add constraints `NOT VALID` so a legacy row cannot make startup fail and the container restart-loop.
 - **Money and quantities are decimals end to end** (`BigDecimal`, `decimal`, `NUMERIC`), never `double`.

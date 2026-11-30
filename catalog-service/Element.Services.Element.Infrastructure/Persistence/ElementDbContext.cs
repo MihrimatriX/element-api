@@ -113,7 +113,17 @@ public class ElementDbContext : DbContext
 
         // MassTransit transactional outbox/inbox: published events and processed message ids are rows
         // written in the same transaction as the price change (tables: InboxState, OutboxMessage, OutboxState).
-        modelBuilder.AddInboxStateEntity();
+        // The inbox row needs a concurrency token that PostgreSQL really changes. MassTransit's own RowVersion
+        // is a bytea that stays NULL here, so a redelivery overlapping the first delivery was not noticed and
+        // both ran the consumer (one sale could move the price twice). xmin is the row's system version: the
+        // stale copy now fails and is retried.
+        modelBuilder.AddInboxStateEntity(inbox =>
+        {
+            if (Database.IsNpgsql())
+            {
+                inbox.Property<uint>("xmin").IsRowVersion();
+            }
+        });
         modelBuilder.AddOutboxMessageEntity();
         modelBuilder.AddOutboxStateEntity();
 
