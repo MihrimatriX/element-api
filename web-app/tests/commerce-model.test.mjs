@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   appendLedgerPage,
+  canCancelOrder,
   describeLedgerEntry,
   describeProduct,
   filterBoard,
   formatChange,
   holdingValue,
+  isOrderNotCancellable,
   ledgerKindLabel,
   maskApiKey,
   mergeLedgerHead,
@@ -14,12 +16,14 @@ import {
   orderProgress,
   orderTone,
   quoteFor,
+  replaceOrder,
   saleProblem,
   sortBoard,
   summarizeCart,
   trendOf,
   webhookUrlProblem,
 } from "../src/components/commerce/model.ts";
+import { ApiHttpError } from "../src/lib/http.ts";
 import { STATIC_ELEMENTS } from "../src/services/elementData.ts";
 
 const board = [
@@ -85,6 +89,34 @@ describe("holdings and orders", () => {
     assert.equal(orderTone("Shipping"), "info");
     assert.equal(orderTone("Failed"), "destructive");
     assert.equal(orderTone("Completed"), "success");
+  });
+
+  it("offers cancel only before the order is handed to shipment", () => {
+    assert.equal(canCancelOrder("Submitted"), true);
+    assert.equal(canCancelOrder("StockReserved"), true);
+    for (const status of ["Shipping", "Completed", "Failed", "Compensated", "Unknown"])
+      assert.equal(canCancelOrder(status), false, status);
+  });
+
+  it("tells a too-late cancel (409 ORDER_NOT_CANCELLABLE) from every other failure", () => {
+    const refused = { reason: "ORDER_NOT_CANCELLABLE", orderStatus: "Shipping" };
+    assert.equal(isOrderNotCancellable(new ApiHttpError(409, refused)), true);
+    assert.equal(isOrderNotCancellable(new ApiHttpError(409, { reason: "OTHER" })), false);
+    assert.equal(isOrderNotCancellable(new ApiHttpError(409, "Conflict")), false);
+    assert.equal(isOrderNotCancellable(new ApiHttpError(409, null)), false);
+    assert.equal(isOrderNotCancellable(new ApiHttpError(404, refused)), false);
+    assert.equal(isOrderNotCancellable(new TypeError("Failed to fetch")), false);
+  });
+
+  it("swaps a cancelled order into its own row and keeps the order of the list", () => {
+    const rows = [
+      { id: "a", status: "Completed" },
+      { id: "b", status: "Submitted" },
+      { id: "c", status: "Shipping" },
+    ];
+    const stopped = { id: "b", status: "Failed" };
+    assert.deepEqual(replaceOrder(rows, stopped), [rows[0], stopped, rows[2]]);
+    assert.deepEqual(replaceOrder(rows, { id: "z", status: "Failed" }), rows);
   });
 });
 

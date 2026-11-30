@@ -284,6 +284,7 @@ export default function Shop() {
             state={orders.state}
             elements={elements}
             onRetry={() => void orders.reload()}
+            onCancel={orders.cancel}
             emptyHint="İlk deneme: 1 g Fe."
           />
         ) : (

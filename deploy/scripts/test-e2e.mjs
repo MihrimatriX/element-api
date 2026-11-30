@@ -2,7 +2,7 @@
  * End-to-end regression against the running local stack (gateway on :5000 by default).
  * Uses only the local simulation: creates isolated throwaway accounts and never uses real payments.
  * Covers the catalog, input validation, idempotent checkout, the buy saga, holdings, compound
- * orders, desk sells, concurrency guards and the wallet ledger.
+ * orders, desk sells, concurrency guards, order cancellation and the wallet ledger.
  *
  * Run: node deploy/scripts/test-e2e.mjs   (API_BASE overrides the gateway URL; must stay local)
  */
@@ -88,6 +88,21 @@ async function waitForHoldings(key, isReady, label = 'holdings') {
     await pause(500);
   }
   throw new Error(`${label} not ready`);
+}
+
+/**
+ * Polls `read` every 500 ms until `isSettled(value)` has held four times in a row, and returns the last
+ * value. For effects that arrive over the bus and may be followed by a late one (a debit after a cancel).
+ */
+async function waitUntilSettled(read, isSettled, label) {
+  let inARow = 0;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const value = await read();
+    inARow = isSettled(value) ? inARow + 1 : 0;
+    if (inARow === 4) return value;
+    await pause(500);
+  }
+  throw new Error(`${label} did not settle`);
 }
 
 /** Reads the whole wallet ledger, newest first, by following `nextCursor` in pages of `pageSize`. */
@@ -227,6 +242,42 @@ try {
   check('concurrent sales cannot oversell holdings', () => assert.equal(sold.filter((r) => r.proceedsElx > 0).length, 1));
   const empty = await call('/api/v1/me/holdings', { key });
   check('sold products removed from holdings', () => assert.deepEqual(empty, []));
+
+  // Cancel. A delivered order is too late, and an order is only ever cancelled by its own account.
+  const cancelOf = (orderId) => `/api/v1/orders/${orderId}/cancel`;
+  const delivered = await call(cancelOf(id), { method: 'POST', key, expected: 409 });
+  await call(cancelOf(id), { method: 'POST', key: other, expected: 404 });
+  await call(cancelOf(id), { method: 'POST', expected: 401 });
+  check('a delivered order cannot be cancelled, and no order by another account', () => {
+    assert.equal(delivered.reason, 'ORDER_NOT_CANCELLABLE');
+    assert.equal(delivered.orderStatus, 'Completed');
+  });
+
+  // A cancel sent right after checkout races the saga, which needs well under a second for a healthy
+  // order. Either side may win; the customer must end with the credit or with the grams, never neither.
+  const beforeRace = await call('/api/v1/me/wallet', { key });
+  const raced = await call('/api/v1/orders', { method: 'POST', key, body: { elementSymbol: 'Fe', quantity: 1 }, expected: 202 });
+  const answer = await call(cancelOf(raced.id), { method: 'POST', key, expected: [200, 409] });
+  const ironOf = (rows) => rows.find((row) => row.symbol === 'FE')?.grams ?? 0;
+  if (answer.status === 'Failed') {
+    const repeat = await call(cancelOf(raced.id), { method: 'POST', key });
+    assert.equal(repeat.status, 'Failed');
+    // A debit that was already on its way is refunded; wait until the balance stays where it was.
+    await waitUntilSettled(
+      () => call('/api/v1/me/wallet', { key }),
+      (now) => Math.abs(now.balanceElx - beforeRace.balanceElx) < 0.00001,
+      'the balance after a cancelled order',
+    );
+    assert.equal((await call(`/api/v1/orders/${raced.id}`, { key })).status, 'Failed');
+    assert.equal(ironOf(await call('/api/v1/me/holdings', { key })), 0);
+  } else {
+    assert.equal(answer.reason, 'ORDER_NOT_CANCELLABLE');
+    await waitForCompletedOrder(raced.id, key);
+    await waitForHoldings(key, (rows) => ironOf(rows) === 1, 'holdings of the order that was too late to cancel');
+    const paid = await call('/api/v1/me/wallet', { key });
+    assert.ok(Math.abs(paid.balanceElx - (beforeRace.balanceElx - raced.totalPrice)) < 0.00001);
+  }
+  check(`cancel right after checkout leaves the credit or the grams (${answer.status === 'Failed' ? 'cancelled' : 'too late'})`, () => {});
 
   // The ledger explains the balance. Pages of two force several cursor hops over the same lines.
   const ledger = await fetchLedger(key, 2);

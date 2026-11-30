@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   sagaAccepts,
   sagaCanTimeOut,
+  sagaCustomerCanCancel,
   sagaNextStatus,
 } from "./sagaTransitions.js";
 
@@ -13,6 +14,16 @@ describe("sagaCanTimeOut", () => {
     assert.equal(sagaCanTimeOut("Shipping"), true);
     assert.equal(sagaCanTimeOut("Completed"), false);
     assert.equal(sagaCanTimeOut("Failed"), false);
+  });
+});
+
+describe("sagaCustomerCanCancel", () => {
+  it("lets the customer cancel until the order is handed to shipping", () => {
+    assert.equal(sagaCustomerCanCancel("Submitted"), true);
+    assert.equal(sagaCustomerCanCancel("StockReserved"), true);
+    assert.equal(sagaCustomerCanCancel("Shipping"), false);
+    assert.equal(sagaCustomerCanCancel("Completed"), false);
+    assert.equal(sagaCustomerCanCancel("Failed"), false);
   });
 });
 

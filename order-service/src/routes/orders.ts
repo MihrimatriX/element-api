@@ -10,6 +10,7 @@ import {
 } from "../db/orderSearch.js";
 import { asyncRouter, fetchJson, isUuid, problem } from "../http.js";
 import { requireUser } from "../httpAuth.js";
+import { cancelOrder } from "../application/orderSaga.js";
 import { isOrderTotalAllowed, Order } from "../domain/order.js";
 import { createOrderBodySchema, idempotencyKeySchema } from "../schemas.js";
 import { resolveCompound, resolveTicker } from "../services/priceResolver.js";
@@ -296,6 +297,34 @@ ordersRouter.get("/:id", async (req, res) => {
   const order = isUuid(orderId) ? await orders.getOrderById(orderId) : null;
   if (!order || order.customer_id !== customerId) {
     return problem(res, 404, "Order not found");
+  }
+  return res.json(mapOrder(order));
+});
+
+/**
+ * POST /:id/cancel — the caller gives up an order that has not been handed to shipping yet. The order
+ * fails with "Cancelled by customer"; releasing the stock and refunding the payment follow asynchronously,
+ * like after any other failure. 200 with the order, also when it had failed before (a retry is safe);
+ * 409 once it is shipping or delivered; 404 for an unknown order or somebody else's.
+ */
+ordersRouter.post("/:id/cancel", async (req, res) => {
+  const customerId = requireUser(req, res);
+  if (!customerId) return;
+
+  const orderId = req.params.id;
+  const outcome = isUuid(orderId)
+    ? await cancelOrder(orderId, customerId)
+    : "not-found";
+  const order =
+    outcome === "not-found" ? null : await orders.getOrderById(orderId);
+  if (!order) {
+    return problem(res, 404, "Order not found");
+  }
+  if (outcome === "too-late") {
+    return problem(res, 409, "Order can no longer be cancelled.", {
+      reason: "ORDER_NOT_CANCELLABLE",
+      orderStatus: order.status,
+    });
   }
   return res.json(mapOrder(order));
 });

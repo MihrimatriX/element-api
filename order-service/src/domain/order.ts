@@ -3,11 +3,26 @@ import { paymentDecision } from "./paymentDecision.js";
 import {
   sagaAccepts,
   sagaCanTimeOut,
+  sagaCustomerCanCancel,
   sagaNextStatus,
 } from "./sagaTransitions.js";
 
 const CREDIT_LIMIT_REASON = "Credit limit exceeded (50000 KREDI limit).";
 const PAYMENT_FAILED_REASON = "Payment failed";
+const CANCELLED_BY_CUSTOMER_REASON = "Cancelled by customer";
+const ACCOUNT_DELETED_REASON = "Account deleted";
+
+/**
+ * Who asks for a cancellation. The customer may cancel until the order is handed to shipping;
+ * the order of a deleted account is stopped in any unfinished state.
+ */
+export type CancelRequester = "customer" | "account-deleted";
+
+/**
+ * What a cancellation did: "cancelled" failed the order and queued its compensation, "already-failed"
+ * found the order rolled back before, "too-late" found it shipping or delivered and left it alone.
+ */
+export type CancelOutcome = "cancelled" | "already-failed" | "too-late";
 
 /** Integration events an order records (names match shared-lib/Events). */
 export type OrderEventType =
@@ -54,7 +69,7 @@ export function isOrderTotalAllowed(total: number): boolean {
 
 /**
  * Aggregate root of the order context: one order's saga status and the rules for moving it.
- * The status only changes through place/apply/expire, which follow the matrix in sagaTransitions.ts,
+ * The status only changes through place/apply/cancel/expire, which follow the matrix in sagaTransitions.ts,
  * so "allowed transitions only, terminal states final, compensation only with the one Failed transition"
  * are checked in one place. Each decision appends its outgoing events to `events`; the application layer
  * loads the order under a row lock and stores the new state and those events in one transaction.
@@ -149,6 +164,26 @@ export class Order {
         return this.#fail(details.reason ?? fallback);
       }
     }
+  }
+
+  /**
+   * Cancels the order: it fails with the requester's reason and compensates like any other failure, so
+   * held stock is released and a payment is refunded, also when the debit only arrives afterwards.
+   * A cancelled order is a Failed order; no saga event can move it on.
+   */
+  cancel(by: CancelRequester): CancelOutcome {
+    if (this.#status === "Failed") return "already-failed";
+    // A deleted account has nobody left to deliver to, so its order is stopped while it still waits
+    // for any service; a customer who is still there gets what is already on its way.
+    const canCancel =
+      by === "customer"
+        ? sagaCustomerCanCancel(this.#status)
+        : sagaCanTimeOut(this.#status);
+    if (!canCancel) return "too-late";
+    this.#fail(
+      by === "customer" ? CANCELLED_BY_CUSTOMER_REASON : ACCOUNT_DELETED_REASON,
+    );
+    return "cancelled";
   }
 
   /** The saga missed its state deadline: fail and compensate. Returns false for a finished order. */

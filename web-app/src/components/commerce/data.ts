@@ -13,7 +13,13 @@ import {
   type Ticker,
 } from "../../services/api";
 import { applyQuotes } from "../../services/priceStream";
-import { appendLedgerPage, isElementalSlug, mergeLedgerHead } from "./model";
+import {
+  appendLedgerPage,
+  isElementalSlug,
+  isOrderNotCancellable,
+  mergeLedgerHead,
+  replaceOrder,
+} from "./model";
 
 const TICKER_POLL_MS = 12_000;
 /** While the live stream delivers last, bid and ask, the ticker is re-read only for the 24h range, volume, sparkline and stock. */
@@ -212,8 +218,8 @@ export type OrdersState =
 
 /**
  * The signed-in user's orders, polled every `pollMs` while the tab is visible so saga
- * steps show up as they happen. `onUpdate` runs after each successful poll (the shop
- * refreshes the wallet there). A failed poll keeps the last good list.
+ * steps show up as they happen. `onUpdate` runs after each successful poll and after a
+ * cancel (the shop refreshes the wallet there). A failed poll keeps the last good list.
  */
 export function useOrders(
   enabled: boolean,
@@ -247,7 +253,29 @@ export function useOrders(
       ],
     }));
 
-  return { state, reload, upsert };
+  /**
+   * Cancels `order` and shows the stopped order in its row at once. Resolves `false` when
+   * the order had already left for shipment: the list is read again so the row shows where
+   * the order really is. Any other failure rejects and leaves the list as it was.
+   */
+  const cancel = async (order: OrderRow): Promise<boolean> => {
+    try {
+      const stopped = await orderService.cancel(order.id);
+      setState((current) =>
+        current.status === "ready"
+          ? { status: "ready", rows: replaceOrder(current.rows, stopped) }
+          : current,
+      );
+      onUpdate?.();
+      return true;
+    } catch (error) {
+      if (!isOrderNotCancellable(error)) throw error;
+      await reload();
+      return false;
+    }
+  };
+
+  return { state, reload, upsert, cancel };
 }
 
 /** Answer to one catalogue request, tagged with the request it belongs to. */

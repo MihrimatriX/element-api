@@ -5,6 +5,7 @@
  */
 import type { BoardRow, CartItem, Holding, LedgerEntry } from "../../services/api.ts";
 import { formatGrams, formatNumber } from "../../lib/format.ts";
+import { ApiHttpError } from "../../lib/http.ts";
 import { matchesSearch } from "../../lib/text.ts";
 import type { ElementItem } from "../../services/elementData.ts";
 
@@ -164,6 +165,33 @@ export function isOrderCancelled(status: string): boolean {
 /** How many saga steps are done: 1 just after submit … 4 when delivered, 0 when cancelled or unknown. */
 export function orderProgress(status: string): number {
   return ORDER_FLOW.indexOf(status as (typeof ORDER_FLOW)[number]) + 1;
+}
+
+/**
+ * True while the customer may still cancel: before the order is handed to shipment. Mirrors
+ * `sagaCustomerCanCancel` in order-service, which has the final say (409 when it is too late).
+ */
+export function canCancelOrder(status: string): boolean {
+  return status === "Submitted" || status === "StockReserved";
+}
+
+/** True when a cancel was refused because the order already left for shipment (409 `ORDER_NOT_CANCELLABLE`). */
+export function isOrderNotCancellable(error: unknown): boolean {
+  if (!(error instanceof ApiHttpError) || error.status !== 409) return false;
+  const data = error.data;
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { reason?: unknown }).reason === "ORDER_NOT_CANCELLABLE"
+  );
+}
+
+/** `rows` with the row of the same id swapped for `order`, in place; unchanged when it is not listed. */
+export function replaceOrder<Row extends { id: string }>(
+  rows: readonly Row[],
+  order: Row,
+): Row[] {
+  return rows.map((row) => (row.id === order.id ? order : row));
 }
 
 /** Badge tone of an order status. */

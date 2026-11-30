@@ -56,6 +56,14 @@ export function sagaNextStatus(
   return null;
 }
 
+/**
+ * States in which the customer may still cancel: stock may be held and the payment may be taken, both of
+ * which the saga knows how to undo, but nothing has been handed to shipping yet.
+ */
+export function sagaCustomerCanCancel(status: string): boolean {
+  return status === "Submitted" || status === "StockReserved";
+}
+
 /** States that wait for another service and therefore have a deadline; terminal states never time out. */
 export function sagaCanTimeOut(status: string): boolean {
   return (

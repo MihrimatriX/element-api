@@ -172,6 +172,19 @@ export async function isSagaStillExpired(
   return Boolean(result.rowCount);
 }
 
+/** Ids of the customer's orders whose saga has not ended (neither Completed nor Failed), oldest first. */
+export async function findUnfinishedOrderIds(
+  customerId: string,
+): Promise<string[]> {
+  const result = await pool.query<{ id: string }>(
+    `SELECT id FROM orders
+      WHERE customer_id = $1 AND status NOT IN ('Completed', 'Failed')
+      ORDER BY created_at`,
+    [customerId],
+  );
+  return result.rows.map((row) => row.id);
+}
+
 /**
  * Seconds a finished order is kept before a deleted account's orders may be removed. A saga reply can
  * still arrive for a Failed order, and it needs the order row to release its stock or refund its payment.
@@ -180,9 +193,10 @@ export const ERASE_SETTLED_AFTER_SECONDS = 600;
 
 /**
  * Deletes the finished orders of a deleted account, with their saga rows, dedupe marks and the already
- * published events that name them, as one transaction. An order still in flight, or finished less than
- * ERASE_SETTLED_AFTER_SECONDS ago, stays: identity-service announces the deletion a second time later,
- * and that call removes it. Returns how many orders were deleted; a repeat deletes nothing.
+ * published events that name them, as one transaction. An order finished less than
+ * ERASE_SETTLED_AFTER_SECONDS ago stays (that includes the ones cancelOrdersOfDeletedAccount stopped a
+ * moment before): identity-service announces the deletion a second time later, and that call removes it.
+ * Returns how many orders were deleted; a repeat deletes nothing.
  */
 export async function eraseCustomerOrders(customerId: string): Promise<number> {
   return inTransaction(async (client) => {

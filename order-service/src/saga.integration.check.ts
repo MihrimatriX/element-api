@@ -15,6 +15,7 @@ process.env.PGOPTIONS = `-c search_path=${schema}`;
 const { pool, initDb } = await import("./db/pool.js");
 const orders = await import("./db/orders.js");
 const { handleSagaMessage } = await import("./saga/orchestrator.js");
+const { cancelOrder } = await import("./application/orderSaga.js");
 const { sweepExpiredSagas } = await import("./saga/timeoutSweeper.js");
 const { Order } = await import("./domain/order.js");
 type NewOrder = { id: string; customerId: string; elementSymbol: string; quantity: number; totalPrice: number; compoundSlug?: string; productLabel?: string };
@@ -226,11 +227,87 @@ try {
   check("private status events always carry their owner", () =>
     assert.ok(notifications.rows.every((r) => r.payload.customerId === userId)),
   );
+  // The customer cancels before shipping (POST /api/v1/orders/:id/cancel).
+  const reasonOf = async (orderId: string) =>
+    (await pool.query("SELECT error_message FROM saga_state WHERE order_id = $1", [orderId])).rows[0]
+      .error_message as string | null;
+  const cancelled = randomUUID();
+  await place({ id: cancelled, customerId: userId, elementSymbol: "AU", quantity: 1, totalPrice: 100 });
+  await handleSagaMessage(event("StockReservedEvent", cancelled));
+  const strangerOutcome = await cancelOrder(cancelled, randomUUID());
+  check("nobody can cancel somebody else's order", () => assert.equal(strangerOutcome, "not-found"));
+  assert.equal((await orders.getOrderById(cancelled))?.status, "StockReserved");
+  const cancelOutcome = await cancelOrder(cancelled, userId);
+  const cancelledStatus = (await orders.getOrderById(cancelled))?.status;
+  const cancelReason = await reasonOf(cancelled);
+  const [cancelReleases, cancelRefunds] = [
+    await outboxCount("OrderStockReleaseEvent", cancelled),
+    await outboxCount("PaymentRefundRequestedEvent", cancelled),
+  ];
+  check("a cancelled order fails with the customer's reason and compensates once", () => {
+    assert.equal(cancelOutcome, "cancelled");
+    assert.equal(cancelledStatus, "Failed");
+    assert.equal(cancelReason, "Cancelled by customer");
+    assert.deepEqual([cancelReleases, cancelRefunds], [1, 1]);
+  });
+  const repeatOutcome = await cancelOrder(cancelled, userId);
+  const refundsAfterRepeat = await outboxCount("PaymentRefundRequestedEvent", cancelled);
+  check("cancelling again changes nothing", () => {
+    assert.equal(repeatOutcome, "already-failed");
+    assert.equal(refundsAfterRepeat, 1);
+  });
+  // The wallet charged before it saw the cancellation; shipment must not start.
+  await handleSagaMessage(event("PaymentProcessedEvent", cancelled));
+  const lateDebitRefunds = await outboxCount("PaymentRefundRequestedEvent", cancelled);
+  const shipmentsForCancelled = await outboxCount("ShipmentRequestedEvent", cancelled);
+  check("a debit that arrives after the cancellation is refunded and nothing ships", () => {
+    assert.equal(lateDebitRefunds, 2);
+    assert.equal(shipmentsForCancelled, 0);
+  });
+
+  const shipping = randomUUID();
+  await place({ id: shipping, customerId: userId, elementSymbol: "AU", quantity: 1, totalPrice: 100 });
+  for (const type of ["StockReservedEvent", "PaymentProcessedEvent"]) await handleSagaMessage(event(type, shipping));
+  const tooLate = await cancelOrder(shipping, userId);
+  const shippingStatus = (await orders.getOrderById(shipping))?.status;
+  check("an order handed to shipping can no longer be cancelled", () => {
+    assert.equal(tooLate, "too-late");
+    assert.equal(shippingStatus, "Shipping");
+  });
+
+  // Cancellation and the payment reply at the same moment: the row lock makes one of them go first,
+  // and both orders of events leave the order consistent.
+  const raced = randomUUID();
+  await place({ id: raced, customerId: userId, elementSymbol: "AU", quantity: 1, totalPrice: 100 });
+  await handleSagaMessage(event("StockReservedEvent", raced));
+  const [racedOutcome] = await Promise.all([
+    cancelOrder(raced, userId),
+    handleSagaMessage(event("PaymentProcessedEvent", raced)),
+  ]);
+  const racedStatus = (await orders.getOrderById(raced))?.status;
+  const [racedRefunds, racedShipments] = [
+    await outboxCount("PaymentRefundRequestedEvent", raced),
+    await outboxCount("ShipmentRequestedEvent", raced),
+  ];
+  check("a cancellation racing the payment reply either wins and refunds, or loses and the order ships", () => {
+    if (racedOutcome === "cancelled") {
+      // Cancelled first: its own refund request, then one more for the debit that came after.
+      assert.deepEqual([racedStatus, racedRefunds, racedShipments], ["Failed", 2, 0]);
+    } else {
+      assert.equal(racedOutcome, "too-late");
+      assert.deepEqual([racedStatus, racedRefunds, racedShipments], ["Shipping", 0, 1]);
+    }
+  });
+
   // A deleted account (UserDeletedEvent from identity-service, announced twice).
   const leaver = randomUUID();
-  const [settledDone, settledFailed, justFailed, inFlight] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-  for (const id of [settledDone, settledFailed, justFailed, inFlight])
+  const [settledDone, settledFailed, justFailed, inFlight, inShipping] = [
+    randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(),
+  ];
+  for (const id of [settledDone, settledFailed, justFailed, inFlight, inShipping])
     await place({ id, customerId: leaver, elementSymbol: "AU", quantity: 1, totalPrice: 100 });
+  for (const type of ["StockReservedEvent", "PaymentProcessedEvent"])
+    await handleSagaMessage(event(type, inShipping));
   for (const type of ["StockReservedEvent", "PaymentProcessedEvent", "ShipmentDispatchedEvent"])
     await handleSagaMessage(event(type, settledDone));
   for (const id of [settledFailed, justFailed])
@@ -264,7 +341,30 @@ try {
   await handleSagaMessage(userDeleted());
   const afterFirst = await ordersOf(leaver);
   check("a deleted account loses its settled orders; a fresh or in-flight one stays", () =>
-    assert.deepEqual(afterFirst, [justFailed, inFlight].sort()),
+    assert.deepEqual(afterFirst, [justFailed, inFlight, inShipping].sort()),
+  );
+  const stopped: object[] = [];
+  for (const id of [inFlight, inShipping]) {
+    stopped.push({
+      status: (await orders.getOrderById(id))?.status,
+      reason: await reasonOf(id),
+      releases: await outboxCount("OrderStockReleaseEvent", id),
+      refunds: await outboxCount("PaymentRefundRequestedEvent", id),
+      credits: await outboxCount("AssetsCreditedEvent", id),
+    });
+  }
+  check("its unfinished orders are stopped and compensated, the one in shipping too", () => {
+    const expected = { status: "Failed", reason: "Account deleted", releases: 1, refunds: 1, credits: 0 };
+    assert.deepEqual(stopped, [expected, expected]);
+  });
+  // The shipment was already on its way: its late reply must not complete the order or credit the wallet.
+  await handleSagaMessage(event("ShipmentDispatchedEvent", inShipping));
+  const lateDelivery = {
+    status: (await orders.getOrderById(inShipping))?.status,
+    credits: await outboxCount("AssetsCreditedEvent", inShipping),
+  };
+  check("a shipment that arrives after the deletion credits nothing", () =>
+    assert.deepEqual(lateDelivery, { status: "Failed", credits: 0 }),
   );
   const doneTraces = await tracesOf(settledDone);
   const failedTraces = await tracesOf(settledFailed);
@@ -282,8 +382,7 @@ try {
   check("a late reservation for a just-failed order of a deleted account is still released", () =>
     assert.ok(lateRelease >= 1),
   );
-  await handleSagaMessage(event("StockReservationFailedEvent", inFlight));
-  await settle([justFailed, inFlight]);
+  await settle([justFailed, inFlight, inShipping]);
   await handleSagaMessage(userDeleted());
   const afterSecond = await ordersOf(leaver);
   check("the second announcement removes what was in flight", () => assert.deepEqual(afterSecond, []));

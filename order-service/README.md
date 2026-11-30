@@ -21,8 +21,9 @@ Cüzdan, holdings ve desk sell wallet-service’tedir (`/api/v1/me/**`, `/desk/*
 - Bakiye yetmezse 402 döner (kablodaki reason `INSUFFICIENT_ELX`; değer KREDI’dir).
 - Saga sırası: `StockReserved`, `PaymentRequested`, `PaymentProcessed`, `ShipmentRequested`, `Completed` (ardından `AssetsCredited` ve `OrderCompleted`).
 - Outbox: mesajlar önce Postgres’e yazılır, dispatcher onları RabbitMQ’ya yayınlar.
-- Zaman aşımı veya hata durumunda `OrderStockRelease` ve `PaymentRefundRequested` yayınlanır.
-- Hesap silme: identity `UserDeletedEvent` yayınlayınca o müşterinin en az 10 dakika önce bitmiş (Completed/Failed) siparişleri izleriyle birlikte silinir. Süren sipariş silinmez (stok ve ödeme saga bitince kesinleşir); identity duyuruyu yaklaşık yarım saat sonra tekrarlar ve kalanlar o zaman silinir.
+- Zaman aşımı, hata veya iptal durumunda `OrderStockRelease` ve `PaymentRefundRequested` yayınlanır.
+- İptal: `POST /orders/{id}/cancel`. Müşteri, kargo istenmeden önce (`Submitted`, `StockReserved`) iptal edebilir; sipariş `Failed` olur, stok bırakılır, ödeme alındıysa iade istenir. `Shipping` ve `Completed` için 409 döner (`ORDER_NOT_CANCELLABLE`). Tekrar eden istek zararsızdır. Gerekçe: [ADR 0008](../docs/adr/0008-order-cancellation-is-a-failed-order.md).
+- Hesap silme: identity `UserDeletedEvent` yayınlayınca o müşterinin bitmemiş siparişleri (`Shipping` dahil) durdurulur, en az 10 dakika önce bitmiş (Completed/Failed) siparişleri izleriyle birlikte silinir. Az önce durdurulan sipariş, geç gelen saga yanıtları için bekletilir; identity duyuruyu yaklaşık yarım saat sonra tekrarlar ve kalanlar o zaman silinir.
 
 Ekranda para birimi KREDI’dir. Kablodaki `balanceElx` gibi adlar bilinçli olarak eski haliyle bırakıldı; kural kök README’deki sözleşmede.
 
@@ -71,6 +72,7 @@ npm run check
 |----|--------|
 | Sipariş ver | `POST /api/v1/orders` + `X-API-Key` + `Idempotency-Key` |
 | Liste / durum | `GET /api/v1/orders` · `GET /api/v1/orders/{id}` |
+| İptal et | `POST /api/v1/orders/{id}/cancel` + `X-API-Key` (kargodan önce; sonrası 409) |
 
 Gram cinsinden `quantity` en fazla dört ondalık alır. Aynı `Idempotency-Key` ve aynı gövdeyle tekrar gelen istek yalnız bir kez ücretlendirilir; içerik farklıysa `409` döner.
 
