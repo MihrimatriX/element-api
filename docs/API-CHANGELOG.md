@@ -3,6 +3,22 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — hesap silme cüzdanı, siparişleri ve kargo kayıtlarını da siler
+
+Kırıcı değişiklik yok. İstek ve yanıt biçimi aynı.
+
+- Değişti: `POST /api/v1/auth/delete` artık yalnız kimlik verilerini (profil, öğrenme kayıtları,
+  API anahtarları, webhook'lar) değil, cüzdanı (bakiye, holdings, hareket defteri), siparişleri ve
+  kargo kayıtlarını da sildirir. Yanıttaki `message` cümlesi bunu söyler.
+- Zamanlama: kimlik verileri yanıtla birlikte silinmiştir. Diğer servisler birkaç saniye içinde
+  siler. Silme anında süren bir sipariş varsa o sipariş tamamlanır ya da iptal olur ve kayıtları
+  yaklaşık yarım saat sonra silinir.
+- API anahtarı silmeyle birlikte kapanır; silinen hesabın anahtarıyla gelen her çağrı `401` alır.
+- `GET /api/v1/auth/export` hâlâ yalnız kimlik servisindeki verileri içerir; `scope` alanı bunu ve
+  diğer verilerin hesapla birlikte silindiğini söyler.
+- Bu değişiklikten önce silinmiş hesapların cüzdan, sipariş ve kargo kayıtları kendiliğinden
+  silinmez.
+
 ## 2026-11-30 — `price.updated` webhook'u artık gönderiliyor
 
 Kırıcı değişiklik yok. `order.updated` aynı çalışır.

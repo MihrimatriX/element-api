@@ -6,12 +6,18 @@ using Element.Services.Identity.Infrastructure.Persistence;
 using Element.Services.Identity.Infrastructure.Services;
 using Element.Shared.Extensions;
 using Element.Shared.Middleware;
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+
+// How often the outbox delivery service looks for an event to send when it has nothing to do.
+var outboxQueryDelay = TimeSpan.FromSeconds(5);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -52,6 +58,30 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
 
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<ApiKeyService>();
+
+// Account deletion is announced to the other services (UserDeletedEvent), now and once more later.
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddScoped<AccountErasureService>();
+builder.Services.Configure<AccountErasureOptions>(builder.Configuration.GetSection("AccountErasure"));
+builder.Services.AddHostedService<AccountErasureFollowUp>();
+
+// The only thing this service says on the bus is UserDeletedEvent, and it listens to nothing.
+builder.Services.AddMassTransit(bus =>
+{
+    // Transactional outbox (ADR 0003): the event is a row committed with the deletion; a delivery service
+    // sends it afterwards. A deletion made while the broker is down is announced when it is back.
+    bus.AddEntityFrameworkOutbox<IdentityAppDbContext>(outbox =>
+    {
+        outbox.UsePostgres();
+        outbox.UseBusOutbox();
+        outbox.QueryDelay = outboxQueryDelay;
+    });
+
+    // Sign-in must not depend on the broker: without it /health reports Degraded (HTTP 200), not Unhealthy.
+    bus.ConfigureHealthCheckOptions(health => health.MinimalFailureStatus = HealthStatus.Degraded);
+
+    bus.UsingRabbitMq((_, rabbit) => rabbit.ConfigureRabbitMqHost(builder.Configuration));
+});
 builder.Services.AddSingleton<IAccountMailer, AccountMailer>();
 
 // An empty CAPTCHA_SECRET_KEY turns the Turnstile check off (local/dev).

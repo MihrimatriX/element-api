@@ -34,6 +34,7 @@ public class IdentityServiceIntegrationTests : IClassFixture<IntegrationTestCont
                 builder.UseSetting("RedisConnection", _containers.RedisConnection);
                 builder.UseSetting("JwtSettings:Secret", "IntegrationTestSecretKey_Minimum32Chars!");
                 builder.UseSetting("INTERNAL_API_KEY", TestInternalApiKey);
+                IntegrationTestSettings.RabbitMqSettings(_containers)(builder);
             });
 
     [Fact]

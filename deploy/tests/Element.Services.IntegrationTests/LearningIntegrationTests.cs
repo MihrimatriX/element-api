@@ -244,6 +244,8 @@ public sealed class LearningIntegrationTests(IntegrationTestContainers container
         return new WebApplicationFactory<AuthController>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
+            // The service announces account deletions on the bus; point it at the test broker.
+            IntegrationTestSettings.RabbitMqSettings(containers)(builder);
             if (mailer is not null)
             {
                 builder.ConfigureServices(services => services.AddSingleton(mailer));

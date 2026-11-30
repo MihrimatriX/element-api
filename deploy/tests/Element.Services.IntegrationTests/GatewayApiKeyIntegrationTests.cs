@@ -98,6 +98,7 @@ public class GatewayApiKeyIntegrationTests : IClassFixture<IntegrationTestContai
                     IntegrationTestSettings.BuildPostgresConnection(_containers, "element_identity_gw"));
                 builder.UseSetting("RedisConnection", _containers.RedisConnection);
                 builder.UseSetting("JwtSettings:Secret", "IntegrationTestSecretKey_Minimum32Chars!");
+                IntegrationTestSettings.RabbitMqSettings(_containers)(builder);
             });
 
     private WebApplicationFactory<ApiKeyValidationMiddleware> CreateGatewayFactory(string identityBase) =>
