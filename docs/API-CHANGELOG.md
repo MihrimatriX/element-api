@@ -3,6 +3,24 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — `price.updated` webhook'u artık gönderiliyor
+
+Kırıcı değişiklik yok. `order.updated` aynı çalışır.
+
+- Eklendi: `price.updated` olayına kayıtlı her webhook, fiyatlar değiştikçe imzalı bir POST alır
+  (yaklaşık 15 saniyede bir). Olay adı zaten kabul ediliyordu ama hiç gönderilmiyordu; hesap
+  sayfasındaki form artık iki olayı da seçtirir.
+- Gövde: `{"ChangedAt": "2026-11-30T10:00:15Z", "Prices": [{"Symbol": "Au", "Price": 75.6}],
+  "Timestamp": 1796032817}`. `Prices` önceki gönderimden beri değişen her elementin son gram
+  fiyatıdır (simülatör turunda bütün elementler). Başlıklar `order.updated` ile aynıdır:
+  `X-Element-Event`, `X-Element-Signature` (gövdenin HMAC-SHA256'sı), `X-Element-Delivery`.
+- Teslim: adres başına tek deneme, yeniden deneme yok; kaçan gönderimi bir sonraki telafi eder.
+  Art arda 3 kez başarısız olan (2xx dönmeyen ya da 4 saniyede yanıt vermeyen) adres 10 dakika
+  atlanır, sonra yeniden denenir. Sipariş webhook'unun kuralları (10 sn sonra bir yeniden deneme)
+  değişmedi.
+- Daha önce `price.updated` ile kaydedilmiş webhook'lar da gönderim almaya başlar. İstemiyorsan
+  kaydı sil.
+
 ## 2026-11-30 — canlı fiyat akışı
 
 Kırıcı değişiklik yok. Var olan uçlar aynı çalışır.

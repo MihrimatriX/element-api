@@ -1,6 +1,6 @@
 # Haberci (`notification-service`)
 
-notification-service, sipariş durumu değişince kullanıcının kayıtlı HTTPS adresine `order.updated` webhook’u gönderir. Fiyat panosu bu servisten beslenmez; market ve shop sayfaları fiyatları kendi anketleriyle çeker.
+notification-service, sipariş durumu değişince kullanıcının kayıtlı HTTPS adresine `order.updated` webhook’u, fiyatlar değişince de abone olan herkese `price.updated` webhook’u gönderir. Fiyat panosu bu servisten beslenmez; market ve shop sayfaları fiyatları catalog’un canlı akışından (`GET /api/v1/market/stream`), akış yokken kendi anketleriyle alır.
 
 Tarayıcı `:5006`’ya bağlanmaz; kapı bu servisi dışarıya açmaz. Servis yalnız Rabbit, identity’nin iç ucu ve dış webhook adresleriyle konuşur.
 
@@ -8,8 +8,8 @@ Tarayıcı `:5006`’ya bağlanmaz; kapı bu servisi dışarıya açmaz. Servis 
 |--|--|
 | **Port** | `5006` (gateway’de route yok) |
 | **Teknoloji** | .NET 10, MassTransit |
-| **Veri** | Kendi Postgres’i yok. Kuyruk: `notification-order-updates` |
-| **Komşular** | order (event üretir) · identity (webhook listesi) · senin HTTPS uçların |
+| **Veri** | Kendi Postgres’i yok. Kuyruklar: `notification-order-updates`, `notification-price-updates` |
+| **Komşular** | order ve catalog (event üretir) · identity (webhook listesi) · senin HTTPS uçların |
 
 ## Bu kutu ne yapar?
 
@@ -21,7 +21,15 @@ Tarayıcı `:5006`’ya bağlanmaz; kapı bu servisi dışarıya açmaz. Servis 
 
 Yalnız https:// adresleri kabul edilir; private/SSRF host’lar bilinçli olarak reddedilir. HTTP veya `user:pass@` içeren URL kabul edilmez.
 
-Canlı fiyat, SignalR ve ELK kaldırıldı. İstemci kendi siparişini API anahtarıyla `GET /orders/{id}` üzerinden sorar.
+Fiyatlar için akış ayrıdır:
+
+1. catalog fiyatlar değiştikçe `ElementPricesChangedEvent` yayınlar: 15 saniyelik simülatör turunda bütün elementler, bir satıştan sonra tek element.
+2. Bu servis olayları toplu alır (ilk olaydan sonra 1 sn bekler, en çok 100 olay) ve element başına son fiyata indirger. Bir tur ile ardındaki satış tek gönderim olur. En yeni olayı 30 saniyeden eski olan toplu iş gönderilmez.
+3. `price.updated` abonelerini identity’den sayfa sayfa okur: `GET /api/v1/internal/webhooks?event=price.updated&limit=100`, sonraki sayfa `&after=<son id>`.
+4. Her aboneye tek, imzalı POST gönderir; aynı anda en çok 20 POST sürer. Gövde: `{ ChangedAt, Prices: [{ Symbol, Price }], Timestamp }`.
+5. Hiçbir şey yeniden denenmez: kaçan gönderimi en geç 15 saniye sonraki tur telafi eder. Art arda 3 kez başarısız olan adres 10 dakika atlanır, sonra tek deneme alır.
+
+SignalR ve ELK kaldırıldı. İstemci kendi siparişini API anahtarıyla `GET /orders/{id}` üzerinden sorar.
 
 ## Ne yapmaz?
 
@@ -31,6 +39,7 @@ Sipariş oluşturmaz. KREDI veya stok bilmez. E-posta göndermez (e-posta identi
 
 ```
 order  --UpdateOrderStatusEvent-->  notification
+catalog  --ElementPricesChangedEvent-->  notification
 notification  --iç HTTP-->  identity (webhook listesi)
 notification  --HTTPS POST-->  senin sunucun
 ```
@@ -72,7 +81,9 @@ Gerekli ortam değişkenleri: `IdentityServiceInternalUrl` (Compose’ta identit
 3. Mağazadan sipariş ver; saga ilerledikçe POST gelmeli.
 4. İmzayı doğrula: gövde byte’ları ve hook secret ile HMAC-SHA256 hex hesapla, `X-Element-Signature` ile sabit zamanlı karşılaştır. Gövdedeki `Timestamp` (unix saniye) imzaya dahildir; 5 dakikadan eskiyse isteği reddet (replay koruması).
 
-Bir olay müşterinin en çok 10 hook’una paralel gider. Her hook için 4 sn zaman aşımı vardır; başarısız olursa 10 sn sonra bir deneme daha yapılır. Yönlendirmeler izlenmez, cevap gövdesi okunmaz. Özel, loopback, link-local, CGNAT ve NAT64 adresleri bağlantı anında, DNS’ten çözülen IP üzerinde engellenir.
+Fiyat webhook’u için sipariş vermek gerekmez: event `price.updated` ile kaydet, ilk POST en geç 15 saniye sonra gelir. Gövdede `OrderId` yoktur; tekrarları `X-Element-Delivery` başlığıyla ya da `ChangedAt` ile ele.
+
+Bir sipariş olayı müşterinin en çok 10 hook’una paralel gider. Her hook için 4 sn zaman aşımı vardır; başarısız olursa 10 sn sonra bir deneme daha yapılır. Yönlendirmeler izlenmez, cevap gövdesi okunmaz. Özel, loopback, link-local, CGNAT ve NAT64 adresleri bağlantı anında, DNS’ten çözülen IP üzerinde engellenir.
 
 Yerelde `https://localhost` çoğu zaman SSRF/private engeline takılır; gerçek bir dış HTTPS adresi veya tünel kullan.
 
@@ -82,11 +93,13 @@ Yerelde `https://localhost` çoğu zaman SSRF/private engeline takılır; gerçe
 |---------|----------------|
 | Ticker / piyasa donuk | Sorun bu serviste değil; market anketine veya catalog’a bak |
 | Webhook hiç gelmiyor | Identity’de kayıt yok, event adı yanlış veya identity iç ucu 401 dönüyor (`INTERNAL_API_KEY`) |
+| `price.updated` hiç gelmiyor | catalog’un fiyat simülatörü kapalı (`PriceSimulator__Enabled`), identity eski sürüm (sayfasız liste yalnız ilk 10 kaydı verir) veya adres 3 kez başarısız olduğu için 10 dakikalığına atlanıyor (logda `paused`) |
+| `price.updated` seyrek geliyor | Çok sayıda yavaş veya ölü adres var; bir tur bitmeden sonraki başlamaz, biriken olaylar tek gönderimde birleşir |
 | POST reddediliyor | HTTP URL, private IP veya imza uyuşmazlığı |
 | Sipariş Completed, hook yok | Bu worker veya Rabbit endpoint’i `notification-order-updates` |
 | `notification-order-updates_error` kuyruğunda mesaj | Identity iç ucu ~2 dk boyunca cevap vermedi (kapalı / 401 / 5xx). Sebep düzelince mesajı Rabbit UI’dan ana kuyruğa geri taşı |
 | Konteyner unhealthy | Rabbit yok; `/health/ready` ile kontrol et |
 
-Webhook fanout’unun birim testi `deploy/tests/Element.Services.UnitTests` içinde.
+Webhook fanout’unun ve fiyat gönderiminin birim testleri `deploy/tests/Element.Services.UnitTests/Notification` içinde; gerçek RabbitMQ üzerindeki testi `deploy/tests/Element.Services.IntegrationTests/NotificationPriceWebhookIntegrationTests.cs`.
 
 [← Ana README](../README.md) · [Servis kılavuzu](../docs/SERVIS-KILAVUZU.md) · [Identity](../identity-service/README.md)
