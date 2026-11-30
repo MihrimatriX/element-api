@@ -28,7 +28,7 @@ Bu servis KREDI düşmez (wallet-service), sipariş durumunu yazmaz (order-servi
 
 | Yöntem | Yol | Yetki | Ne yapar |
 |---|---|---|---|
-| GET | `/api/v1/stock/{symbol}` | Herkese açık | 1-3 harfli sembol için `{symbol, stockGrams, reservedGrams, availableGrams}` döner; salt okumadır, satır yazmaz ve kilit almaz. Sembol hiç yoksa varsayılan başlangıç stoğunu (rezerv 0) raporlar. Geçersiz sembolde 400 döner. |
+| GET | `/api/v1/stock/{symbol}` | Herkese açık | 1-3 harfli sembol için `{symbol, stockGrams, reservedGrams, availableGrams}` döner; salt okumadır, satır yazmaz ve kilit almaz. Sembol hiç yoksa varsayılan başlangıç stoğunu (rezerv 0) raporlar. Geçersiz sembolde 400 ve `application/problem+json` gövdesi döner. |
 | GET | `/health` | Herkese açık | PostgreSQL ve RabbitMQ'yu yoklar; ikisi de ayaktaysa 200, değilse 503 döner. |
 | GET | `/health/ready` | Herkese açık | `/health` ile aynıdır (hazır olma kontrolü). |
 | GET | `/health/live` | Herkese açık | Sürecin ayakta olduğunu bağımlılık kontrolü yapmadan bildirir. |
@@ -206,10 +206,10 @@ Herkese açık stok sorgulama ucunun HTTP adaptörü: girdi doğrulama ve JSON b
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `stock(symbol)` | Sembolü 1-3 harf olarak doğrular ve stok bilgisini (salt okuma) `{symbol, stockGrams, reservedGrams, availableGrams}` olarak döner; geçersizse 400 döner. |
+| `stock(symbol)` | Sembolü 1-3 harf olarak doğrular ve stok bilgisini (salt okuma) `{symbol, stockGrams, reservedGrams, availableGrams}` olarak döner; geçersizse 400 problem yanıtı döner (`title`, `status`, `detail`; cümle eski istemciler için `error` alanında da durur). |
 
 ### `inventory-service/src/main/resources/application.yml`
-Port, veritabanı, RabbitMQ, varsayılan stok, outbox ve Actuator ayarlarını ortam değişkenlerine bağlayan yapılandırma dosyası. Ayrıca: JSON sayıları `BigDecimal` olarak okunur (`use-big-decimal-for-floats`), relay için broker onayı açıktır (`publisher-confirm-type: simple`), şema hatasında açılış durur (`continue-on-error: false`), kapanış adımı başına 4 sn sınır (`timeout-per-shutdown-phase`), dinleyici için 5 denemeli yeniden deneme (1 sn başlangıç, ×2 artış).
+Port, veritabanı, RabbitMQ, varsayılan stok, outbox ve Actuator ayarlarını ortam değişkenlerine bağlayan yapılandırma dosyası. Ayrıca: JSON sayıları `BigDecimal` olarak okunur (`use-big-decimal-for-floats`), relay için broker onayı açıktır (`publisher-confirm-type: simple`), şema hatasında açılış durur (`continue-on-error: false`), kapanış adımı başına 4 sn sınır (`timeout-per-shutdown-phase`), dinleyici için 5 denemeli yeniden deneme (1 sn başlangıç, ×2 artış), çerçevenin kendi ürettiği hatalar (bilinmeyen yol, yanlış metot) da problem+json döner (`spring.mvc.problemdetails.enabled`).
 
 ### `inventory-service/src/main/resources/schema.sql`
 Açılışta çalışan şema: `stock_items`, `stock_reservations`, `processed_messages` ve `outbox` tabloları ve kod yanlış olsa bile veritabanının uyguladığı CHECK kısıtları (rezerv 0 ile stok arasında olmalı, yani stok eksiye düşmez ve fazla satış olmaz; rezervasyon miktarı negatif olamaz, durum dört değerden biridir). Kısıtlar `NOT VALID` eklenir: her yeni yazımı denetler ama eski satırları taramaz, böylece eski bir satır açılışı yeniden başlatma döngüsüne sokamaz. Yayınlanmış outbox satırları 7 gün, tekrar işaretleri 30 gün sonra silinir.
@@ -242,6 +242,7 @@ Domain testleri önce yazıldı (TDD): kural testi kırmızıyken kod yazıldı,
 - `application/InventoryServiceIntegrationTest.java`: Testcontainers ile gerçek PostgreSQL'e karşı ACID garantileri. 100 g stoğa eşzamanlı 20 adet 10 g'lık siparişten tam 10'u ayrılır, rezerv 100'de kalır (izolasyon; satır kilidi kaldırılınca bu test kırılır). Outbox yazımı başarısız olursa stok, rezervasyon ve tekrar işareti birlikte geri alınır (atomiklik). Veritabanı negatif stoğu, stoktan büyük rezervi ve bilinmeyen durumu reddeder (tutarlılık). Aynı teslim ikinci kez uygulanmaz. Bırakma ve düşme rezervasyon satırına göre bir kez yapılır; bırakmadan sonra gelen sipariş sessizce yok sayılır. Masadan satış bir kez stoğa eklenir. Ret nedenleri kablodaki metinle aynıdır. Herkese açık okuma satır yazmaz. Relay her satırı satır kimliğiyle bir kez yollar, yayınlanamayan satırı beklemede bırakır. Docker yoksa bu testler atlanır.
 - `MassTransitMessageTest.java`: PascalCase alanlı `OrderSubmittedEvent` zarfının okunması, `decimal` ile `0.1`'in tam okunması ve verilen `messageId`'nin `publishBody` çıktısında korunması.
 - `config/RabbitConfigTest.java`: deneme hakkı bitince ne olduğu. Veritabanı kesintisinde mesaj kuyruğa geri konur; kendi başına bozuk mesaj `inventory-service_failed` kuyruğuna park edilir.
+- `web/StockControllerTest.java`: hata yanıtlarının `application/problem+json` olduğu. Yalnız web katmanı açılır (veritabanı gerekmez): geçersiz sembol 400 döner ve cümle `error` alanında da durur, yalnız `application/json` isteyen istemci de problem türünü alır, yanlış metot 405 ve bilinmeyen yol 404 problem yanıtı alır.
 - `config/ListenerRetryConfigTest.java`: `application.yml`'deki dinleyici yeniden deneme ayarının gerçekten bağlandığı (ilk teslim + 4 yeniden deneme = 5 deneme). Spring Boot 4 eski `max-attempts` anahtarını hata vermeden yok sayar ve varsayılana döner; bu test o sessiz kaymayı yakalar.
 
 Uçtan uca akış (sipariş, stok ayırma, saga, masadan satış) `deploy/scripts/test-smoke.ps1` ile sınanır.

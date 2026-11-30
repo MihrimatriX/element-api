@@ -47,6 +47,14 @@ public class IdentityServiceIntegrationTests : IClassFixture<IntegrationTestCont
             email, "Password1!", "Test", "User"));
         register.EnsureSuccessStatusCode();
 
+        // A second sign-up with the same address is refused as a validation problem that names Identity's error code.
+        var duplicate = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest(
+            email, "Password1!", "Test", "User"));
+        var duplicateProblem = await ProblemAssert.IsProblemAsync(duplicate, HttpStatusCode.BadRequest);
+        Assert.Contains(
+            duplicateProblem.GetProperty("errors").EnumerateObject(),
+            error => error.Name is "DuplicateUserName" or "DuplicateEmail");
+
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, "Password1!"));
         login.EnsureSuccessStatusCode();
         var auth = await login.Content.ReadFromJsonAsync<AuthResponse>();
@@ -107,13 +115,15 @@ public class IdentityServiceIntegrationTests : IClassFixture<IntegrationTestCont
         var burst = await Task.WhenAll(Enumerable.Range(0, 11).Select(i => client.PostAsJsonAsync("/api/v1/webhooks",
             new { url = $"https://example.test/hook-{i}", events = new[] { "order.updated" }, secret = "s" })));
         Assert.Equal(10, burst.Count(r => r.IsSuccessStatusCode));
-        Assert.Single(burst, r => r.StatusCode == HttpStatusCode.Conflict);
+        var overTheCap = Assert.Single(burst, r => r.StatusCode == HttpStatusCode.Conflict);
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(overTheCap, HttpStatusCode.Conflict, "message");
 
         // The notification-facing list needs the exact internal key and returns at most 10 hooks.
         var internalList = $"/api/v1/internal/webhooks?event=order.updated&customerId={dto.UserId}";
         var wrongKey = new HttpRequestMessage(HttpMethod.Get, internalList);
         wrongKey.Headers.TryAddWithoutValidation("INTERNAL_API_KEY", "test-internal-kez");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(wrongKey)).StatusCode);
+        // A bare Unauthorized() has no hand-written body; [ApiController] still answers it as a problem.
+        await ProblemAssert.IsProblemAsync(await client.SendAsync(wrongKey), HttpStatusCode.Unauthorized);
         var listForNotification = new HttpRequestMessage(HttpMethod.Get, internalList);
         listForNotification.Headers.TryAddWithoutValidation("INTERNAL_API_KEY", TestInternalApiKey);
         var delivered = await (await client.SendAsync(listForNotification)).Content.ReadFromJsonAsync<JsonElement>();

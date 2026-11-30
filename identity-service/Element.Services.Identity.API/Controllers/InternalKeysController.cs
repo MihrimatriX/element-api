@@ -15,13 +15,13 @@ public class InternalKeysController(ApiKeyService apiKeyService, IConfiguration 
     {
         if (!InternalApiKey.IsAuthorized(Request, configuration))
         {
-            return Unauthorized("INTERNAL_API_KEY required.");
+            return Problem(detail: "INTERNAL_API_KEY required.", statusCode: StatusCodes.Status401Unauthorized);
         }
 
         var apiKey = await apiKeyService.ValidateKeyAsync(request.RawKey);
         if (apiKey is null)
         {
-            return Unauthorized("Invalid or inactive API Key.");
+            return Problem(detail: "Invalid or inactive API Key.", statusCode: StatusCodes.Status401Unauthorized);
         }
 
         return Ok(ApiKeyResponseDto.FromEntity(apiKey));

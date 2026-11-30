@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { keysMatch } from "./httpAuth.js";
+import { keysMatch, requireUser } from "./httpAuth.js";
 import { createOrderBodySchema, idempotencyKeySchema } from "./schemas.js";
 import { httpErrorHandler, isQuantity, problem } from "./http.js";
-import { intFromEnv } from "./config.js";
+import { config, intFromEnv } from "./config.js";
 import express from "express";
 import { once } from "node:events";
 
@@ -65,6 +65,46 @@ describe("problem+json", () => {
       const body = (await res.json()) as { detail: string; error: string };
       assert.equal(body.detail, "bad");
       assert.equal(body.error, "bad");
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("requireUser", () => {
+  it("answers 401 as problem+json, both without the internal key and without a user id", async () => {
+    const app = express();
+    app.get("/x", (req, res) => {
+      if (requireUser(req, res)) res.json({ ok: true });
+    });
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert(address && typeof address === "object");
+      const url = `http://127.0.0.1:${address.port}/x`;
+      const cases: { headers: Record<string, string>; detail: string }[] = [
+        { headers: {}, detail: "Unauthorized" },
+        {
+          headers: { INTERNAL_API_KEY: config.internalApiKey },
+          detail: "X-User-Id header required",
+        },
+      ];
+      for (const { headers, detail } of cases) {
+        const res = await fetch(url, { headers });
+        assert.equal(res.status, 401);
+        assert.match(res.headers.get("content-type") ?? "", /problem\+json/);
+        const body = (await res.json()) as {
+          title: string;
+          status: number;
+          detail: string;
+          error: string;
+        };
+        assert.equal(body.title, "Unauthorized");
+        assert.equal(body.status, 401);
+        assert.equal(body.detail, detail);
+        assert.equal(body.error, detail);
+      }
     } finally {
       server.close();
     }

@@ -12,6 +12,11 @@ spring:
       # Default (1ms) aborts startup the instant Postgres is not up yet (reboot, WAL recovery) -> exit ->
       # Docker restart -> a full JVM cold start every ~15s (backoff resets after 10s up). Wait in-process.
       initialization-fail-timeout: 120000
+  mvc:
+    problemdetails:
+      # Framework errors (unreadable body, unknown path, wrong method) answer as RFC 9457 problem+json,
+      # the same shape the controllers build by hand. Without this they fall back to Boot's /error JSON.
+      enabled: true
   jackson:
     deserialization:
       # Money arrives as JSON numbers; read them as BigDecimal, never through double.

@@ -33,10 +33,9 @@ public class ApiKeyController(ApiKeyService apiKeyService) : ControllerBase
         return outcome switch
         {
             IssueKeyOutcome.StaleSession => Unauthorized(),
-            IssueKeyOutcome.LimitReached => Conflict(new
-            {
-                message = $"En fazla {ApiKey.MaxActivePerAccount} etkin API anahtarı kullanabilirsin. Kullanmadıklarını iptal et.",
-            }),
+            IssueKeyOutcome.LimitReached => this.ProblemWithMessage(
+                StatusCodes.Status409Conflict,
+                $"En fazla {ApiKey.MaxActivePerAccount} etkin API anahtarı kullanabilirsin. Kullanmadıklarını iptal et."),
             _ => Ok(new
             {
                 Message = "API Key generated successfully. Please copy it now, it will not be shown again.",

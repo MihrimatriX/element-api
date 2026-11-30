@@ -521,6 +521,14 @@ Node sipariş servisini test konteynerlerine bağlı ayrı bir süreç olarak ç
 | `FindRepoRoot()` | Test dosyalarından yukarı çıkarak `order-service` klasörünü içeren depo kökünü bulur (wallet fixture'ı da Dockerfile'ı bununla bulur). |
 | `DisposeAsync()` | Node süreç ağacını öldürür. |
 
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/ProblemAssert.cs`
+Bir hata yanıtının bütün servislerin söz verdiği tek biçimde (`application/problem+json`) olduğunu denetleyen test yardımcısı.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `IsProblemAsync(response, expectedStatus)` | Durum kodunu, içerik türünü ve gövdedeki `status` ile `title` alanlarını denetler; gövdeyi döner. |
+| `IsProblemWithLegacyMemberAsync(response, expectedStatus, legacyMember)` | Aynı denetimi yapar ve `detail` içindeki cümlenin eski alanda da (`message` ya da `error`) durduğunu doğrular. |
+
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/SagaEventPublisher.cs`
 Testin, çalışmayan bir servisin yerine MassTransit uyumlu olay yayınlamasını sağlar.
 
@@ -613,7 +621,7 @@ Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başın
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 aldığını doğrular. |
+| `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
 | `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
 | `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |
 

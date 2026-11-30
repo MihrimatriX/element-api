@@ -24,7 +24,7 @@ public class AuthController(
     {
         if (!await captchaVerifier.VerifyAsync(request.CaptchaToken, ct))
         {
-            return BadRequest(new { message = CaptchaFailedMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, CaptchaFailedMessage);
         }
 
         var user = new ApplicationUser
@@ -43,7 +43,7 @@ public class AuthController(
                 ModelState.AddModelError(error.Code, error.Description);
             }
 
-            return BadRequest(ModelState);
+            return ValidationProblem(ModelState);
         }
 
         return Ok(new { Message = "User registered successfully." });
@@ -55,7 +55,7 @@ public class AuthController(
     {
         if (!await captchaVerifier.VerifyAsync(request.CaptchaToken, ct))
         {
-            return BadRequest(new { message = CaptchaFailedMessage });
+            return this.ProblemWithMessage(StatusCodes.Status400BadRequest, CaptchaFailedMessage);
         }
 
         var user = await userManager.FindByEmailAsync(request.Email);

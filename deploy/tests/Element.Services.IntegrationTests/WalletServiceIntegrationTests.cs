@@ -43,8 +43,7 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
 
         // The user holds no gold, so selling 50 g must be rejected for that reason (the stub catalog supplies the bid).
         var sell = await client.PostAsJsonAsync("/api/v1/desk/sell", new { symbol = "Au", grams = 50 });
-        Assert.Equal(HttpStatusCode.BadRequest, sell.StatusCode);
-        var error = await sell.Content.ReadFromJsonAsync<JsonElement>();
+        var error = await ProblemAssert.IsProblemWithLegacyMemberAsync(sell, HttpStatusCode.BadRequest, "error");
         Assert.Equal("no_holding", error.GetProperty("reason").GetString());
     }
 

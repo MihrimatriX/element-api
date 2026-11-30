@@ -125,9 +125,10 @@ const IDENTITY_ERRORS: Record<string, string> = {
 /**
  * Picks a user-facing message from a gateway error body, else returns `fallback`.
  * Reads `error`, `message` or `detail`, then message lists keyed by field or
- * error code: ASP.NET validation `errors`, or Identity's `BadRequest(ModelState)`
- * (`{"DuplicateEmail": ["…"]}`). Known Identity codes become Turkish sentences;
- * other lists pass the server's text through.
+ * error code: the `errors` member of a validation problem (sign-up reports
+ * Identity's codes there), or the bare `{"DuplicateEmail": ["…"]}` body an
+ * identity build from before that change sent. Known Identity codes become
+ * Turkish sentences; other lists pass the server's text through.
  */
 export function apiError(error: unknown, fallback: string): string {
   if (!(error instanceof ApiHttpError)) return fallback;
