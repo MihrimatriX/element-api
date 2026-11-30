@@ -174,6 +174,21 @@ public class WalletService {
         return wallets.holdings(userId);
     }
 
+    /**
+     * One page of the user's ledger, newest first: at most {@code limit} lines after {@code before} (null for
+     * the first page). Reads only; unlike {@link #walletOf} it does not open a wallet.
+     */
+    public LedgerPage ledgerOf(UUID userId, LedgerPage.Cursor before, int limit) {
+        // One line more than asked for tells whether an older page exists, without a second COUNT query.
+        List<LedgerPage.Line> lines = wallets.ledger(userId, before, limit + 1);
+        if (lines.size() <= limit) {
+            return new LedgerPage(lines, null);
+        }
+        List<LedgerPage.Line> page = List.copyOf(lines.subList(0, limit));
+        LedgerPage.Line last = page.getLast();
+        return new LedgerPage(page, new LedgerPage.Cursor(last.createdAt(), last.id()));
+    }
+
     private Wallet lockOrCreate(UUID userId) {
         wallets.createIfMissing(userId, welcomeGrant);
         return wallets.lock(userId);

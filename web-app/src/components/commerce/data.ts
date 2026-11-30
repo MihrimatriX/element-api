@@ -8,11 +8,12 @@ import {
   walletService,
   type CompoundSku,
   type Holding,
+  type LedgerEntry,
   type OrderRow,
   type Ticker,
 } from "../../services/api";
 import { applyQuotes } from "../../services/priceStream";
-import { isElementalSlug } from "./model";
+import { appendLedgerPage, isElementalSlug, mergeLedgerHead } from "./model";
 
 const TICKER_POLL_MS = 12_000;
 /** While the live stream delivers last, bid and ask, the ticker is re-read only for the 24h range, volume, sparkline and stock. */
@@ -127,6 +128,80 @@ export function useHoldings(enabled: boolean) {
   }, [reload]);
 
   return { state, reload, retry };
+}
+
+/**
+ * Ledger request state. `more` is the state of the "older lines" request, kept apart so a
+ * failed older page leaves the lines already shown in place.
+ */
+export type LedgerState =
+  | { status: "loading" }
+  | { status: "error" }
+  | {
+      status: "ready";
+      rows: LedgerEntry[];
+      nextCursor: string | null;
+      more: "idle" | "loading" | "error";
+    };
+
+/**
+ * The signed-in user's KREDI movements, newest first. Loads the first page on mount;
+ * `refresh` reads the newest page again and puts new lines on top, `loadMore` adds the next
+ * older page. A failed refresh keeps the lines already shown.
+ */
+export function useLedger(enabled: boolean) {
+  const [state, setState] = useState<LedgerState>({ status: "loading" });
+
+  const refresh = useCallback(
+    () =>
+      walletService.ledger().then(
+        (page) =>
+          setState((current) => {
+            const head = { rows: page?.entries ?? [], nextCursor: page?.nextCursor ?? null };
+            return current.status === "ready"
+              ? { ...current, ...mergeLedgerHead(current, head) }
+              : { status: "ready", ...head, more: "idle" };
+          }),
+        () =>
+          setState((current) =>
+            current.status === "ready" ? current : { status: "error" },
+          ),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    if (enabled) void refresh();
+  }, [enabled, refresh]);
+
+  /** Shows the skeleton again, then reloads (for "Yeniden dene"). */
+  const retry = useCallback(() => {
+    setState({ status: "loading" });
+    void refresh();
+  }, [refresh]);
+
+  const loadMore = () => {
+    if (state.status !== "ready" || !state.nextCursor || state.more === "loading") return;
+    const cursor = state.nextCursor;
+    setState({ ...state, more: "loading" });
+    void walletService.ledger(cursor).then(
+      (page) =>
+        setState((current) => {
+          // A refresh that started the list over meanwhile makes this older page a stranger to it.
+          if (current.status !== "ready" || current.nextCursor !== cursor) return current;
+          const older = { rows: page?.entries ?? [], nextCursor: page?.nextCursor ?? null };
+          return { status: "ready", ...appendLedgerPage(current.rows, older), more: "idle" };
+        }),
+      () =>
+        setState((current) =>
+          current.status === "ready" && current.nextCursor === cursor
+            ? { ...current, more: "error" }
+            : current,
+        ),
+    );
+  };
+
+  return { state, refresh, retry, loadMore };
 }
 
 /** Orders request state. */

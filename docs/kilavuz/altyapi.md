@@ -35,6 +35,7 @@ Bu bölümün kendi HTTP uç noktası yoktur. Script'lerin çağırdığı adres
 | Yayınlar | StockReservedEvent | Yalnız `SagaFlowIntegrationTests` içinde, sipariş Submitted durumundayken | Testte çalışmayan inventory servisinin yerine geçer; saga StockReserved'a ilerleyebilsin diye MassTransit zarfıyla RabbitMQ'ya yazar |
 | Yayınlar | PaymentProcessedEvent | Yalnız `SagaFlowIntegrationTests` içinde, sipariş StockReserved durumundayken | Testte çalışmayan wallet servisinin yerine geçer; satın alma saga'sı Completed'a ilerleyebilsin diye MassTransit zarfıyla RabbitMQ'ya yazar |
 | Yayınlar | PaymentRequestedEvent | Yalnız `WalletServiceIntegrationTests` içinde, aynı sipariş için iki kez | Çalışmayan sipariş saga'sının yerine geçer; gerçek wallet servisinin aynı siparişi tek kez borçlandırdığını doğrulamak için |
+| Yayınlar | PaymentRefundRequestedEvent | Yalnız `WalletServiceIntegrationTests` içinde, defter testinde | Çalışmayan sipariş saga'sının yerine geçer; iadenin deftere yazıldığını ve hiç ödenmemiş siparişin 0 tutarlı kaydının listelenmediğini doğrulamak için |
 
 ## Komutlar
 
@@ -345,8 +346,9 @@ Yerel PostgreSQL kurtarma provası: her veritabanını yedekler, geçici veritab
 | `createAccount()` | Yeni hesap açar, giriş yapar ve API anahtarı üretir. |
 | `waitForCompletedOrder(id, key)` | Sipariş Completed olana kadar bekler; Failed görürse hemen hata verir. |
 | `waitForHoldings(key, isReady, label)` | Holding listesi koşulu sağlayana kadar bekler. |
+| `fetchLedger(key, pageSize)` | Cüzdan defterini `nextCursor` imlecini izleyerek `pageSize` satırlık sayfalarla baştan sona okur; hiçbir sayfanın sınırdan uzun olmadığını da doğrular. |
 | `fetchAllPages(firstPath)` | Sayfalı listenin `next` linklerini izleyerek bütün sonuçları toplar. |
-| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. |
+| (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. |
 
 ### `deploy/scripts/test-platform.mjs`
 Her servisin health/info uçlarını, derlenmiş SPA sayfalarını ve gateway üzerinden iki rotayı kontrol eder.
@@ -647,11 +649,12 @@ Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sını
 | `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
-Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, masaya satış sınırı ve gerçek identity-service'in sildiği hesabın cüzdanı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
+Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, masaya satış sınırı, kullanıcının okuduğu defter ve gerçek identity-service'in sildiği hesabın cüzdanı. Sipariş saga'sı çalışmadığı için ödeme olaylarını (`PaymentRequestedEvent`, `PaymentRefundRequestedEvent`) test yayınlar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
+| `Ledger_ListsEveryMovementNewestFirst_PagesByCursor_AndAddsUpToTheBalance()` | Cüzdanı olmayan kullanıcının defterinin boş sayfa döndüğünü ve cüzdan açmadığını doğrular. Sonra bir siparişi ödetip iade ettirir, hiç ödenmemiş ikinci bir siparişi de iade ettirir ve `GET /api/v1/me/ledger?limit=2` ile okur: ilk sayfada iade (+10) ve alış (-10, sembol, gram ve sipariş numarasıyla), `nextCursor` ile gelen ikinci sayfada yalnız hoş geldin kredisi vardır ve imleç `null`'dır; 0 tutarlı mezar taşı listede yoktur, satırların toplamı bakiyeye eşittir, başka kullanıcı hiçbir satır görmez, uydurma imleç ve `limit=500` 400 problem yanıtı alır. |
 | `DeletedAccount_LosesItsWallet_WhenIdentityServiceAnnouncesIt()` | Aynı broker'a bağlı gerçek identity-service'te iki hesap açar, ikisinin cüzdanını oluşturur ve birini API'den siler; MassTransit'in yayınladığı `UserDeletedEvent`'i Java dinleyicisinin okuyup o hesabın cüzdan ve defter satırlarını sildiğini, diğer hesabınkilerin kaldığını doğrular. |
 | `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
 | `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |

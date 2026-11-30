@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  appendLedgerPage,
+  describeLedgerEntry,
   describeProduct,
   filterBoard,
   formatChange,
   holdingValue,
+  ledgerKindLabel,
   maskApiKey,
+  mergeLedgerHead,
   nextSort,
   orderProgress,
   orderTone,
@@ -81,6 +85,104 @@ describe("holdings and orders", () => {
     assert.equal(orderTone("Shipping"), "info");
     assert.equal(orderTone("Failed"), "destructive");
     assert.equal(orderTone("Completed"), "success");
+  });
+});
+
+describe("ledger", () => {
+  const line = (id, overrides = {}) => ({
+    id,
+    kind: "buy",
+    deltaElx: -10,
+    symbol: "FE",
+    grams: 1,
+    orderId: null,
+    compoundSlug: null,
+    createdAt: "2026-11-30T10:00:15.123456Z",
+    ...overrides,
+  });
+
+  it("names the four kinds in Turkish and shows an unknown kind as it came", () => {
+    assert.equal(ledgerKindLabel("grant"), "Hoş geldin kredisi");
+    assert.equal(ledgerKindLabel("buy"), "Alış");
+    assert.equal(ledgerKindLabel("refund"), "İade");
+    assert.equal(ledgerKindLabel("sell"), "Satış");
+    assert.equal(ledgerKindLabel("transfer"), "transfer");
+  });
+
+  it("describes a grant without a product", () => {
+    const info = describeLedgerEntry(
+      line("g", { kind: "grant", symbol: null, grams: null, deltaElx: 1000 }),
+      STATIC_ELEMENTS,
+      [],
+    );
+    assert.deepEqual(info, { label: "Hoş geldin kredisi", product: null, note: null });
+  });
+
+  it("takes a purchase's compound from its order and falls back to the element", () => {
+    const orderId = "0a0a0a0a-1111-4222-8333-444444444444";
+    const purchase = line("b", { symbol: "NA", orderId });
+
+    const known = describeLedgerEntry(purchase, STATIC_ELEMENTS, [
+      { id: orderId, compoundFormula: "NaCl" },
+    ]);
+    assert.equal(known.label, "Alış");
+    assert.equal(known.product.formula, "NaCl");
+    assert.equal(known.product.elementName, "Sodyum");
+    assert.equal(known.note, "Sipariş #0a0a0a0a");
+
+    const older = describeLedgerEntry(purchase, STATIC_ELEMENTS, []);
+    assert.equal(older.product.formula, "Na");
+    assert.equal(older.note, "Sipariş #0a0a0a0a");
+  });
+
+  it("notes the compound of a sale by its slug and nothing for the plain element", () => {
+    const compound = describeLedgerEntry(
+      line("s", { kind: "sell", symbol: "NA", compoundSlug: "sodium-chloride", deltaElx: 7 }),
+      STATIC_ELEMENTS,
+      [],
+    );
+    assert.equal(compound.label, "Satış");
+    assert.equal(compound.product.formula, "Na");
+    assert.equal(compound.note, "sodium-chloride");
+
+    const plain = describeLedgerEntry(
+      line("s", { kind: "sell", symbol: "AU", compoundSlug: "elemental", deltaElx: 25 }),
+      STATIC_ELEMENTS,
+      [],
+    );
+    assert.equal(plain.product.formula, "Au");
+    assert.equal(plain.note, null);
+  });
+
+  it("puts new lines on top once and keeps the cursor of the pages already loaded", () => {
+    const shown = { rows: [line("c"), line("b"), line("a")], nextCursor: "older-than-a" };
+    const head = { rows: [line("e"), line("d"), line("c")], nextCursor: "older-than-c" };
+
+    const merged = mergeLedgerHead(shown, head);
+
+    assert.deepEqual(merged.rows.map((row) => row.id), ["e", "d", "c", "b", "a"]);
+    assert.equal(merged.nextCursor, "older-than-a");
+    assert.deepEqual(mergeLedgerHead(shown, { rows: [line("c"), line("b")], nextCursor: "x" }), shown);
+  });
+
+  it("starts over from the fresh page when it shares nothing with the list", () => {
+    const shown = { rows: [line("b"), line("a")], nextCursor: null };
+    const head = { rows: [line("z"), line("y")], nextCursor: "older-than-y" };
+
+    assert.equal(mergeLedgerHead(shown, head), head);
+    assert.equal(mergeLedgerHead({ rows: [], nextCursor: null }, head), head);
+    // An emptied ledger (the account's data was erased) empties the list too.
+    assert.deepEqual(mergeLedgerHead(shown, { rows: [], nextCursor: null }), { rows: [], nextCursor: null });
+  });
+
+  it("adds an older page below without repeating a line and takes its cursor", () => {
+    const appended = appendLedgerPage([line("c"), line("b")], {
+      rows: [line("b"), line("a")],
+      nextCursor: null,
+    });
+
+    assert.deepEqual(appended.rows.map((row) => row.id), ["c", "b", "a"]);
+    assert.equal(appended.nextCursor, null);
   });
 });
 

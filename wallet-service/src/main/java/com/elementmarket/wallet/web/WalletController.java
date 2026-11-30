@@ -1,11 +1,13 @@
 package com.elementmarket.wallet.web;
 
+import com.elementmarket.wallet.application.LedgerPage;
 import com.elementmarket.wallet.application.WalletRepository.WalletView;
 import com.elementmarket.wallet.application.WalletService;
 import com.elementmarket.wallet.application.WalletService.SaleResult;
 import com.elementmarket.wallet.config.RabbitConfig.WalletSettings;
 import com.elementmarket.wallet.domain.Grams;
 import com.elementmarket.wallet.domain.Holding;
+import com.elementmarket.wallet.domain.LedgerEntry;
 import com.elementmarket.wallet.domain.Money;
 import com.elementmarket.wallet.web.MarketClient.CompoundQuote;
 import org.springframework.http.HttpStatus;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -44,6 +47,8 @@ public class WalletController {
     private static final double MIN_SELL_GRAMS = 0.0001;
     private static final double MAX_SELL_GRAMS = 1_000_000;
     private static final String MISSING_FIELDS_ERROR = "symbol and grams are required.";
+    private static final int LEDGER_DEFAULT_LIMIT = 50;
+    private static final int LEDGER_MAX_LIMIT = 100;
 
     private final WalletService wallets;
     private final WalletSettings settings;
@@ -80,6 +85,47 @@ public class WalletController {
         }
         return ResponseEntity.ok(
                 wallets.holdingsOf(UUID.fromString(userId)).stream().map(WalletController::toHoldingJson).toList());
+    }
+
+    /**
+     * Lists the caller's KREDI movements newest first: the welcome grant, purchases, refunds and desk sales.
+     * Pages by cursor: {@code nextCursor} of one answer is the {@code cursor} of the next request, and it is
+     * null on the last page. Reads only, so it does not open a wallet for a user who has none yet.
+     */
+    @GetMapping("/api/v1/me/ledger")
+    public ResponseEntity<?> ledger(
+            @RequestHeader(value = "INTERNAL_API_KEY", required = false) String key,
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestParam(value = "limit", required = false) String limitText,
+            @RequestParam(value = "cursor", required = false) String cursorText) {
+        if (!isAuthorized(key, userId)) {
+            return unauthorized();
+        }
+        int limit = LEDGER_DEFAULT_LIMIT;
+        if (limitText != null && !limitText.isBlank()) {
+            try {
+                limit = Integer.parseInt(limitText.trim());
+            } catch (NumberFormatException notANumber) {
+                limit = 0;
+            }
+            if (limit < 1 || limit > LEDGER_MAX_LIMIT) {
+                return badRequest("limit must be between 1 and " + LEDGER_MAX_LIMIT + ".");
+            }
+        }
+        LedgerPage.Cursor before = null;
+        if (cursorText != null && !cursorText.isBlank()) {
+            Optional<LedgerPage.Cursor> parsed = LedgerPage.Cursor.parse(cursorText.trim());
+            if (parsed.isEmpty()) {
+                return badRequest("cursor is not valid.");
+            }
+            before = parsed.get();
+        }
+        LedgerPage page = wallets.ledgerOf(UUID.fromString(userId), before, limit);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("entries", page.lines().stream().map(WalletController::toLedgerJson).toList());
+        body.put("nextCursor", page.next() == null ? null : page.next().encode());
+        body.put("currency", CURRENCY);
+        return ResponseEntity.ok(body);
     }
 
     /**
@@ -166,6 +212,24 @@ public class WalletController {
         json.put("avgCostElx", holding.averageCost().amount().doubleValue());
         json.put("compoundSlug", holding.compoundSlug());
         json.put("productLabel", holding.productLabel() != null ? holding.productLabel() : holding.symbol());
+        return json;
+    }
+
+    /**
+     * Maps a ledger line to the wire shape. {@code deltaElx} is signed (a purchase is negative), so a client
+     * can add the lines up without knowing the kinds. Members a kind does not have are null.
+     */
+    private static Map<String, Object> toLedgerJson(LedgerPage.Line line) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("id", line.id().toString());
+        json.put("kind", line.kind().column());
+        json.put("deltaElx", line.delta().doubleValue());
+        json.put("symbol", line.symbol());
+        json.put("grams", line.grams() == null ? null : line.grams().value().doubleValue());
+        json.put("orderId", line.orderId() == null ? null : line.orderId().toString());
+        // Only a desk sale records which product it was; a purchase stores the element and names its order.
+        json.put("compoundSlug", line.kind() == LedgerEntry.Kind.SELL ? line.compoundSlug() : null);
+        json.put("createdAt", line.createdAt().toString());
         return json;
     }
 

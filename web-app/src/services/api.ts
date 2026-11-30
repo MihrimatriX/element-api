@@ -427,11 +427,39 @@ export interface Holding {
   productLabel: string;
 }
 
-/** The signed-in user's KREDI wallet and holdings. */
+/**
+ * One KREDI movement of the wallet. `deltaElx` is signed (a purchase is negative), so the
+ * lines of a wallet add up to its balance. Members a kind does not have are `null`: the
+ * welcome grant has no product, only a purchase or its refund names an order, and only a
+ * desk sale records which compound it was.
+ */
+export interface LedgerEntry {
+  id: string;
+  /** "grant", "buy", "refund" or "sell"; kept open so a kind added later does not break the page. */
+  kind: string;
+  deltaElx: number;
+  symbol: string | null;
+  grams: number | null;
+  orderId: string | null;
+  compoundSlug: string | null;
+  createdAt: string;
+}
+
+/** A page of the ledger, newest first; `nextCursor` asks for the page after it and is `null` on the last one. */
+export interface LedgerPage {
+  entries: LedgerEntry[];
+  nextCursor: string | null;
+  currency: string;
+}
+
+/** The signed-in user's KREDI wallet, its movements and holdings. */
 export const walletService = {
   get: async () =>
     request<{ balanceElx: number; currency: string }>("GET", "/me/wallet"),
   holdings: async () => request<Holding[]>("GET", "/me/holdings"),
+  /** One page of KREDI movements, newest first; pass the previous page's `nextCursor` for older ones. */
+  ledger: async (cursor?: string | null, limit = 20) =>
+    request<LedgerPage>("GET", "/me/ledger", { params: { limit, cursor } }),
   /** Sells to the desk; `saleKey` is sent as `Idempotency-Key` so a retried request does not sell twice. */
   sell: async (symbol: string, grams: number, compoundSlug?: string, saleKey?: string) =>
     request<{ proceedsElx: number }>("POST", "/desk/sell", {

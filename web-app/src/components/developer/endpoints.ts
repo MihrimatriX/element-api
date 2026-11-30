@@ -132,4 +132,5 @@ export const SIMULATION_ROUTES = [
   { method: "POST", path: "/api/v1/desk/sell", keyed: true, purpose: "{ symbol, grams, compoundSlug? } satış" },
   { method: "GET", path: "/api/v1/me/wallet", keyed: true, purpose: "Bakiye (balanceElx, currency: KREDI)" },
   { method: "GET", path: "/api/v1/me/holdings", keyed: true, purpose: "Ürün, gram ve ortalama maliyet (avgCostElx)" },
+  { method: "GET", path: "/api/v1/me/ledger", keyed: true, purpose: "Kredi hareketleri (deltaElx işaretli); limit ve cursor ile sayfalanır" },
 ] as const;

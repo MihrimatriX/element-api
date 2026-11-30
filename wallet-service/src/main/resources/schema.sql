@@ -37,6 +37,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ledger_buy_order
   ON ledger (order_id) WHERE kind = 'buy' AND order_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_refund_order
   ON ledger (order_id) WHERE kind = 'refund' AND order_id IS NOT NULL;
+-- A user's lines in time order: GET /api/v1/me/ledger pages on it (read backwards for newest first) and the
+-- account erasure deletes by it. The id breaks ties between lines written in the same microsecond.
+CREATE INDEX IF NOT EXISTS ledger_user_time ON ledger (user_id, created_at, id);
 
 -- Transactional outbox: events are inserted in the same transaction as the ledger change that caused them;
 -- OutboxRelay publishes them afterwards and stamps published_at.

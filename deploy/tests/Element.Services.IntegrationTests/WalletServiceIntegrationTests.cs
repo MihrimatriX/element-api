@@ -13,8 +13,8 @@ namespace Element.Services.IntegrationTests;
 
 /// <summary>
 /// The real Java wallet-service in a container: welcome grant, once-per-order debit, desk-sell limits,
-/// and the wallet of an account that the real identity-service deletes. The order saga is not running,
-/// so the test publishes its PaymentRequestedEvent itself.
+/// the ledger a user reads, and the wallet of an account that the real identity-service deletes.
+/// The order saga is not running, so the tests publish its payment events themselves.
 /// </summary>
 [Trait("Category", "Integration")]
 public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContainers>
@@ -53,6 +53,72 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
         var sell = await client.PostAsJsonAsync("/api/v1/desk/sell", new { symbol = "Au", grams = 50 });
         var error = await ProblemAssert.IsProblemWithLegacyMemberAsync(sell, HttpStatusCode.BadRequest, "error");
         Assert.Equal("no_holding", error.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task Ledger_ListsEveryMovementNewestFirst_PagesByCursor_AndAddsUpToTheBalance()
+    {
+        var userId = Guid.NewGuid();
+        using var client = _wallet.CreateClient(userId);
+
+        // Reading the ledger of a user who has no wallet yet answers an empty page and opens none.
+        var before = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
+        Assert.Equal(0, before.GetProperty("entries").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, before.GetProperty("nextCursor").ValueKind);
+        Assert.Equal(0, await WalletRowsOfAsync(userId));
+
+        Assert.Equal(WalletServiceContainers.WelcomeGrant, await GetBalanceAsync(client));
+
+        // One order is paid, then cancelled: a charge and its refund. A second one is cancelled before
+        // it was ever charged; its zero refund is a guard for the saga and must not show as a movement.
+        var orderId = Guid.NewGuid();
+        var neverCharged = Guid.NewGuid();
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRequestedEvent),
+            new { orderId, customerId = userId, amount = DebitAmount, elementSymbol = "AU", quantity = 1 });
+        await WaitForProcessedDeliveriesAsync(orderId, expected: 1);
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRefundRequestedEvent),
+            new { orderId, customerId = userId, elementSymbol = "AU", quantity = 1 });
+        await WaitForProcessedDeliveriesAsync(orderId, expected: 2);
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRefundRequestedEvent),
+            new { orderId = neverCharged, customerId = userId, elementSymbol = "FE", quantity = 2 });
+        await WaitForProcessedDeliveriesAsync(neverCharged, expected: 1);
+
+        var first = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger?limit=2");
+        var newest = first.GetProperty("entries");
+        Assert.Equal("KREDI", first.GetProperty("currency").GetString());
+        Assert.Equal(2, newest.GetArrayLength());
+        Assert.Equal("refund", newest[0].GetProperty("kind").GetString());
+        Assert.Equal(DebitAmount, newest[0].GetProperty("deltaElx").GetDecimal());
+        Assert.Equal("buy", newest[1].GetProperty("kind").GetString());
+        Assert.Equal(-DebitAmount, newest[1].GetProperty("deltaElx").GetDecimal());
+        Assert.Equal("AU", newest[1].GetProperty("symbol").GetString());
+        Assert.Equal(1m, newest[1].GetProperty("grams").GetDecimal());
+        Assert.Equal(orderId, newest[1].GetProperty("orderId").GetGuid());
+
+        var cursor = first.GetProperty("nextCursor").GetString();
+        Assert.False(string.IsNullOrEmpty(cursor));
+        var second = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/me/ledger?limit=2&cursor={Uri.EscapeDataString(cursor!)}");
+        var oldest = second.GetProperty("entries");
+        Assert.Equal(1, oldest.GetArrayLength());
+        Assert.Equal("grant", oldest[0].GetProperty("kind").GetString());
+        Assert.Equal(WalletServiceContainers.WelcomeGrant, oldest[0].GetProperty("deltaElx").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, oldest[0].GetProperty("symbol").ValueKind);
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("nextCursor").ValueKind);
+
+        // The lines explain the balance: grant - charge + refund.
+        var sum = newest.EnumerateArray().Concat(oldest.EnumerateArray())
+            .Sum(line => line.GetProperty("deltaElx").GetDecimal());
+        Assert.Equal(await GetBalanceAsync(client), sum);
+
+        // Another user sees none of it, and a cursor the service did not issue is a 400 problem.
+        using var stranger = _wallet.CreateClient(Guid.NewGuid());
+        var foreign = await stranger.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
+        Assert.Equal(0, foreign.GetProperty("entries").GetArrayLength());
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(
+            await client.GetAsync("/api/v1/me/ledger?cursor=yesterday"), HttpStatusCode.BadRequest, "error");
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(
+            await client.GetAsync("/api/v1/me/ledger?limit=500"), HttpStatusCode.BadRequest, "error");
     }
 
     [Fact]
@@ -161,6 +227,6 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
             await Task.Delay(TimeSpan.FromMilliseconds(500));
         }
 
-        Assert.Fail($"wallet-service handled {processed} of {expected} PaymentRequestedEvent deliveries in time.");
+        Assert.Fail($"wallet-service handled {processed} of {expected} deliveries for the order in time.");
     }
 }

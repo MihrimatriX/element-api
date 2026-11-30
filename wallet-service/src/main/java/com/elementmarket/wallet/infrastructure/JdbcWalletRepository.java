@@ -1,6 +1,7 @@
 package com.elementmarket.wallet.infrastructure;
 
 import com.elementmarket.wallet.application.Delivery;
+import com.elementmarket.wallet.application.LedgerPage;
 import com.elementmarket.wallet.application.WalletRepository;
 import com.elementmarket.wallet.domain.Grams;
 import com.elementmarket.wallet.domain.Holding;
@@ -28,6 +29,16 @@ public class JdbcWalletRepository implements WalletRepository {
             row.getString("product_label"),
             Grams.of(row.getBigDecimal("grams")),
             Money.of(row.getBigDecimal("avg_cost_elx")));
+
+    private static final RowMapper<LedgerPage.Line> LEDGER_LINE = (row, i) -> new LedgerPage.Line(
+            row.getObject("id", UUID.class),
+            LedgerEntry.Kind.ofColumn(row.getString("kind")),
+            Money.of(row.getBigDecimal("elx")),
+            row.getString("symbol"),
+            row.getBigDecimal("grams") == null ? null : Grams.of(row.getBigDecimal("grams")),
+            row.getObject("order_id", UUID.class),
+            row.getString("compound_slug"),
+            row.getObject("created_at", Timestamp.class).toInstant());
 
     private final JdbcTemplate jdbc;
 
@@ -163,6 +174,26 @@ public class JdbcWalletRepository implements WalletRepository {
                 userId.toString());
         rows += jdbc.update("DELETE FROM wallets WHERE user_id = ?", userId);
         return rows;
+    }
+
+    @Override
+    public List<LedgerPage.Line> ledger(UUID userId, LedgerPage.Cursor before, int limit) {
+        // Keyset paging on (created_at, id), served by the ledger_user_time index read backwards: the cost of
+        // a page does not grow with how far back it is, and a line written meanwhile cannot shift the rest.
+        // The second line repeats the ledger_entry_valid check: that constraint is NOT VALID, so a row older
+        // than it may break it, and such a row must not turn its owner's whole ledger into an error.
+        String select = """
+                SELECT id, kind, elx, symbol, grams, order_id, compound_slug, created_at FROM ledger
+                WHERE user_id = ? AND NOT (kind = 'refund' AND elx = 0)
+                  AND elx >= 0 AND kind IN ('grant', 'buy', 'refund', 'sell')
+                """;
+        String newestFirst = " ORDER BY created_at DESC, id DESC LIMIT ?";
+        if (before == null) {
+            return jdbc.query(select + newestFirst, LEDGER_LINE, userId, limit);
+        }
+        return jdbc.query(
+                select + " AND (created_at, id) < (?, ?)" + newestFirst,
+                LEDGER_LINE, userId, Timestamp.from(before.createdAt()), before.id(), limit);
     }
 
     @Override

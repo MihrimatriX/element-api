@@ -2,7 +2,7 @@
  * End-to-end regression against the running local stack (gateway on :5000 by default).
  * Uses only the local simulation: creates isolated throwaway accounts and never uses real payments.
  * Covers the catalog, input validation, idempotent checkout, the buy saga, holdings, compound
- * orders, desk sells and concurrency guards.
+ * orders, desk sells, concurrency guards and the wallet ledger.
  *
  * Run: node deploy/scripts/test-e2e.mjs   (API_BASE overrides the gateway URL; must stay local)
  */
@@ -88,6 +88,20 @@ async function waitForHoldings(key, isReady, label = 'holdings') {
     await pause(500);
   }
   throw new Error(`${label} not ready`);
+}
+
+/** Reads the whole wallet ledger, newest first, by following `nextCursor` in pages of `pageSize`. */
+async function fetchLedger(key, pageSize) {
+  const lines = [];
+  let cursor = null;
+  do {
+    const query = new URLSearchParams({ limit: String(pageSize), ...(cursor ? { cursor } : {}) });
+    const page = await call(`/api/v1/me/ledger?${query}`, { key });
+    assert.ok(page.entries.length <= pageSize, 'a page is never longer than its limit');
+    lines.push(...page.entries);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return lines;
 }
 
 /** Follows the `info.next` links of a paginated list and returns every result. */
@@ -213,6 +227,20 @@ try {
   check('concurrent sales cannot oversell holdings', () => assert.equal(sold.filter((r) => r.proceedsElx > 0).length, 1));
   const empty = await call('/api/v1/me/holdings', { key });
   check('sold products removed from holdings', () => assert.deepEqual(empty, []));
+
+  // The ledger explains the balance. Pages of two force several cursor hops over the same lines.
+  const ledger = await fetchLedger(key, 2);
+  const closing = await call('/api/v1/me/wallet', { key });
+  check('ledger lists every movement once, newest first, and adds up to the balance', () => {
+    assert.equal(new Set(ledger.map((line) => line.id)).size, ledger.length);
+    for (let i = 1; i < ledger.length; i++) assert.ok(Date.parse(ledger[i - 1].createdAt) >= Date.parse(ledger[i].createdAt));
+    assert.equal(ledger.at(-1).kind, 'grant');
+    assert.ok(ledger.some((line) => line.kind === 'buy' && line.orderId === saltOrder.id && line.deltaElx < 0));
+    assert.ok(ledger.some((line) => line.kind === 'sell' && line.compoundSlug === 'nacl' && line.deltaElx > 0));
+    assert.ok(Math.abs(ledger.reduce((sum, line) => sum + line.deltaElx, 0) - closing.balanceElx) < 0.0001);
+  });
+  await call('/api/v1/me/ledger?cursor=yesterday', { key, expected: 400 });
+  check('ledger refuses a cursor it did not issue', () => {});
   console.log(`\n${passed} end-to-end checks passed.`);
 } catch (error) {
   console.error(`FAIL after ${passed} checks:`, error.message);

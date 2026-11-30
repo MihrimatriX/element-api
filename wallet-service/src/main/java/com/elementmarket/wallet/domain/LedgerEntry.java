@@ -16,6 +16,16 @@ public record LedgerEntry(
         public String column() {
             return name().toLowerCase();
         }
+
+        /** -1 for the one kind that takes KREDI out of the wallet (a purchase), +1 for the kinds that add to it. */
+        public int signum() {
+            return this == BUY ? -1 : 1;
+        }
+
+        /** The kind stored under this column value; throws for a value the ledger never writes. */
+        public static Kind ofColumn(String column) {
+            return valueOf(column.toUpperCase());
+        }
     }
 
     public static LedgerEntry grant(UUID userId, Money amount) {
