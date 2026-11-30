@@ -197,6 +197,7 @@ function AccountOverview() {
           state={orders.state}
           elements={elements}
           onRetry={() => void orders.reload()}
+          onCancel={orders.cancel}
           emptyHint="Mağazadan bir ürün al; sipariş adımları burada görünür."
         />
       </Section>

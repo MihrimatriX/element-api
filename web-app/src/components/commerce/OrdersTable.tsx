@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { PackageOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Formula } from "@/components/ui/formula";
 import { Notice } from "@/components/ui/notice";
@@ -14,14 +15,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatFixed, formatGrams } from "../../lib/format";
-import { orderStatusLabel, type OrderRow } from "../../services/api";
+import { apiError, orderStatusLabel, type OrderRow } from "../../services/api";
 import type { ElementItem } from "../../services/elementData";
 import { panelTableClass } from "./classes";
 import type { OrdersState } from "./data";
 import {
   ORDER_FLOW,
+  canCancelOrder,
   describeProduct,
   isOrderCancelled,
   orderProgress,
@@ -34,13 +37,25 @@ interface OrdersTableProps {
   onRetry: () => void;
   /** Shown inside the empty state ("İlk deneme: 1 g Fe."). */
   emptyHint: ReactNode;
+  /**
+   * Cancels an order (`useOrders().cancel`). With it, orders that have not left for shipment
+   * get an "İptal et" button. Resolves `false` when the order turned out to be on its way.
+   */
+  onCancel?: (order: OrderRow) => Promise<boolean>;
 }
 
 /**
  * Orders with product, grams, total, a status badge and the four saga steps
- * (hazırlanıyor → ödeme → kargo → teslim) as a progress bar. Handles its own states.
+ * (hazırlanıyor → ödeme → kargo → teslim) as a progress bar; an order still before
+ * shipment can be cancelled after a confirmation. Handles its own states.
  */
-export function OrdersTable({ state, elements, onRetry, emptyHint }: OrdersTableProps) {
+export function OrdersTable({
+  state,
+  elements,
+  onRetry,
+  emptyHint,
+  onCancel,
+}: OrdersTableProps) {
   if (state.status === "loading")
     return (
       <div className="panel divide-y divide-line px-4" aria-hidden="true">
@@ -89,7 +104,12 @@ export function OrdersTable({ state, elements, onRetry, emptyHint }: OrdersTable
         </TableHeader>
         <TableBody>
           {state.rows.map((order) => (
-            <OrderRowView key={order.id} order={order} elements={elements} />
+            <OrderRowView
+              key={order.id}
+              order={order}
+              elements={elements}
+              onCancel={onCancel}
+            />
           ))}
         </TableBody>
       </Table>
@@ -97,13 +117,15 @@ export function OrdersTable({ state, elements, onRetry, emptyHint }: OrdersTable
   );
 }
 
-/** One order: product with short id and tracking number, grams, total and status. */
+/** One order: product with short id and tracking number, grams, total, status and the cancel button. */
 function OrderRowView({
   order,
   elements,
+  onCancel,
 }: {
   order: OrderRow;
   elements: readonly ElementItem[];
+  onCancel?: (order: OrderRow) => Promise<boolean>;
 }) {
   const info = describeProduct(elements, {
     symbol: order.elementSymbol,
@@ -133,12 +155,76 @@ function OrderRowView({
         {formatFixed(order.totalPrice, 2)}
       </TableCell>
       <TableCell>
-        <Badge variant={orderTone(order.status)}>
-          {orderStatusLabel[order.status] ?? order.status}
-        </Badge>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <Badge variant={orderTone(order.status)}>
+            {orderStatusLabel[order.status] ?? order.status}
+          </Badge>
+          {onCancel && canCancelOrder(order.status) && (
+            <CancelOrder
+              order={order}
+              product={`${info.formula} · ${formatGrams(order.quantity, 4)}`}
+              onCancel={onCancel}
+            />
+          )}
+        </div>
         <OrderSteps status={order.status} />
       </TableCell>
     </TableRow>
+  );
+}
+
+/**
+ * "İptal et" with an are-you-sure dialog. The dialog stays open with a spinner while the
+ * request runs and closes with a toast: cancelled, or too late because the order shipped
+ * in the meantime. Any other failure keeps it open so the customer can try again.
+ */
+function CancelOrder({
+  order,
+  product,
+  onCancel,
+}: {
+  order: OrderRow;
+  /** Formula and grams, named in the dialog so the customer sees which order it is. */
+  product: string;
+  onCancel: (order: OrderRow) => Promise<boolean>;
+}) {
+  async function cancel() {
+    let stopped: boolean;
+    try {
+      stopped = await onCancel(order);
+    } catch (error) {
+      toast("Sipariş iptal edilemedi", {
+        tone: "danger",
+        description: apiError(error, "Lütfen yeniden deneyin."),
+      });
+      throw error;
+    }
+    if (stopped)
+      toast("Sipariş iptal edildi", {
+        tone: "success",
+        description: "Ödeme alındıysa kredin birkaç saniye içinde cüzdanına döner.",
+      });
+    else
+      toast("Sipariş artık iptal edilemiyor", {
+        tone: "warning",
+        description: "Kargoya verildi; teslim edilince varlıklarına eklenir.",
+      });
+  }
+
+  return (
+    <ConfirmDialog
+      title="Sipariş iptal edilsin mi?"
+      description={`${product} siparişi (#${order.id.slice(0, 8)}) durdurulur: ayrılan stok serbest kalır, ödeme alındıysa kredin iade edilir. Bu işlem geri alınamaz.`}
+      confirmLabel="Siparişi iptal et"
+      onConfirm={cancel}
+      trigger={
+        <Button variant="ghost" size="xs">
+          İptal et
+          {/* The account page has other "İptal et" buttons (API keys); say which order this one stops. */}
+          <span className="sr-only">: {product} siparişi</span>
+        </Button>
+      }
+    />
   );
 }
 

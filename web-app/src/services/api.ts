@@ -586,6 +586,13 @@ export const orderService = {
     });
   },
   list: async () => request<OrderRow[]>("GET", "/orders"),
+  /**
+   * Cancels an order that has not left for shipment yet and resolves with the stopped order;
+   * asking again for an already cancelled order gives the same answer. Rejects with a 409
+   * (`isOrderNotCancellable` in the commerce model) once the order is on its way or delivered.
+   */
+  cancel: async (orderId: string) =>
+    request<OrderRow>("POST", `/orders/${encodeURIComponent(orderId)}/cancel`),
 };
 
 /** Turkish labels for the order saga states. */

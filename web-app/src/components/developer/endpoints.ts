@@ -127,6 +127,7 @@ export const SIMULATION_ROUTES = [
   { method: "POST", path: "/api/v1/orders", keyed: true, purpose: "{ elementSymbol, quantity, compoundSlug? }" },
   { method: "GET", path: "/api/v1/orders", keyed: true, purpose: "Sipariş listesi" },
   { method: "GET", path: "/api/v1/orders/:id", keyed: true, purpose: "Tek sipariş ve takip numarası" },
+  { method: "POST", path: "/api/v1/orders/:id/cancel", keyed: true, purpose: "Kargodan önce iptal; sonrası 409" },
   { method: "GET", path: "/api/v1/orders/search", keyed: true, purpose: "Duruma göre ara" },
   { method: "GET", path: "/api/v1/shipments/track/:no", keyed: true, purpose: "Kargo takibi" },
   { method: "POST", path: "/api/v1/desk/sell", keyed: true, purpose: "{ symbol, grams, compoundSlug? } satış" },
