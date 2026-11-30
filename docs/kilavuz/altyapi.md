@@ -637,13 +637,18 @@ Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sını
 | `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
-Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç ve masaya satış sınırı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
+Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, masaya satış sınırı ve gerçek identity-service'in sildiği hesabın cüzdanı. Sipariş saga'sı çalışmadığı için `PaymentRequestedEvent`'i test yayınlar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
+| `DeletedAccount_LosesItsWallet_WhenIdentityServiceAnnouncesIt()` | Aynı broker'a bağlı gerçek identity-service'te iki hesap açar, ikisinin cüzdanını oluşturur ve birini API'den siler; MassTransit'in yayınladığı `UserDeletedEvent`'i Java dinleyicisinin okuyup o hesabın cüzdan ve defter satırlarını sildiğini, diğer hesabınkilerin kaldığını doğrular. |
 | `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
 | `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |
+| `WalletRowsOfAsync(userId)` | Wallet veritabanında kullanıcıyı anan cüzdan, varlık ve defter satırlarını sayar. |
+| `CreateIdentityFactory()` | Wallet'ın kullandığı Postgres ve RabbitMQ konteynerlerine bağlı identity test sunucusunu kurar. |
+| `RegisterAsync(client)` | Bir hesap açıp oturum açar; kullanıcı numarasını identity veritabanından okur. |
+| `DeleteAccountAsync(client, token)` | `POST /api/v1/auth/delete` çağrısını parola ve onay cümlesiyle yapar. |
 
 Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (editoryal metinler), `deploy/data/atlas-media.json` (medya manifesti) ve `deploy/data/atlas-photo-selections.json` (küratör fotoğraf seçimleri) yukarıdaki atlas script'lerinin girdi/çıktısıdır; `deploy/jenkins/` gece işi ve Job DSL tanımlarını tutar.
 
