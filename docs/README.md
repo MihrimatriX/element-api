@@ -24,7 +24,7 @@ Operatör script'leri: [deploy/README.md](../deploy/README.md). Env dosyaları: 
 
 Ops checklists: [ops/PROD-ENV.md](./ops/PROD-ENV.md) · [ops/TURNSTILE.md](./ops/TURNSTILE.md) · [ops/SMTP.md](./ops/SMTP.md) · [ops/DNS-TLS.md](./ops/DNS-TLS.md) · [ops/INTERNAL-API-KEY.md](./ops/INTERNAL-API-KEY.md) · [ops/SECRET-SCAN.md](./ops/SECRET-SCAN.md)
 
-Runbooks: [runbooks/AUTH-XSS.md](./runbooks/AUTH-XSS.md) · [runbooks/AUTH-COOKIE-BACKLOG.md](./runbooks/AUTH-COOKIE-BACKLOG.md)
+Runbooks: [runbooks/AUTH-XSS.md](./runbooks/AUTH-XSS.md) · [runbooks/AUTH-COOKIE-BACKLOG.md](./runbooks/AUTH-COOKIE-BACKLOG.md) · [runbooks/RABBITMQ-4.md](./runbooks/RABBITMQ-4.md)
 
 ---
 

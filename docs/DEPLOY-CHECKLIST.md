@@ -33,6 +33,10 @@ If a service shows `0.0.0.0:5000` (or any app port), stop and fix the overlay. T
 
 These processes exit in prod when `INTERNAL_API_KEY` is weak: order-service (`NODE_ENV=production`), .NET services (`ValidateProductionConfiguration`), wallet-service (`ProductionSecretsGuard`). See [ops/INTERNAL-API-KEY.md](./ops/INTERNAL-API-KEY.md).
 
+## One-time: RabbitMQ 3.13 to 4.4
+
+- [ ] First deploy that includes the RabbitMQ 4.4 image: follow [runbooks/RABBITMQ-4.md](./runbooks/RABBITMQ-4.md). Check that the queues are empty before running `server-up.sh`; the broker starts empty on a new volume.
+
 ## Captcha / SMTP / DNS
 
 - [ ] Turnstile: [ops/TURNSTILE.md](./ops/TURNSTILE.md). Empty means off (OK for beta)

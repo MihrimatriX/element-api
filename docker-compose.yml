@@ -89,7 +89,9 @@ services:
 
   rabbitmq:
     <<: *base
-    image: rabbitmq:3-management-alpine
+    # The minor is pinned on purpose. RabbitMQ only starts on data written by a neighbouring series
+    # (4.4 takes 4.2 and 4.3), so a floating "4" tag could one day pull a series this volume cannot open.
+    image: rabbitmq:4.4-management-alpine
     container_name: element-rabbitmq
     # Node adı rabbit@<hostname>; sabit değilse her yeniden oluşturmada yeni mnesia dizini
     # açılır → durable kuyruklar ve içindeki mesajlar kaybolur.
@@ -101,8 +103,11 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
     volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    # Memory alarm = %40 of the detected limit; unbounded that is %40 of host RAM.
+      # Renamed with the move to 4.x: 4.4 cannot open a 3.13 data directory (the supported path is
+      # 3.13 -> 4.2 -> 4.4). The broker starts empty, every service declares its own exchanges and queues
+      # again, and the old rabbitmq_data volume stays untouched for a rollback. docs/runbooks/RABBITMQ-4.md
+      - rabbitmq4_data:/var/lib/rabbitmq
+    # Memory alarm = %60 of the detected limit (4.x default); unbounded that is %60 of host RAM.
     mem_limit: ${RABBITMQ_MEM_LIMIT:-512m}
     stop_grace_period: 30s
     healthcheck:
@@ -470,7 +475,7 @@ volumes:
   identity_keys:
   postgres_data:
   redis_data:
-  rabbitmq_data:
+  rabbitmq4_data:
 
 networks:
   element-network:

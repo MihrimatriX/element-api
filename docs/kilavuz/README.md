@@ -8,7 +8,7 @@
 | Arayüz | `web-app`: React 19, TypeScript, Vite, Tailwind 4 |
 | Servisler | .NET 10 (gateway, identity, catalog, compound, shipment, notification, science), Node.js 22 (order), Java 21 + Spring Boot (wallet, inventory) |
 | Veri | PostgreSQL 16 (servis başına ayrı veritabanı), Redis 7 (yalnız gateway kotası), depoda tutulan bilimsel JSON snapshot'ları |
-| Mesajlaşma | RabbitMQ 3, MassTransit JSON zarfı; sipariş saga'sı, fiyat ve satış olayları |
+| Mesajlaşma | RabbitMQ 4.4, MassTransit JSON zarfı; sipariş saga'sı, fiyat ve satış olayları |
 
 ## Ürün nedir?
 
