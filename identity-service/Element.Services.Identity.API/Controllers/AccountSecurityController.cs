@@ -205,6 +205,7 @@ public sealed class AccountSecurityController(
         // A new password must also cut off scripts that still hold this account's API keys.
         await apiKeyService.RevokeAllAsync(user.Id);
         await transaction.CommitAsync();
+        await apiKeyService.MarkRevokedKeysAsync(user.Id);
 
         return Ok(new { message = "Şifren yenilendi. Yeniden giriş yapabilirsin." });
     }
@@ -238,6 +239,7 @@ public sealed class AccountSecurityController(
 
         await apiKeyService.RevokeAllAsync(user.Id);
         await transaction.CommitAsync();
+        await apiKeyService.MarkRevokedKeysAsync(user.Id);
 
         return Ok(new { message = "Şifren değişti. Tüm cihazlarda yeniden giriş yapmalısın." });
     }

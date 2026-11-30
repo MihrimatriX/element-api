@@ -4,10 +4,10 @@
 
 | Özellik | Değer |
 |---|---|
-| Teknoloji | .NET 10, ASP.NET Core, ASP.NET Identity, EF Core (Npgsql), JWT, MassTransit + RabbitMQ |
+| Teknoloji | .NET 10, ASP.NET Core, ASP.NET Identity, EF Core (Npgsql), JWT, MassTransit + RabbitMQ, StackExchange.Redis |
 | Port | `5001` (Docker host) → konteyner içinde `8080`; `dotnet run` ile `5268` |
 | Klasör | `identity-service/` |
-| Veri | PostgreSQL `element_identity_db` (Identity tabloları + `ApiKeys` + `WebhookSubscriptions` + `AccountErasures`; öğrenme ilerlemesi ve e-posta gönderim zamanları `AspNetUserTokens` içinde; MassTransit `InboxState` / `OutboxMessage` / `OutboxState` tabloları) · Data Protection anahtar klasörü |
+| Veri | PostgreSQL `element_identity_db` (Identity tabloları + `ApiKeys` + `WebhookSubscriptions` + `AccountErasures`; öğrenme ilerlemesi ve e-posta gönderim zamanları `AspNetUserTokens` içinde; MassTransit `InboxState` / `OutboxMessage` / `OutboxState` tabloları) · Data Protection anahtar klasörü · gateway'in Redis'ine yalnız yazar: iptal edilen API anahtarının işareti |
 | Mesajlaşma | yayınlar: UserDeletedEvent · dinlemez |
 
 ## Ne işe yarar?
@@ -16,7 +16,7 @@ Kullanıcının kim olduğunu bilen tek servis budur. Kayıt, giriş, profil, ş
 
 Tarayıcıdan gelen istek önce gateway'e (`http://localhost:5000`) gelir. Gateway `/api/v1/auth/**`, `/api/v1/api-keys/**` ve `/api/v1/webhooks/**` yollarını bu servise yönlendirir. Servis JWT'yi kendisi doğrular. Ayrıca jetondaki `security_stamp` değerini veritabanındakiyle karşılaştırır. Şifre değişince veya sıfırlanınca bu damga da değişir ve eski oturumların hepsi hemen geçersiz olur. Silinmiş bir hesabın jetonu da bu kontrolde reddedilir.
 
-Market API'sini kullanacak geliştirici burada `ele_live_…` biçiminde bir API anahtarı üretir. Veritabanında anahtarın kendisi tutulmaz, yalnızca SHA-256 özeti tutulur. Gateway her API çağrısında anahtarı `POST /api/v1/internal/api-keys/validate` iç ucuyla bu servise sorar. Önbellek yoktur, her çağrı veritabanından okunur, bu yüzden bir iptal hemen geçerli olur. Her web girişi bir anahtar ürettiği için yeni anahtar üretilirken kullanıcının iptal edilmiş anahtarlarından yalnızca en yeni 20'si kalır, eskileri silinir.
+Market API'sini kullanacak geliştirici burada `ele_live_…` biçiminde bir API anahtarı üretir. Veritabanında anahtarın kendisi tutulmaz, yalnızca SHA-256 özeti tutulur. Gateway anahtarı `POST /api/v1/internal/api-keys/validate` iç ucuyla bu servise sorar ve olumlu cevabı Redis'te 30 saniye hatırlar; o sürede yeniden sormaz. Bu servis de bir anahtar geçersiz olduğu anda (tek anahtar iptali, şifre değişikliği ya da sıfırlaması, hesap silme) gateway'in Redis'indeki aynı kaydın üzerine `revoked` yazar, bu yüzden bir iptal yine bir sonraki istekte geçerli olur (ADR 0007). İşaret veritabanı onayından sonra yazılır ve yazılamazsa iptal yine başarılıdır: Redis'e ulaşılamadıysa uyarı loglanır ve anahtar gateway'de en çok 30 saniye daha çalışır. Her web girişi bir anahtar ürettiği için yeni anahtar üretilirken kullanıcının iptal edilmiş anahtarlarından yalnızca en yeni 20'si kalır, eskileri silinir.
 
 Webhook kayıtları da burada durur. Bir olay olduğunda notification servisi kime haber vereceğini `GET /api/v1/internal/webhooks` ile buradan öğrenir. Liste sayfalıdır: `order.updated` tek müşterinin en çok 10 kaydını döner, ama `price.updated` herkese gider ve abone sayısının üst sınırı yoktur. Sayfalar birincil anahtara göre sıralıdır ve sonraki sayfa "şu kimlikten sonrası" diye istenir (`after`); böylece sayfa nereden başlarsa başlasın aynı maliyetle okunur ve notification sayfaları gezerken eklenen ya da silinen bir kayıt başka bir kaydı iki sayfaya düşürmez. Bir hesap en fazla 10 webhook kaydedebilir. Adres, DNS adı olan ve herkese açık bir HTTPS adresi olmalıdır (IP, `localhost`, tek etiketli Docker servis adı veya `kullanıcı:şifre` içeren adres reddedilir).
 
@@ -71,7 +71,7 @@ Not: Hata yanıtları `application/problem+json` biçimindedir (`title`, `status
 ## Kod haritası
 
 ### `identity-service/Element.Services.Identity.API/Program.cs`
-Servisin başlangıç noktası: veritabanı, Identity kuralları, JWT doğrulama, hesap silme duyurusu için MassTransit (outbox + RabbitMQ), sağlık kontrolleri (PostgreSQL; RabbitMQ kontrolü en fazla `Degraded` bildirir) ve ara katmanları kurar, sonra migrasyonları uygulayıp sunucuyu başlatır.
+Servisin başlangıç noktası: veritabanı, Identity kuralları, JWT doğrulama, hesap silme duyurusu için MassTransit (outbox + RabbitMQ), gateway'in anahtar kaydını işaretleyen `IGatewayKeyCache`, sağlık kontrolleri (PostgreSQL; RabbitMQ kontrolü en fazla `Degraded` bildirir) ve ara katmanları kurar, sonra migrasyonları uygulayıp sunucuyu başlatır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -116,11 +116,11 @@ Kullanıcının kendi hesabını yönettiği uçlar: profil, veri indirme, silme
 | Fonksiyon | Ne yapar |
 |---|---|
 | `Export()` | Kullanıcının profilini, öğrenme kayıtlarını, maskeli anahtarlarını ve webhook adreslerini tek JSON'da döner. |
-| `Delete(request)` | Onay cümlesi yanlışsa `400`; sonra şifreyi kilit sayacıyla kontrol eder (yanlışsa `400`, kilitliyse `429`), doğruysa `AccountErasureService.DeleteAsync` ile hesabı siler ve silmeyi duyurur; silme başarısızsa `409`. |
+| `Delete(request)` | Onay cümlesi yanlışsa `400`; sonra şifreyi kilit sayacıyla kontrol eder (yanlışsa `400`, kilitliyse `429`), doğruysa `AccountErasureService.DeleteAsync` ile hesabı siler, silmeyi duyurur ve hesabın API anahtarlarını gateway'in kaydında işaretler; silme başarısızsa `409`. |
 | `Capabilities()` | E-posta kurtarma, e-posta doğrulama ve captcha özelliklerinin açık olup olmadığını döner. |
 | `Forgot(request)` | Hesap varsa ve 2 dakikalık gönderim hakkı alınabildiyse şifre yenileme bağlantısını gönderir; maili beklemez (SMTP gecikmesi veya hatası hesabın varlığını ele vermesin diye), hata yalnızca uyarı olarak loglanır. Hesabın var olup olmadığını belli etmez. |
-| `Reset(request)` | Token ile yeni şifreyi koyar, hatalı giriş sayacını ve kilidi sıfırlar, `ApiKeyService.RevokeAllAsync` ile API anahtarlarını kapatır (tek işlem içinde). |
-| `Change(request)` | Mevcut şifreyi işlem dışında kilit sayacıyla doğrular (yanlışsa `400`, kilitliyse `429`), sonra yeni şifreyi koyar ve `ApiKeyService.RevokeAllAsync` ile API anahtarlarını kapatır (tek işlem içinde). |
+| `Reset(request)` | Token ile yeni şifreyi koyar, hatalı giriş sayacını ve kilidi sıfırlar, `ApiKeyService.RevokeAllAsync` ile API anahtarlarını kapatır (tek işlem içinde); işlem onaylanınca `ApiKeyService.MarkRevokedKeysAsync` ile bu anahtarları gateway'in kaydında işaretler. |
+| `Change(request)` | Mevcut şifreyi işlem dışında kilit sayacıyla doğrular (yanlışsa `400`, kilitliyse `429`), sonra yeni şifreyi koyar ve `ApiKeyService.RevokeAllAsync` ile API anahtarlarını kapatır (tek işlem içinde); işlem onaylanınca `ApiKeyService.MarkRevokedKeysAsync` ile bu anahtarları gateway'in kaydında işaretler. |
 | `Profile()` | Oturumdaki kullanıcının profilini döner. |
 | `SendVerification(ct)` | Adres henüz doğrulanmamışsa ve 2 dakikalık gönderim hakkı alınabildiyse doğrulama bağlantısını e-postalar. |
 | `Verify(request)` | Token geçerliyse e-posta adresini doğrulanmış yapar. |
@@ -271,8 +271,8 @@ Hesap silmenin diğer servislere duyurulması: silme ile ilk duyuru tek yazımd�
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `AccountErasureService(context, users, publish, clock)` | Kimlik veritabanı bağlamını, kullanıcı yöneticisini, outbox'a yazan yayın ucunu ve saati alır. |
-| `DeleteAsync(user)` | `AccountErasures` satırını ve `UserDeletedEvent`'i bağlama ekler, sonra hesabı siler; üçü aynı `SaveChanges` ile yazılır. Silme başarısızsa bekleyen değişiklikleri temizler ki duyuru sonraki bir kayıtla gitmesin. Identity sonucunu döner. |
+| `AccountErasureService(context, users, publish, clock, gatewayKeys)` | Kimlik veritabanı bağlamını, kullanıcı yöneticisini, outbox'a yazan yayın ucunu, saati ve gateway'in anahtar kaydını alır. |
+| `DeleteAsync(user)` | Önce hesabın etkin anahtar özetlerini okur (hesapla birlikte satırlar da gider). `AccountErasures` satırını ve `UserDeletedEvent`'i bağlama ekler, sonra hesabı siler; üçü aynı `SaveChanges` ile yazılır. Silme başarısızsa bekleyen değişiklikleri temizler ki duyuru sonraki bir kayıtla gitmesin. Silme başarılıysa okuduğu anahtarları gateway'in kaydında işaretler. Identity sonucunu döner. |
 | `SendDueFollowUpsAsync(after, ct)` | Silinmesinin üzerinden `after` geçmiş ve ikinci duyurusu yazılmamış en eski 50 kaydı bulur, her biri için olayı yeniden yayınlar ve kaydı işaretler (tek yazım); ikinci duyurusu 30 günden eski kayıtları siler. Kuyruğa yazılan duyuru sayısını döner. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Services/AccountErasureFollowUp.cs`
@@ -289,12 +289,23 @@ API anahtarı kullanım senaryoları (üret, listele, iptal et, hepsini iptal et
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `ApiKeyService(context)` | Veritabanı bağlamını alır. |
+| `ApiKeyService(context, gatewayKeys)` | Veritabanı bağlamını ve gateway'in anahtar kaydını alır. |
 | `IssueKeyAsync(userId, sessionSecurityStamp, description, rateLimitTps)` | Tek bir işlem içinde hesap satırını `FOR UPDATE` ile kilitler, güvenlik damgasını yeniden karşılaştırır, etkin anahtarları sayıp `ApiKey.CanIssueAnother` kuralını uygular, iptal edilmiş anahtarlardan en yeni 20'si dışındakileri siler, `ApiKey.Issue` ile yeni anahtarı ekler ve işlemi onaylar. Başarısız durumda işlem geri alınır ve ham anahtar dönmez. |
 | `ListAsync(userId)` | Kullanıcının bütün anahtarlarını maskeli cevap biçiminde, yeniden eskiye döner. |
-| `RevokeKeyAsync(userId, keyId)` | Kullanıcıya ait anahtarı `ApiKey.Revoke` ile pasif yapar (temizlenecek önbellek yoktur; doğrulama her seferinde veritabanını okur); anahtar yoksa `false`. |
+| `RevokeKeyAsync(userId, keyId)` | Kullanıcıya ait anahtarı `ApiKey.Revoke` ile pasif yapar, kaydettikten sonra gateway'in kaydında işaretler; anahtar yoksa `false` döner ve hiçbir şey işaretlenmez. |
 | `RevokeAllAsync(userId)` | Kullanıcının etkin tüm anahtarlarını tek SQL güncellemesiyle pasif yapar; çağıranın açık işlemine katılır, böylece şifre değişikliğiyle birlikte onaylanır veya geri alınır. |
-| `ValidateKeyAsync(rawKey)` | Ham anahtarın `ApiKey.Hash` özetiyle etkin kaydı her seferinde veritabanından arar; boşsa veya yoksa `null`. |
+| `MarkRevokedKeysAsync(userId)` | Kullanıcının pasif bütün anahtarlarını gateway'in kaydında işaretler. Şifre değişikliği işlemi onaylandıktan sonra çağrılır; anahtarları o anda veritabanından okuduğu için işlemin kapattığı her anahtarı kapsar, daha önce iptal edilmiş bir anahtarı yeniden işaretlemek zararsızdır. |
+| `ValidateKeyAsync(rawKey)` | Ham anahtarın `ApiKey.Hash` özetiyle etkin kaydı her seferinde veritabanından arar; boşsa veya yoksa `null`. Gateway bunu yalnız son 30 saniyede doğrulamadığı anahtar için çağırır. |
+
+### `identity-service/Element.Services.Identity.Infrastructure/Services/GatewayKeyCache.cs`
+Gateway'in Redis'te tuttuğu anahtar kaydına "bu anahtar artık geçersiz" işaretini yazan sözleşme (`IGatewayKeyCache`) ve Redis uygulaması (`RedisGatewayKeyCache`).
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `IGatewayKeyCache.MarkRevokedAsync(keyHashes)` | Verilen özetlerin anahtarlarını iptal edilmiş olarak işaretler. Değişiklik veritabanında onaylandıktan sonra çağrılmalıdır: hâlâ geçerli bir anahtarın işareti sahibini 5 dakika dışarıda bırakır. Asla hata fırlatmaz. |
+| `RedisGatewayKeyCache(configuration, logger)` | `RedisConnection` ayarını okur; bağlantıyı ilk iptalde açar. Redis yokken servis açılır, Redis'e bağlanma ve yazma en çok 2 saniye bekler, bağlantı kopukken yazma hemen başarısız olur (`BacklogPolicy.FailFast`). |
+| `MarkRevokedAsync(keyHashes)` | Her özet için `apikey:<özet>` anahtarına `revoked` değerini 5 dakikalığına yazar (gateway'in kaydının üzerine). Liste boşsa bağlantı bile açmaz. Yazamazsa anahtar sayısıyla bir uyarı loglar (özetler loglanmaz) ve döner. |
+| `DisposeAsync()` | Açıldıysa Redis bağlantısını kapatır. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Services/CaptchaVerifier.cs`
 Kayıt ve girişte gönderilen captcha jetonunu Cloudflare Turnstile ile doğrulayan sözleşme ve uygulaması.
@@ -315,7 +326,7 @@ Girişte dönen imzalı JWT'yi üreten servis; varsayılan yayıncı/hedef adlar
 | `GenerateJwtToken(user)` | Kullanıcı kimliği, e-posta, ad, soyad ve güvenlik damgasıyla HMAC-SHA256 imzalı, `JwtSettings:ExpiryMinutes` dakika geçerli bir JWT üretir. |
 
 ### `identity-service/Element.Services.Identity.Infrastructure/Element.Services.Identity.Infrastructure.csproj`
-ASP.NET Identity EF Core, Npgsql, JWT ve MassTransit (EF Core outbox) paketlerini ve `shared-lib` referansını içeren altyapı projesi.
+ASP.NET Identity EF Core, Npgsql, JWT, MassTransit (EF Core outbox) ve StackExchange.Redis paketlerini ve `shared-lib` referansını içeren altyapı projesi.
 
 Veri dosyaları: öğrenme izin listesi olarak `web-app/src/data/known-compounds.json` ve `web-app/src/data/lessons.json` kullanılır (derlemede kopyalanır); identity içinde başka büyük veri dosyası yoktur.
 
@@ -342,6 +353,7 @@ Veri dosyaları: öğrenme izin listesi olarak `web-app/src/data/known-compounds
 | `RabbitMQ__Port` | `5672` | RabbitMQ portu. |
 | `RabbitMQ__Username` | `guest` | RabbitMQ kullanıcı adı. |
 | `RabbitMQ__Password` | `<yerel-varsayılan>` | RabbitMQ parolası. |
+| `RedisConnection` | `localhost:6379` (Docker'da `redis:6379`) | Gateway'in kullandığı Redis. İptal edilen API anahtarının işareti buraya yazılır. Ulaşılamazsa servis yine çalışır ve iptal başarılı olur; anahtar gateway'de en çok 30 saniye daha kabul edilir. |
 | `AccountErasure__FollowUpAfter` | `00:30:00` | Silmeden ne kadar sonra ikinci duyurunun yapılacağı. En uzun saga süresinden (7 dk) ve sipariş servisinin beklediği 10 dakikadan uzun olmalıdır. |
 | `AccountErasure__CheckEvery` | `00:01:00` | İkinci duyurusu gelen silmelere ne sıklıkla bakılacağı. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` Swagger'ı açar; `Production` geliştirme sırlarıyla açılışı reddeden kontrolü çalıştırır. |
@@ -352,18 +364,21 @@ Birim testleri (`deploy/tests/Element.Services.UnitTests/Identity/`):
 
 - `ApiKeyTests.cs`: veritabanı olmadan `ApiKey` kuralları; anahtar biçimi (`ele_live_` + 32 küçük harfli onaltılık karakter), maskeleme, özetin ham anahtarı içermemesi, iki anahtarın aynı çıkmaması, hız sınırının 1-10 arasına sıkıştırılması, özetin deterministik olması, iptalin kalıcı ve tekrarlanabilir olması, 20 etkin anahtar sınırı. Bu kurallar önce test yazılarak eklendi.
 - `WebhookSubscriptionTests.cs`: veritabanı olmadan `WebhookSubscription` kuralları; olay adlarının normalleştirilmesi ve bilinmeyenlerin atılması, 10 abonelik sınırı, `Create` ile adresin kırpılması ve olayların saklanması, geçersiz adres, boş sır veya desteklenmeyen olayla oluşturmanın reddi.
-- `ApiKeyServiceTests.cs`: bellek içi EF Core veritabanıyla doğrulama (etkin anahtar bulunur; boş, bilinmeyen ve iptal edilmiş anahtar bulunmaz), başkasının anahtarının iptal edilememesi, sahibinin iptal edebilmesi, listenin yalnızca kullanıcının anahtarlarını yeniden eskiye dönmesi. `IssueKeyAsync` satır kilidi (`FOR UPDATE`) kullandığı için bellek içinde değil, aşağıdaki entegrasyon testlerinde gerçek PostgreSQL ile sınanır.
+- `ApiKeyServiceTests.cs`: bellek içi EF Core veritabanıyla doğrulama (etkin anahtar bulunur; boş, bilinmeyen ve iptal edilmiş anahtar bulunmaz), başkasının anahtarının iptal edilememesi, sahibinin iptal edebilmesi, listenin yalnızca kullanıcının anahtarlarını yeniden eskiye dönmesi; iptalin anahtarı gateway'in kaydında (gateway'in baktığı özetle) işaretlemesi, başkasının anahtarı için hiçbir şey işaretlenmemesi ve `MarkRevokedKeysAsync`'in kullanıcının yalnız pasif anahtarlarını işaretlemesi. `IssueKeyAsync` satır kilidi (`FOR UPDATE`) kullandığı için bellek içinde değil, aşağıdaki entegrasyon testlerinde gerçek PostgreSQL ile sınanır.
+- `RedisGatewayKeyCacheTests.cs`: Redis'e ulaşılamazken (kimsenin dinlemediği port) işaretlemenin hata vermeden ve beklemeden dönmesi, her seferinde anahtar sayısını söyleyen ama özeti içermeyen bir uyarı loglaması; boş listede bağlantı açılmaması.
 - `CaptchaVerifierTests.cs`: kapalıyken jetonsuz geçiş, açıkken boş jetonun reddi, Cloudflare'in başarılı ve başarısız cevapları (sahte HTTP işleyicisiyle).
 - `AccountErasureTests.cs`: veritabanı olmadan `AccountErasure` kuralları; ikinci duyurunun süre dolunca bir kez vadesinin gelmesi ve silinme zamanının mikrosaniyeye kesilmesi.
 - `TokenServiceTests.cs`: JWT'nin yayıncı, hedef kitle, `sub`, `email`, `firstName` ve `security_stamp` taleplerini taşıması.
 - `WebhookUrlTests.cs`: `WebhookSubscription.IsAcceptableUrl` için herkese açık HTTPS DNS adlarının (port, sorgu ve IDN dahil) kabulü; boş, göreli, `http`/`ftp`, `kullanıcı:şifre`, `localhost` türevleri, Docker servis adı, IPv4 (ondalık ve onaltılık yazımlar dahil), özel ağ, bulut meta veri adresi ve IPv6 hedeflerinin reddi.
 
-Entegrasyon testleri (Docker gerekir; gerçek PostgreSQL ve RabbitMQ konteynerleri açılır. Ortak test altyapısı Redis'i de başlatır ama kimlik servisi onu kullanmaz):
+Entegrasyon testleri (Docker gerekir; gerçek PostgreSQL, RabbitMQ ve Redis konteynerleri açılır. Redis'i yalnız gateway testi kullanır; diğer testlerde kimlik servisi Redis'e ulaşamaz ve iptaller yine başarılıdır):
 
 - `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`: kayıt → giriş → anahtar üretme → iç uçla doğrulama ve webhook ekleme/listeleme/silme akışı; ikinci silmede `404`, iç adrese webhook'ta `400`, eşzamanlı 11 kayıtta 10 başarı ve bir `409`, yanlış iç anahtarla `401`, iç listenin 10 kayıt dönmesi. İkinci test (`InternalWebhookList_PagesThroughEveryCustomersSubscriptions_EachOnce`) iki müşterinin `price.updated` kayıtlarını `limit=3` ile sayfa sayfa gezer: her kayıt tam bir kez gelir, yalnız `order.updated` isteyen kayıt gelmez, `limit=0` bir satır döner ve çok büyük `limit` 200'de kesilir. Aynı adresle ikinci kaydın `errors` alanlı doğrulama problemi, `409` ve `401` yanıtlarının da `application/problem+json` olduğu denetlenir.
 - `deploy/tests/Element.Services.IntegrationTests/LearningIntegrationTests.cs`: iki cihazdan eşzamanlı ilerleme birleştirme ve başka hesabın görememesi, 5. hatalı girişte kilit ve `429`, silme ve şifre değiştirmenin giriş kilidini paylaşması, şifre değişince oturum ve anahtarların kapanması, e-posta bağlantılarının tek kullanımlık olması ve 2 dakika içinde ikinci yenileme mailinin gitmemesi, veri indirmenin sır içermemesi ve hesap silme, eşzamanlı anahtar üretiminde 20 sınırı, iptal edilmiş anahtar geçmişinin 20 kayıtla sınırlanması. Katalogda olmayan keşif ve yanlış mevcut şifre için dönen `400` yanıtlarının problem+json olduğu ve cümlenin `message` alanında da durduğu denetlenir.
 
 - `deploy/tests/Element.Services.IntegrationTests/IdentityAccountErasureIntegrationTests.cs`: hesap silinince `UserDeletedEvent`'in broker'a ulaştığı, bekleme süresi (testte 4 sn) dolunca aynı kimlik ve aynı silinme zamanıyla ama yeni mesaj kimliğiyle bir kez daha geldiği, başka hesap için hiçbir şey duyurulmadığı; gerçek sipariş (Node) ve kargo servisleri aynı broker'a bağlıyken hesap silinince o müşterinin sipariş ve kargo satırlarının silindiği, başka müşterininkilerin kaldığı; yanlış şifreyle reddedilen silmenin hesabı bıraktığı ve hiçbir şey duyurmadığı; RabbitMQ'ya ulaşılamazken `/health`'in `200` döndüğü, kayıt, giriş ve silmenin çalıştığı ve duyurunun broker'a ulaşan bir servis açılınca gönderildiği.
+
+- `deploy/tests/Element.Services.IntegrationTests/GatewayApiKeyIntegrationTests.cs`: gerçek gateway ve Redis ile; tek anahtar iptalinden, şifre değişikliğinden ve hesap silmeden sonra gateway'in hatırladığı anahtarın ilk istekte `401` aldığı, başka hesabın ve aynı hesabın iptal edilmemiş anahtarının çalışmaya devam ettiği.
 
 Komutlar (depo kökünden):
 

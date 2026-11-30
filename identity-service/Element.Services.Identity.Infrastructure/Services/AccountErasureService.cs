@@ -22,27 +22,38 @@ public class AccountErasureService
     private readonly UserManager<ApplicationUser> _users;
     private readonly IPublishEndpoint _publish;
     private readonly TimeProvider _clock;
+    private readonly IGatewayKeyCache _gatewayKeys;
 
-    /// <summary>Creates the service on the identity database, the user manager, the outbox publisher and the clock.</summary>
+    /// <summary>Creates the service on the identity database, the user manager, the outbox publisher, the clock and the gateway's key cache.</summary>
     public AccountErasureService(
         IdentityAppDbContext context,
         UserManager<ApplicationUser> users,
         IPublishEndpoint publish,
-        TimeProvider clock)
+        TimeProvider clock,
+        IGatewayKeyCache gatewayKeys)
     {
         _context = context;
         _users = users;
         _publish = publish;
         _clock = clock;
+        _gatewayKeys = gatewayKeys;
     }
 
     /// <summary>
     /// Deletes the account (keys, webhooks and progress cascade) and queues its first announcement. The erasure
     /// row and the outbox message are saved by the same write that removes the account: either the account is
-    /// gone and the event will be sent, or nothing happened.
+    /// gone and the event will be sent, or nothing happened. The account's API keys are then marked in the
+    /// gateway's cache, so a key the gateway still remembers cannot start anything for the deleted account.
     /// </summary>
     public async Task<IdentityResult> DeleteAsync(ApplicationUser user)
     {
+        // Read now: the key rows are gone once the account is.
+        var activeKeyHashes = await _context.ApiKeys
+            .AsNoTracking()
+            .Where(key => key.UserId == user.Id && key.IsActive)
+            .Select(key => key.KeyHash)
+            .ToListAsync();
+
         var erasure = AccountErasure.For(user.Id, _clock.GetUtcNow().UtcDateTime);
         _context.AccountErasures.Add(erasure);
         await _publish.Publish(new UserDeletedEvent(erasure.UserId, erasure.DeletedAt));
@@ -52,8 +63,10 @@ public class AccountErasureService
         {
             // The account is still there, so its announcement must not ride along with a later save.
             _context.ChangeTracker.Clear();
+            return result;
         }
 
+        await _gatewayKeys.MarkRevokedAsync(activeKeyHashes);
         return result;
     }
 

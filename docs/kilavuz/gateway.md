@@ -7,7 +7,7 @@
 | Teknoloji | .NET 10, ASP.NET Core, YARP 2.3 (ters vekil), StackExchange.Redis, Serilog |
 | Port | Docker'da `5000` (konteyner içi `8080`); `dotnet run` ile `5010` |
 | Klasör | `gateway-service/` |
-| Veri | Veritabanı yok. Redis: API anahtarı başına saniyelik istek sayacı |
+| Veri | Veritabanı yok. Redis: API anahtarı başına saniyelik istek sayacı ve doğrulanmış anahtarın 30 saniyelik kaydı |
 | Mesajlaşma | yok |
 
 ## Ne işe yarar?
@@ -20,11 +20,13 @@ Kestrel 1 MB'tan büyük istek gövdelerini (Caddy ile aynı sınır) kapıya gi
 2. İstek loglanır ve genel hata yakalayıcıdan geçer.
 3. CORS kuralları ve IP başına hız sınırı uygulanır. Kayıt, şifre sıfırlama ve doğrulama e-postası POST'ları birlikte 5/dk, diğer auth POST'ları 15/dk, geri kalan her şey 60/10 sn hakka sahiptir. Canlı fiyat akışı (`GET /api/v1/market/stream`) dakikalarca açık kalan tek yanıttır, bu yüzden ayrıca açıkken sayılır: bir IP aynı anda en çok 20 akış tutabilir, akış kapanınca yeri boşalır.
 4. `ApiKeyValidationMiddleware` her rotada istemcinin gönderdiği `X-User-Id` ve `INTERNAL_API_KEY` başlıklarını siler. Arka servisler bu başlıkları kapının koyduğunu varsayarak güvenir, bu yüzden istemci bunları hiçbir yoldan gönderemez.
-5. Rota `RequireApiKey: "true"` olarak işaretliyse `ApiKeyValidationMiddleware` anahtarın biçimini denetler, identity servisine canlı olarak sorar ve Redis'te anahtar başına saniyelik kotayı sayar. Başarılı olursa isteğe `X-User-Id` ve `INTERNAL_API_KEY` başlıklarını ekleyip YARP'a bırakır.
+5. Rota `RequireApiKey: "true"` olarak işaretliyse `ApiKeyValidationMiddleware` anahtarın biçimini denetler, anahtarın sahibini bulur ve Redis'te anahtar başına saniyelik kotayı sayar. Sahibi önce Redis'teki kayıttan okur; kayıt yoksa identity servisine sorar ve olumlu cevabı 30 saniyeliğine Redis'e yazar. Başarılı olursa isteğe `X-User-Id` ve `INTERNAL_API_KEY` başlıklarını ekleyip YARP'a bırakır.
 
 Gerçek istemci IP'si yalnız güvenilen bir vekil (loopback, Docker özel ağı ya da `TRUSTED_PROXY_CIDRS` içindeki adresler) arkasından gelindiğinde `X-Forwarded-For` başlığından okunur. Böylece doğrudan gelen bir istemci sahte başlıkla hız sınırını atlatamaz.
 
-Kapının yapmadığı işler: kullanıcı oturumunu (JWT) doğrulamaz, bunu identity ve ilgili servisler yapar. Yanıtları önbelleğe almaz. identity'nin anahtar yanıtını saklamaz, bu yüzden iptal edilen anahtar anında geçersiz olur. Ödeme ve kargo kuyruklarına HTTP yolu açmaz. `/api/v2/coverage` gibi birden fazla servisten veri toplayan uçlar sunmaz.
+Anahtar kaydı (ADR 0007): doğrulanan anahtar Redis'te `apikey:<SHA-256 özeti>` altında sahibi ve saniyelik kotasıyla 30 saniye durur; bu sürede identity'ye sorulmaz, yani identity yeniden başlarken son 30 saniyede kullanılmış anahtarlar çalışmaya devam eder. Bir anahtar iptal edildiğinde, hesabın şifresi değiştiğinde ya da hesap silindiğinde identity aynı kaydın üzerine `revoked` yazar (5 dakika kalır) ve kapı o anahtarı identity'ye sormadan `401` ile reddeder. Kapı kaydı yalnız boş yere yazar (`SET NX`), bu yüzden iptal sırasında yolda olan bir doğrulama anahtarı geri getiremez. Tanınmayan anahtar kaydedilmez. Sonuç: iptal eskisi gibi bir sonraki istekte geçerlidir; identity işareti yazamadıysa (Redis'e ulaşamadı) anahtar en çok 30 saniye daha çalışır.
+
+Kapının yapmadığı işler: kullanıcı oturumunu (JWT) doğrulamaz, bunu identity ve ilgili servisler yapar. Yanıtları önbelleğe almaz. Tanımadığı ya da iptal edilmiş bir anahtarı hatırlamaz. Ödeme ve kargo kuyruklarına HTTP yolu açmaz. `/api/v2/coverage` gibi birden fazla servisten veri toplayan uçlar sunmaz.
 
 ## Uç noktalar
 
@@ -62,8 +64,8 @@ Hata yanıtları:
 
 - İstek gövdesi 1 MB'ı aşarsa `413`.
 - Hız sınırı aşılınca `429` ve JSON problem gövdesi. Bir IP'nin 21. açık canlı fiyat akışı da `429` alır (bu durumda `Retry-After` yoktur; bir akış kapanınca yer açılır).
-- API anahtarı yoksa `401`, biçimi bozuksa `400`, identity anahtarı tanımıyorsa `401`.
-- identity'ye ulaşılamıyorsa `503`.
+- API anahtarı yoksa `401`, biçimi bozuksa `400`, identity anahtarı tanımıyorsa ya da anahtar iptal edilmiş olarak işaretliyse `401`.
+- identity'ye ulaşılamıyorsa ve anahtar son 30 saniyede doğrulanmamışsa `503`.
 - Anahtarın saniyelik kotası dolduysa ya da Redis yoksa `429`.
 
 ## Kod haritası
@@ -122,12 +124,14 @@ Her isteğin bir izleme kimliği (`X-Request-Id`) taşımasını sağlar; bu kim
 | `WriteAuthenticationProblemAsync(context, validation)` | Doğrulama hatasını uygun durum koduyla JSON problem gövdesi olarak yazar. |
 
 ### `gateway-service/Middleware/ApiKeyValidation/ApiKeyValidator.cs`
-API anahtarı doğrulamasının asıl mantığı: biçim, identity sorgusu ve anahtar başına saniyelik kota.
+API anahtarı doğrulamasının asıl mantığı: biçim, anahtarın sahibi (Redis'teki 30 saniyelik kayıttan ya da identity'den) ve anahtar başına saniyelik kota.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `ApiKeyValidationContext` (sınıf) | Doğrulamanın sonucunu taşır: kullanıcı kimliği, saniyelik kota, aktiflik, hata mesajı ve durum kodu. |
-| `ValidateApiKeyAsync(context, apiKey, redisMultiplexer, httpClientFactory, configuration)` | Kontrolleri sırayla çalıştırır ve ilk hatada durur; anahtarın SHA-256 özetini `HttpContext.Items["HashedApiKey"]` içine koyar. |
+| `ValidateApiKeyAsync(context, apiKey, redisMultiplexer, httpClientFactory, configuration)` | Kontrolleri sırayla çalıştırır ve ilk hatada durur: biçim, Redis'teki kayıt (`revoked` ise `401`, sahibi yazılıysa identity'ye sormadan devam), kayıt yoksa identity sorgusu ve olumlu cevabın kaydı, en son saniyelik kota. Anahtarın SHA-256 özetini `HttpContext.Items["HashedApiKey"]` içine koyar. |
+| `ReadRememberedKeyAsync(redisDb, hashedKey)` | Redis'te bu anahtar için duran değeri okur: sahibi, iptal işareti ya da hiçbir şey. Redis okunamazsa hiçbir şey yokmuş gibi davranır, yani identity'ye sorulur. |
+| `RememberKeyAsync(redisDb, hashedKey, userId, rateLimitTps)` | Doğrulanan anahtarın sahibini ve kotasını 30 saniyeliğine, yalnız boş yere (`When.NotExists`) yazar; identity'nin bu sırada koyduğu iptal işaretinin üzerine yazmaz. Yazamazsa istek yine geçer, bir sonraki istek identity'ye sorar. |
 | `AskIdentityAsync(context, apiKey, httpClientFactory, configuration)` | Anahtarı identity servisinin iç doğrulama ucuna 5 saniye zaman aşımıyla gönderir; tanınmayan anahtarda null döner, identity çökükse hata fırlatır. |
 | `CountRequestAndCheckQuotaAsync(context, redisDb, hashedKey, limitPerSecond)` | Redis'te bu anahtar ve bu saniye için sayacı artırır, `X-RateLimit-*` başlıklarını yazar ve kota aşıldıysa false döner. |
 | `Reject(validation, statusCode, errorMessage)` | Sonuca durum kodunu ve hata mesajını yazıp başarısız sonucu döndürür. |
@@ -140,7 +144,7 @@ Yapılandırma ve dağıtım dosyaları: `appsettings.json` (YARP rotaları, kü
 
 | Değişken | Varsayılan | Ne işe yarar |
 |---|---|---|
-| `RedisConnection` | `localhost:6379` | API anahtarı sayaçları ve hazırlık kontrolü için Redis bağlantısı. |
+| `RedisConnection` | `localhost:6379` | API anahtarı sayaçları, doğrulanmış anahtar kayıtları ve hazırlık kontrolü için Redis bağlantısı. identity aynı Redis'e bağlanmalıdır, yoksa iptal işaretleri kapıya ulaşmaz. |
 | `IdentityServiceInternalUrl` | `http://localhost:5001` | API anahtarının sorulduğu identity servisinin iç adresi. |
 | `INTERNAL_API_KEY` | `<yerel-varsayılan>` (appsettings) | Identity'ye iç sorguda ve arka servislere iletilen iç servis anahtarı; Production'da geliştirme değeri kabul edilmez. |
 | `PUBLIC_WEB_ORIGIN` | yok | Genel yayındaki web sitesinin kökeni; CORS izin listesine eklenir. |
@@ -156,7 +160,7 @@ Yapılandırma ve dağıtım dosyaları: `appsettings.json` (YARP rotaları, kü
 Birim testleri `deploy/tests/Element.Gateway.Tests/` altındadır:
 
 - `ApiKeyValidationTests.cs`: anahtar yoksa 401, biçimi bozuksa 400 ve doğru hata mesajı döndüğünü denetler.
-- `GatewayHandlerTests.cs`: identity'ye ulaşılamazsa veya identity `5xx` dönerse 503 (anahtar ne geçer ne de "geçersiz" sayılır); identity anahtarı onaylarsa kullanıcı kimliği ve saniyelik kotanın alındığını; identity anahtarı pasif bildirirse veya Redis'te eski bir "aktif" kayıt olsa bile identity reddederse 401 döndüğünü; kota içinde `X-RateLimit-Limit`/`X-RateLimit-Remaining` başlıklarını; kota aşılınca `Retry-After: 1` ile 429 ve Redis çökünce yine 429 döndüğünü (kapalı başarısızlık) denetler.
+- `GatewayHandlerTests.cs`: identity'ye ulaşılamazsa veya identity `5xx` dönerse 503 (anahtar ne geçer ne de "geçersiz" sayılır); identity anahtarı onaylarsa kullanıcı kimliği ve saniyelik kotanın alındığını; identity anahtarı pasif bildirirse 401 döndüğünü denetler. Redis'teki kayıt için: sahibi yazılı anahtarda identity'ye hiç sorulmadığı ve kotanın kayıttaki sınırla sayıldığı; identity çökükken kayıtlı anahtarın çalışmaya devam ettiği; `revoked` işaretli anahtarın identity'ye sorulmadan ve kota sayılmadan 401 aldığı; onaylanan anahtarın `apikey:<özet>` altına 30 saniyeliğine ve yalnız boş yere (`When.NotExists`) yazıldığı; identity'nin reddettiği anahtarın yazılmadığı; kapının yazmadığı bir değerin (eski biçim, bozuk kimlik, sıfır kota, boş kullanıcı) hiçbir şey kanıtlamadığı ve identity'ye sorulduğu; Redis okunamaz ve yazılamazken isteğin identity cevabıyla geçtiği denetlenir. Kota için: kota içinde `X-RateLimit-Limit`/`X-RateLimit-Remaining` başlıkları; kota aşılınca `Retry-After: 1` ile 429 ve Redis çökünce yine 429 (kapalı başarısızlık).
 - `ClientIpTests.cs`: `X-Forwarded-For` başlığına yalnızca loopback/özel ağ vekillerinden gelindiğinde güvenildiğini ve `TRUSTED_PROXY_CIDRS` ayarının işlediğini denetler.
 - `CorrelationIdMiddlewareTests.cs`: istek kimliği yoksa üretildiğini, varsa korunduğunu denetler.
 - `RateLimitPolicyTests.cs`: kayıt 5/dk, giriş 15/dk ve genel 60/10 sn sayılarını sabitler; şifre sıfırlama ve doğrulama e-postası uçlarının kayıtla aynı `register:` kotasını paylaştığını denetler. Canlı akış için: aynı IP'den 20 açık akış kabul edilir, 21.si reddedilir, başka IP'nin ve aynı IP'nin sıradan isteklerinin etkilenmediği, bir akış kapanınca yerin açıldığı; sıradan isteklerin açık bağlantı sınırı olmadığı; akış reddinin gövdesinin panoyu önerdiği denetlenir.
@@ -168,7 +172,7 @@ Birim testleri `deploy/tests/Element.Gateway.Tests/` altındadır:
 dotnet test deploy/tests/Element.Gateway.Tests/Element.Gateway.Tests.csproj --filter "Category!=Integration"
 ```
 
-Uçtan uca davranış (gerçek identity ve Postgres ile) `deploy/tests/Element.Services.IntegrationTests/GatewayApiKeyIntegrationTests.cs` içindedir; Docker gerektirir:
+Uçtan uca davranış (gerçek identity, Postgres ve Redis ile: anahtarın bir kez sorulup hatırlanması, iptal, şifre değişikliği ve hesap silmeden sonraki ilk istekte reddi, identity çökükken hatırlanan anahtarın çalışması) `deploy/tests/Element.Services.IntegrationTests/GatewayApiKeyIntegrationTests.cs` içindedir; Docker gerektirir:
 
 ```powershell
 dotnet test deploy/tests/Element.Services.IntegrationTests/Element.Services.IntegrationTests.csproj --filter "Category=Integration"
