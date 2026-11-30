@@ -6,7 +6,10 @@ using StackExchange.Redis;
 
 namespace Element.Gateway.Middleware.ApiKeyValidation;
 
-/// <summary>Outcome of an API-key check: who the caller is, their per-second quota, and the error to return when it failed.</summary>
+/// <summary>
+/// Outcome of checking a caller's credential (an API key or a web session): who the caller is, their
+/// per-second quota, and the error to return when it failed.
+/// </summary>
 public sealed class ApiKeyValidationContext
 {
     public Guid UserId { get; set; }
@@ -195,17 +198,18 @@ public static class ApiKeyValidator
     }
 
     /// <summary>
-    /// Increments the Redis counter for this key and the current second, writes the X-RateLimit-* headers,
-    /// and returns false once the count goes over <paramref name="limitPerSecond"/>.
+    /// Increments the Redis counter of this caller for the current second, writes the X-RateLimit-* headers,
+    /// and returns false once the count goes over <paramref name="limitPerSecond"/>. The caller is an API key
+    /// (its hash) or, for a web session, the account. Throws when Redis cannot be reached.
     /// </summary>
-    private static async Task<bool> CountRequestAndCheckQuotaAsync(
+    internal static async Task<bool> CountRequestAndCheckQuotaAsync(
         HttpContext context,
         IDatabase redisDb,
-        string hashedKey,
+        string callerId,
         int limitPerSecond)
     {
         var currentSecond = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var counterKey = $"{RateLimitPrefix}{hashedKey}:{currentSecond}";
+        var counterKey = $"{RateLimitPrefix}{callerId}:{currentSecond}";
 
         var requestCountThisSecond = await redisDb.StringIncrementAsync(counterKey);
         if (requestCountThisSecond == 1)
@@ -218,7 +222,7 @@ public static class ApiKeyValidator
         return requestCountThisSecond <= limitPerSecond;
     }
 
-    private static (bool Ok, ApiKeyValidationContext Context) Reject(
+    internal static (bool Ok, ApiKeyValidationContext Context) Reject(
         ApiKeyValidationContext validation,
         int statusCode,
         string errorMessage)

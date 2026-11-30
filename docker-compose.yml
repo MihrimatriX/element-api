@@ -417,6 +417,8 @@ services:
       RedisConnection: redis:6379
       IdentityServiceInternalUrl: http://identity-service:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-element-internal-dev-key}
+      # Same secret as identity-service: the gateway checks the session cookie's access token itself (ADR 0009).
+      JwtSettings__Secret: ${JWT_SECRET:-ChangeMeInProduction_UseLongRandomSecretKey123!}
       PUBLIC_WEB_ORIGIN: ${PUBLIC_WEB_ORIGIN:-http://localhost:${WEB_HOST_PORT:-6241}}
       # Empty = RFC1918+loopback (ClientIp). Set CIDRs on shared overlays.
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
