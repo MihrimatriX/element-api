@@ -65,15 +65,19 @@ export function KeyedEndpointsSection() {
   );
 }
 
-// Only what is really delivered: the API also accepts price.updated, but nothing sends it.
+// Both events the API accepts are delivered.
 const WEBHOOK_EVENTS = [
   {
     name: "order.updated",
     body: "{ OrderId, Status, ErrorMessage, TrackingNumber, Timestamp }",
   },
+  {
+    name: "price.updated",
+    body: "{ ChangedAt, Prices: [{ Symbol, Price }], Timestamp }",
+  },
 ];
 
-/** The webhook event, its signature and the delivery rules a receiver must follow. */
+/** The webhook events, their signature and the delivery rules a receiver must follow. */
 export function WebhooksSection() {
   const rules = [
     <>
@@ -87,10 +91,20 @@ export function WebhooksSection() {
     </>,
     <>
       Aynı <InlineCode>OrderId + Status</InlineCode> ikinci kez gelirse yok say:
-      teslimat en az bir kez yapılır.
+      teslimat en az bir kez yapılır. Aynı gönderimin tekrarı aynı{" "}
+      <InlineCode>X-Element-Delivery</InlineCode> başlığını taşır.
+    </>,
+    <>
+      <InlineCode>price.updated</InlineCode> fiyatlar değiştikçe, yaklaşık 15
+      saniyede bir gelir ve önceki gönderimden beri değişen her elementin son
+      gram fiyatını taşır. Tek deneme yapılır: kaçan gönderimi bir sonraki
+      telafi eder. Art arda 3 kez yanıt vermeyen adres 10 dakika atlanır.
     </>,
     "URL, DNS adı olan herkese açık bir HTTPS adresi olmalı; IP adresi, localhost ve özel ağ kabul edilmez.",
-    "Hesap başına en çok 10 webhook. Başarısız gönderim 10 saniye sonra bir kez daha denenir.",
+    <>
+      Hesap başına en çok 10 webhook. Başarısız <InlineCode>order.updated</InlineCode>{" "}
+      gönderimi 10 saniye sonra bir kez daha denenir.
+    </>,
     <>
       Kurulum{" "}
       <Link to="/account" className="text-link">
@@ -105,7 +119,7 @@ export function WebhooksSection() {
     <Section
       id="webhooks"
       title="Webhooklar"
-      description="v1, anahtarlı kurulum. Sipariş durumu değişince gönderilir; her gönderim imzalıdır."
+      description="v1, anahtarlı kurulum. Sipariş durumu ve fiyatlar değişince gönderilir; her gönderim imzalıdır."
     >
       <div className="panel px-5 py-2 sm:px-6">
         <Table>

@@ -2106,9 +2106,10 @@ Hesabın webhook paneli: fiyat ve sipariş olayları için HMAC gizli anahtarlı
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `WebhooksPanel()` | Adres ve gizli anahtar formunu, her webhook'a verilen `order.updated` olay rozetini, hata kutusunu ve listeyi çizer; imzanın `X-Element-Signature` HMAC-SHA256 olduğunu yazar. |
+| `EVENT_OPTIONS` / `DEFAULT_EVENTS` | Seçilebilen olaylar (`order.updated`, `price.updated`) ve yeni webhook için baştan seçili gelen olay (`order.updated`). |
+| `WebhooksPanel()` | Adres ve gizli anahtar formunu, olay seçimini (çoklu çip; hiçbiri seçili değilse "En az bir olay seç." hatası ve istek gitmez), hata kutusunu ve listeyi çizer; imzanın `X-Element-Signature` HMAC-SHA256 olduğunu yazar. Kayıttan sonra seçim varsayılana döner. |
 | `reload()` | `webhookService.list()` ile webhook'ları yükler. |
-| `register(event)` | Adresi `webhookUrlProblem` ile denetler; uygunsa `webhookService.create` ile kaydeder, bildirim gösterir, formu temizleyip listeyi yeniler. |
+| `register(event)` | Adresi `webhookUrlProblem` ile denetler ve en az bir olay seçildiğine bakar; uygunsa seçilen olaylarla `webhookService.create` çağırır, bildirim gösterir, formu temizleyip listeyi yeniler. |
 | `remove(hook)` | Webhook'u siler; hatada bildirim gösterip reddeder (onay penceresi açık kalır), başarıda listeyi yeniler. |
 | `HookList({ state, onRetry, onRemove })` | Yüklenirken iskelet, hatada "Yeniden dene", boşken not, doluyken adres ve olaylarla listeyi çizer; her satıra onaylı "Sil" düğmesi koyar. |
 
@@ -2118,8 +2119,8 @@ API dokümanlarının anahtarlı v1 bölümleri: kimlik doğrulama ve webhook'la
 | Fonksiyon | Ne yapar |
 |---|---|
 | `KeyedEndpointsSection()` | `#v1-auth` bölümünde `X-API-Key` başlığını, anahtarın hesap sayfasında üretildiğini, anahtar başına saniyede 1 ile 10 arası istek sınırını ve `X-RateLimit-*` başlıklarını, anahtarın koda değil `API_KEY_ENV` ortam değişkenine konması gerektiğini anlatır. |
-| `WEBHOOK_EVENTS` | Gerçekten gönderilen tek webhook olayı ve gövdesi: `order.updated` (API `price.updated` adını da kabul eder ama o olay hiç gönderilmez). |
-| `WebhooksSection()` | `#webhooks` bölümünde olay tablosunu ve alıcı kurallarını listeler: `X-Element-Signature` HMAC-SHA256 imzası, 5 dakikadan eski `Timestamp`'i reddetme, `OrderId + Status` tekrarını yok sayma, yalnız herkese açık HTTPS adresi, hesap başına en çok 10 webhook ve 10 sn sonra bir yeniden deneme. |
+| `WEBHOOK_EVENTS` | Gönderilen iki webhook olayı ve gövdeleri: `order.updated` ve `price.updated`. |
+| `WebhooksSection()` | `#webhooks` bölümünde olay tablosunu ve alıcı kurallarını listeler: `X-Element-Signature` HMAC-SHA256 imzası, 5 dakikadan eski `Timestamp`'i reddetme, `OrderId + Status` tekrarını yok sayma ve tekrarın aynı `X-Element-Delivery` başlığını taşıması, `price.updated`'in yaklaşık 15 saniyede bir tek denemeyle gelmesi ve art arda 3 kez yanıt vermeyen adresin 10 dakika atlanması, yalnız herkese açık HTTPS adresi, hesap başına en çok 10 webhook ve başarısız `order.updated` için 10 sn sonra bir yeniden deneme. |
 
 ### `web-app/src/components/developer/ApiFacts.tsx`
 Bir v2 istemcisinin bilmesi gereken altı kural.

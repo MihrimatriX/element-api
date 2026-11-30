@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { Webhook } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CircleAlert, Webhook } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChipGroup, type ChipOption } from "@/components/ui/chip-group";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -16,22 +16,29 @@ type HooksState =
   | { status: "error" }
   | { status: "ready"; hooks: WebhookRow[] };
 
-/**
- * Events a new webhook subscribes to. Only order.updated is ever delivered: the API also accepts
- * price.updated, but nothing sends it, so the UI must not offer it.
- */
-const EVENTS = ["order.updated"];
+type WebhookEvent = "order.updated" | "price.updated";
+
+/** The events a webhook can subscribe to; both are delivered. */
+const EVENT_OPTIONS: readonly ChipOption<WebhookEvent>[] = [
+  { value: "order.updated", label: <span className="font-mono">order.updated</span> },
+  { value: "price.updated", label: <span className="font-mono">price.updated</span> },
+];
+
+/** What a new webhook subscribes to until the user chooses otherwise. */
+const DEFAULT_EVENTS: WebhookEvent[] = ["order.updated"];
 
 /**
  * Webhooks of the account: register an HTTPS URL with an HMAC secret for order
- * events, list them, and delete one after a confirmation.
+ * and/or price events, list them, and delete one after a confirmation.
  */
 export function WebhooksPanel() {
   const headingId = useId();
   const [state, setState] = useState<HooksState>({ status: "loading" });
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
+  const [events, setEvents] = useState<WebhookEvent[]>(DEFAULT_EVENTS);
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -50,16 +57,19 @@ export function WebhooksPanel() {
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const problem = webhookUrlProblem(url);
+    const eventsProblem = events.length === 0 ? "En az bir olay seç." : null;
     setUrlError(problem);
-    if (problem) return;
+    setEventsError(eventsProblem);
+    if (problem || eventsProblem) return;
 
     setBusy(true);
     setFailure(null);
     try {
-      await webhookService.create(url.trim(), EVENTS, secret);
+      await webhookService.create(url.trim(), events, secret);
       toast("Webhook kaydedildi", { tone: "success" });
       setUrl("");
       setSecret("");
+      setEvents(DEFAULT_EVENTS);
       await reload();
     } catch (error) {
       setFailure(apiError(error, "İşlem tamamlanamadı. Lütfen yeniden deneyin."));
@@ -116,14 +126,29 @@ export function WebhooksPanel() {
               onChange={(event) => setSecret(event.target.value)}
             />
           </Field>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="flex flex-wrap gap-1.5">
-              {EVENTS.map((name) => (
-                <Badge key={name} variant="outline" className="font-mono">
-                  {name}
-                </Badge>
-              ))}
+          <div className="grid gap-2">
+            <p className="text-sm font-medium text-ink">Olaylar</p>
+            <ChipGroup
+              type="multiple"
+              label="Webhook olayları"
+              options={EVENT_OPTIONS}
+              value={events}
+              onValueChange={(next) => {
+                setEvents(next);
+                setEventsError(null);
+              }}
+            />
+            <p className="text-[13px] leading-5 text-ink-3">
+              Sipariş durumu değişince, fiyatlar değişince (yaklaşık 15 saniyede bir) ya da ikisi.
             </p>
+            {eventsError && (
+              <p role="alert" className="flex items-start gap-1.5 text-[13px] leading-5 text-danger">
+                <CircleAlert aria-hidden="true" strokeWidth={1.75} className="mt-0.5 size-3.5 shrink-0" />
+                {eventsError}
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end">
             <Button type="submit" variant="outline" disabled={busy} aria-busy={busy || undefined}>
               Kaydet
             </Button>
