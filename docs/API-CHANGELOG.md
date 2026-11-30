@@ -3,6 +3,23 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-11-30 — canlı fiyat akışı
+
+Kırıcı değişiklik yok. Var olan uçlar aynı çalışır.
+
+- Eklendi: `GET /api/v1/market/stream` fiyat değişimlerini Server-Sent Events olarak gönderir
+  (`text/event-stream`, API anahtarı gerekmez). Olaylar: bağlantı açılınca bir `ready`; her
+  değişimde bir `prices`; 20 saniye sessizlikte bir `ping`. `prices` gövdesi:
+  `{"changedAt": "2026-11-30T10:00:15Z", "prices": [{"symbol", "last", "change24hPct", "bid",
+  "ask"}]}`. Alanlar `/api/v1/market/board` satırındakilerle aynıdır; stok akışta yoktur.
+- Ne zaman gelir: yaklaşık 15 saniyede bir bütün elementler tek olayda, bir sipariş ya da masa
+  satışından hemen sonra yalnız o element.
+- Nasıl kullanılır: başlangıç durumu için panoyu bir kez oku, sonra akışı izle. Akış geçmişi
+  tekrar göndermez (`Last-Event-ID` desteklenmez); bağlantı koparsa yeniden bağlan, kaçan
+  değişimi en geç bir sonraki tur düzeltir. Tarayıcıda `EventSource` yeterlidir.
+- Sınırlar: bir IP aynı anda en çok 20 akış açabilir (fazlası `429`); servis doluysa `503` ve
+  `Retry-After: 30` döner. İki durumda da pano ve ticker uçları çalışmaya devam eder.
+
 ## 2026-11-30 — katalogdaki stok artık gerçek stok
 
 Kırıcı değişiklik yok. Alan adları ve tipleri aynı; değerler artık doğru.

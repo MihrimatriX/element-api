@@ -46,7 +46,7 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 | Tanımlar | `PaymentRefundRequestedEvent` | Sipariş iptal olduğunda ya da zaman aşımına uğradığında order-service yayınlar. | wallet-service dinler ve düşülmüş KREDI'yi iade eder. |
 | Tanımlar | `AssetsCreditedEvent` | Kargo yola çıktıktan sonra order-service yayınlar. | wallet-service dinler ve satın alınan gramları müşterinin varlıklarına yazar. |
 | Tanımlar | `OrderStockReleaseEvent` | Sipariş başarısız olduğunda order-service yayınlar. | inventory-service dinler ve ayrılan stoğu geri bırakır. |
-| Tanımlar | `ElementPriceChangedIntegrationEvent` | catalog-service bir elementin piyasa fiyatı değiştiğinde (fiyat simülatörü, tamamlanan sipariş, desk satışı) yayınlar. | Fiyat değişimini duyurur; şu an depoda bu olayı dinleyen bir servis yoktur. |
+| Tanımlar | `ElementPricesChangedEvent` | catalog-service birlikte değişen fiyatlar için bir kez yayınlar: simülatör turunda bütün elementler, tamamlanan sipariş ya da desk satışında tek element. | Değişim anını (`ChangedAt`) ve yeni fiyatları (`Prices`, her biri `ElementPriceItem`: sembol, fiyat) taşır. catalog-service kendi olayını canlı fiyat akışı için dinler; notification-service `price.updated` webhook'unu bu olaydan üretir. Eski, element başına yayınlanan `ElementPriceChangedIntegrationEvent` kaldırıldı (dinleyeni yoktu). |
 | Tanımlar | `OrderCompletedEvent` | Sipariş başarıyla tamamlandığında order-service yayınlar. | inventory-service dinler ve ayrılan stoğu kalıcı olarak düşer; catalog-service dinler ve son fiyatı yukarı iter. |
 | Tanımlar | `UpdateOrderStatusEvent` | order-service siparişin durumu değiştiğinde yayınlar. | notification-service dinler ve durumu kullanıcının kayıtlı webhook adreslerine iletir. |
 | Tanımlar | `ElementSoldEvent` | wallet-service masada (desk) bir satış yapıldığında yayınlar. | catalog-service ve inventory-service dinler; stok geri eklenir ve son fiyat aşağı itilir. |
@@ -58,7 +58,7 @@ shared-lib mesaj yayınlamaz ve dinlemez, yalnız aşağıdaki olayların sözle
 ## Kod haritası
 
 ### `shared-lib/Events/IntegrationEvents.cs`
-Sipariş, stok, ödeme, fiyat, desk satışı ve stok düzeyi olaylarının (`OrderSubmittedEvent` … `StockLevelsChangedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir.
+Sipariş, stok, ödeme, fiyat, desk satışı ve stok düzeyi olaylarının (`OrderSubmittedEvent` … `StockLevelsChangedEvent`) yalnızca veri taşıyan record tanımlarıdır; mantık içermez. `StockLevelItem` olay değil, `StockLevelsChangedEvent` içindeki tek sembolün düzeyidir; `ElementPriceItem` de `ElementPricesChangedEvent` içindeki tek elementin fiyatıdır.
 
 ### `shared-lib/Events/ShipmentEvents.cs`
 Kargo olaylarının (`ShipmentRequestedEvent`, `ShipmentDispatchedEvent`, `ShipmentFailedEvent`) yalnızca veri taşıyan record tanımlarıdır.

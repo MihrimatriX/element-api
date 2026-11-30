@@ -18,6 +18,8 @@ Bilim uçları (v2) `scientific-elements.json` dosyasını okur. Özellikler Pub
 
 Piyasa uçları (v1) arama, kategori, komşu hücre, sanal last/bid/ask, hareket listesi ve fiyat geçmişi sunar. Fiyat geçmişi kapıdan API anahtarı ister; ticker herkese açıktır.
 
+Fiyat değişimleri yoklamadan izlenebilir: `GET /api/v1/market/stream` bir Server-Sent Events akışıdır. Yaklaşık 15 saniyede bir bütün fiyatlar, bir sipariş ya da masa satışından hemen sonra o elementin fiyatı gelir; alanlar pano satırıyla aynıdır (`symbol`, `last`, `change24hPct`, `bid`, `ask`). Akış, servisin tur başına bir kez yayınladığı `ElementPricesChangedEvent` olayından beslenir. Ayrıntı: `docs/kilavuz/catalog.md`, "Canlı fiyat akışı".
+
 Sipariş tamamlanınca kuyruktan `OrderCompleted` veya `ElementSold` gelir ve catalog fiyatı biraz iter (market maker). Stok ayırma ve düşüm inventory’de yapılır; eski stok consumer dosyaları kayıtlı değildir. Yanıtlardaki `availableStock` inventory’deki stoğun kopyasıdır ve normalde bir saniye içinde onu izler; fiyat modeli stoğa değil, ayrı bir piyasa derinliğine bakar.
 
 Ticker’daki `availableStock` yalnız gösterim için duran eski (legacy) bir değer olabilir; sipariş ön kontrolü inventory’ye bakar.
@@ -64,6 +66,8 @@ curl "http://localhost:5000/api/v2/elements/fe?fields=symbol,names,editorial.sum
 curl "http://localhost:5002/api/v1/elements/search?q=altin"
 curl http://localhost:5000/api/v1/elements/au/ticker
 curl http://localhost:5000/api/v1/market/movers
+# Canlı fiyat akışı (SSE); -N tamponlamayı kapatır
+curl -N http://localhost:5000/api/v1/market/stream
 ```
 
 Tek kayıt sembolle (`fe`), atom numarasıyla (`26`) veya id ile (`fe-26`) istenir.

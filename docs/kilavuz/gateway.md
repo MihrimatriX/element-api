@@ -18,7 +18,7 @@ Kestrel 1 MB'tan büyük istek gövdelerini (Caddy ile aynı sınır) kapıya gi
 
 1. `CorrelationIdMiddleware` isteğe bir `X-Request-Id` verir. İstemci kendisi gönderdiyse onu korur.
 2. İstek loglanır ve genel hata yakalayıcıdan geçer.
-3. CORS kuralları ve IP başına hız sınırı uygulanır. Kayıt, şifre sıfırlama ve doğrulama e-postası POST'ları birlikte 5/dk, diğer auth POST'ları 15/dk, geri kalan her şey 60/10 sn hakka sahiptir.
+3. CORS kuralları ve IP başına hız sınırı uygulanır. Kayıt, şifre sıfırlama ve doğrulama e-postası POST'ları birlikte 5/dk, diğer auth POST'ları 15/dk, geri kalan her şey 60/10 sn hakka sahiptir. Canlı fiyat akışı (`GET /api/v1/market/stream`) dakikalarca açık kalan tek yanıttır, bu yüzden ayrıca açıkken sayılır: bir IP aynı anda en çok 20 akış tutabilir, akış kapanınca yeri boşalır.
 4. `ApiKeyValidationMiddleware` her rotada istemcinin gönderdiği `X-User-Id` ve `INTERNAL_API_KEY` başlıklarını siler. Arka servisler bu başlıkları kapının koyduğunu varsayarak güvenir, bu yüzden istemci bunları hiçbir yoldan gönderemez.
 5. Rota `RequireApiKey: "true"` olarak işaretliyse `ApiKeyValidationMiddleware` anahtarın biçimini denetler, identity servisine canlı olarak sorar ve Redis'te anahtar başına saniyelik kotayı sayar. Başarılı olursa isteğe `X-User-Id` ve `INTERNAL_API_KEY` başlıklarını ekleyip YARP'a bırakır.
 
@@ -61,7 +61,7 @@ Kapının kendi uçları ile YARP üzerinden yönlendirdiği yollar aşağıdad�
 Hata yanıtları:
 
 - İstek gövdesi 1 MB'ı aşarsa `413`.
-- Hız sınırı aşılınca `429` ve JSON problem gövdesi.
+- Hız sınırı aşılınca `429` ve JSON problem gövdesi. Bir IP'nin 21. açık canlı fiyat akışı da `429` alır (bu durumda `Retry-After` yoktur; bir akış kapanınca yer açılır).
 - API anahtarı yoksa `401`, biçimi bozuksa `400`, identity anahtarı tanımıyorsa `401`.
 - identity'ye ulaşılamıyorsa `503`.
 - Anahtarın saniyelik kotası dolduysa ya da Redis yoksa `429`.
@@ -73,17 +73,20 @@ Uygulamanın giriş noktası: servisleri (Redis, YARP, sağlık kontrolü, hız 
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| (üst düzey başlangıç kodu) | Kestrel'e 1 MB gövde sınırı koyar ve `Server` başlığını kapatır, loglamayı açar, Redis/YARP/CORS/hız sınırını kaydeder (Redis sağlık kontrolü 3 sn zaman aşımlı), ara katmanları doğru sırayla dizer ve kapıyı çalıştırır; beklenmeyen çöküşte çıkış kodunu 1 yapar. |
+| (üst düzey başlangıç kodu) | Kestrel'e 1 MB gövde sınırı koyar ve `Server` başlığını kapatır, loglamayı açar, Redis/YARP/CORS/hız sınırını (`RateLimitPolicy.CreateLimiter`) kaydeder (Redis sağlık kontrolü 3 sn zaman aşımlı), ara katmanları doğru sırayla dizer ve kapıyı çalıştırır; beklenmeyen çöküşte çıkış kodunu 1 yapar. |
 | `ResolveCorsOrigins(configuration)` | `Cors:AllowedOrigins` listesini (yoksa yerel geliştirme kökenlerini) okur ve `PUBLIC_WEB_ORIGIN` tanımlıysa onu da ekler. |
-| `RateLimitPolicy.WriteRejectionAsync(rejection, cancellationToken)` | (`RateLimitPolicy.cs` içinde) Hız sınırı aşıldığında 429 için `Retry-After` başlığını (pencerenin açılmasına kalan saniye) ve JSON problem gövdesini yazar; yalnızca kayıt (`register`) denemelerine özel bir mesaj gösterir. |
+| `RateLimitPolicy.WriteRejectionAsync(rejection, cancellationToken)` | (`RateLimitPolicy.cs` içinde) Hız sınırı aşıldığında 429 için `Retry-After` başlığını (pencerenin açılmasına kalan saniye) ve JSON problem gövdesini yazar; kayıt (`register`) denemelerine ve canlı fiyat akışına özel birer mesaj gösterir (akış mesajı panoyu okumayı önerir). |
 | `Program` (partial sınıf) | Entegrasyon testlerinin kapıyı `WebApplicationFactory` ile ayağa kaldırabilmesi için giriş sınıfını açık (public) yapar. |
 
 ### `gateway-service/RateLimitPolicy.cs`
-IP başına sabit pencereli kotaların sayılarını ve hangi isteğin hangi kotaya düştüğünü tanımlar.
+IP başına sabit pencereli kotaların sayılarını, hangi isteğin hangi kotaya düştüğünü ve açık canlı akış sınırını tanımlar.
 
 | Fonksiyon | Ne yapar |
 |---|---|
+| `CreateLimiter()` | Kapının sınırlayıcısını kurar: her istek IP'sinin penceresinden geçer, canlı akış isteği ayrıca IP'sinin akış yerlerinden birini alır. İki sınırlayıcı zincirlenir; yer, akışın yanıtı bitince geri verilir. |
 | `Resolve(context)` | İsteğin istemci IP'sine, yöntemine ve yoluna bakarak kota anahtarını, izin sayısını ve pencere süresini seçer. |
+| `ResolveStream(context)` | Canlı akış isteği için IP'nin eşzamanlılık kotasını (`stream:<ip>`, `StreamConnectionsPerIp` = 20, kuyruk yok) döner; diğer istekler için sınır yoktur. Sayı bilerek geniştir: bir ofis ya da kampüs tek adresten çıkar ve reddedilen sayfa yoklamayla çalışmaya devam eder. |
+| `IsStreamRequest(request)` | İstek `GET /api/v1/market/stream` (`StreamPath`) ise true döner. |
 | `IsSignUpRequest(request)` | İstek yalnızca `POST /api/v1/auth/register` ise true döner; özel 429 mesajını seçmek için kullanılır. |
 | `IsRegisterBucketRequest(request)` | İstek `POST /api/v1/auth/register`, `/api/v1/auth/password/forgot` ya da `/api/v1/auth/email/send-verification` ise true döner; hesap açan ya da e-posta gönderen bu uçlar aynı sıkı (5/dk) kotayı paylaşır. |
 | `IsPost(request)` | İsteğin POST olup olmadığını söyler. |
@@ -156,7 +159,7 @@ Birim testleri `deploy/tests/Element.Gateway.Tests/` altındadır:
 - `GatewayHandlerTests.cs`: identity'ye ulaşılamazsa veya identity `5xx` dönerse 503 (anahtar ne geçer ne de "geçersiz" sayılır); identity anahtarı onaylarsa kullanıcı kimliği ve saniyelik kotanın alındığını; identity anahtarı pasif bildirirse veya Redis'te eski bir "aktif" kayıt olsa bile identity reddederse 401 döndüğünü; kota içinde `X-RateLimit-Limit`/`X-RateLimit-Remaining` başlıklarını; kota aşılınca `Retry-After: 1` ile 429 ve Redis çökünce yine 429 döndüğünü (kapalı başarısızlık) denetler.
 - `ClientIpTests.cs`: `X-Forwarded-For` başlığına yalnızca loopback/özel ağ vekillerinden gelindiğinde güvenildiğini ve `TRUSTED_PROXY_CIDRS` ayarının işlediğini denetler.
 - `CorrelationIdMiddlewareTests.cs`: istek kimliği yoksa üretildiğini, varsa korunduğunu denetler.
-- `RateLimitPolicyTests.cs`: kayıt 5/dk, giriş 15/dk ve genel 60/10 sn sayılarını sabitler; şifre sıfırlama ve doğrulama e-postası uçlarının kayıtla aynı `register:` kotasını paylaştığını denetler.
+- `RateLimitPolicyTests.cs`: kayıt 5/dk, giriş 15/dk ve genel 60/10 sn sayılarını sabitler; şifre sıfırlama ve doğrulama e-postası uçlarının kayıtla aynı `register:` kotasını paylaştığını denetler. Canlı akış için: aynı IP'den 20 açık akış kabul edilir, 21.si reddedilir, başka IP'nin ve aynı IP'nin sıradan isteklerinin etkilenmediği, bir akış kapanınca yerin açıldığı; sıradan isteklerin açık bağlantı sınırı olmadığı; akış reddinin gövdesinin panoyu önerdiği denetlenir.
 - `TrustedHeaderTests.cs`: API anahtarı istemeyen bir rotada bile istemcinin gönderdiği `X-User-Id` ve `INTERNAL_API_KEY` başlıklarının silindiğini, `X-Request-Id` gibi diğer başlıkların korunduğunu denetler. `RequireApiKey` işaretli bir rotada geçerli anahtarla arka servise istemcinin uydurduğu değil identity'nin onayladığı kullanıcı kimliğinin ve yapılandırılmış iç anahtarın gittiğini; anahtar yoksa isteğin arka servise hiç ulaşmadan `401` JSON problem cevabıyla (`private, no-store`) reddedildiğini denetler. Problem cevabı API'nin geri kalanıyla aynı RFC 7807 biçimindedir: alanlar camelCase (`title`, `status`) ve `instance` istek yolunun kendisidir.
 
 Çalıştırmak için:
