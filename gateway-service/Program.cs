@@ -1,4 +1,3 @@
-using System.Threading.RateLimiting;
 using Element.Gateway;
 using Element.Gateway.Middleware;
 using Element.Shared.Extensions;
@@ -40,20 +39,10 @@ builder.Services.AddHealthChecks()
     // Timeout keeps /health answering (Degraded) inside the compose curl timeout (5s) when Redis is slow/unreachable.
     .AddRedis(redisConnection, name: "Redis", failureStatus: HealthStatus.Degraded, timeout: TimeSpan.FromSeconds(3));
 
-// Per-IP edge quotas; the numbers live in RateLimitPolicy (register / auth / public).
+// Per-IP edge quotas; the numbers live in RateLimitPolicy (register / auth / public, and open live streams).
 builder.Services.AddRateLimiter(options =>
 {
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-    {
-        var (partitionKey, permitLimit, window) = RateLimitPolicy.Resolve(context);
-        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = permitLimit,
-            Window = window,
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-            QueueLimit = 0,
-        });
-    });
+    options.GlobalLimiter = RateLimitPolicy.CreateLimiter();
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = RateLimitPolicy.WriteRejectionAsync;
 });
