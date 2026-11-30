@@ -436,7 +436,7 @@ Değişen yollardan hangi CI işlerinin gerektiğini çıkarır.
 | (ana akış) | `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
 
 ### `docker-compose.yml`
-Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); identity ve order artık Redis kullanmaz. Identity'ye hesap silme duyurusu için `RabbitMQ__*` ayarları verilir ve RabbitMQ'ya `service_started` koşuluyla bağlanır (`service_healthy` değil): broker açılırken ya da kapalıyken de identity ayağa kalkmalıdır, duyurular outbox'ta bekler.
+Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); order artık Redis kullanmaz. Identity'ye, iptal edilen API anahtarını gateway'in kaydında işaretlemesi için `RedisConnection` verilir ve Redis'e `service_started` koşuluyla bağlanır (Redis yokken de açılır, bkz. ADR 0007). Identity'ye hesap silme duyurusu için `RabbitMQ__*` ayarları verilir ve RabbitMQ'ya `service_started` koşuluyla bağlanır (`service_healthy` değil): broker açılırken ya da kapalıyken de identity ayağa kalkmalıdır, duyurular outbox'ta bekler.
 
 ### `docker-compose.public.yml`
 Public overlay: bütün host portlarını kapatır, Production ayarlarını ve zorunlu sırları (`${VAR:?}`; `INTERNAL_API_KEY` shipment'a da verilir) ister, wallet'a `ELEMENT_ENV` geçirir (zayıf sır korumasının prod'u tanıması için), yalnız Caddy'yi (80/443 veya CADDY_HTTP_PORT/CADDY_HTTPS_PORT) yayınlar. Caddy web-app ve gateway'in yalnız "başladı" olmasını bekler, log'ları 3×10 MB ile döner; volume'lar caddy_data, caddy_config.
@@ -577,15 +577,25 @@ Gerçek Java wallet-service'i `wallet-service/Dockerfile`'dan derleyip ortak Pos
 | `DisposeAsync()` | Konteynerleri siler; imaj önbellek için kalır. |
 
 ### `deploy/tests/Element.Services.IntegrationTests/GatewayApiKeyIntegrationTests.cs`
-Gateway + gerçek identity: açık rotalar anonim kalır, korumalı rotalar geçerli X-API-Key ister.
+Gateway + gerçek identity + Redis: açık rotalar anonim kalır, korumalı rotalar geçerli X-API-Key ister; gateway anahtarı identity'ye bir kez sorup Redis'te hatırlar, iptal edilen anahtar ilk istekte reddedilir (ADR 0007).
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `ElementsRoute_AllowsAnonymousGet()` | Anahtarsız element isteğinin 401 almadığını doğrular. |
 | `HistoryRoute_Returns401_WithoutApiKey()` | Fiyat geçmişinin anahtarsız 401 döndüğünü doğrular. |
 | `ElementsRoute_PassesApiKeyValidation_WithValidKey()` | Geçerli anahtarın gateway doğrulamasından geçtiğini doğrular. |
+| `ValidKey_IsAskedAboutOnce_AndRefusedOnTheNextRequestAfterItIsRevoked()` | Aynı anahtarla üç istekte identity'ye bir kez sorulduğunu; anahtar API'den iptal edilince bir sonraki isteğin identity'ye sorulmadan 401 aldığını ve hesabın diğer anahtarının çalışmaya devam ettiğini doğrular. |
+| `PasswordChange_RefusesEveryKeyOfTheAccountAtOnce_AndNobodyElses()` | Şifre değişince hesabın hatırlanan iki anahtarının da ilk istekte 401 aldığını, başka hesabın anahtarının etkilenmediğini doğrular. |
+| `DeletedAccount_ItsKeyIsRefusedAtOnce()` | Hesap silinince gateway'in hatırladığı anahtarın ilk istekte 401 aldığını doğrular (ADR 0006 buna dayanır). |
+| `RememberedKey_KeepsWorkingWhileIdentityIsDown_AndAKeyNotSeenBeforeGets503()` | identity'ye ulaşılamazken hatırlanan anahtarın kabul edildiğini, daha önce görülmemiş geçerli bir anahtarın 503 aldığını doğrular. |
+| `UnknownKey_Is401EveryTime_AndIsNotRemembered()` | Tanınmayan anahtarın her istekte identity'ye sorulup 401 aldığını, yani olumsuz cevabın hatırlanmadığını doğrular. |
+| `AssertPassesTheKeyCheckAsync(gateway, rawKey)` | Anahtarın kabul edildiğini, isteğin çalışmayan catalog'a kadar gidip 502 almasından anlar; 401, 400, 429 ve 503 gateway'in anahtar kontrolünden gelen cevaplardır. |
+| `SendAsync(gateway, rawKey)` | Korumalı fiyat geçmişi yoluna anahtarla istek atar. |
+| `RegisterAsync(identity)` / `IssueKeyAsync(identity, account)` | Hesap açıp oturum açar; hesap için API anahtarı üretip ham anahtarı ve kimliğini döner. |
 | `CreateApiKeyAsync()` | Kullanıcı açıp API anahtarı üretir. |
-| `CreateIdentityFactory()` / `CreateGatewayFactory(identityBase)` | Konteynerlere bağlı identity ve gateway test sunucularını kurar. |
+| `CreateIdentityFactory()` | Konteynerlere bağlı identity test sunucusunu kurar; gateway ile aynı Redis'e bağlanır. |
+| `CreateGatewayFactory(identityBase)` / `CreateGatewayFactory(link)` | Redis konteynerine bağlı gateway test sunucusunu kurar; ikincisi anahtarları testin identity sunucusuna sorar. |
+| `IdentityLink` (sınıf) | Gateway'in identity bağlantısı: test sunucusunun istemcisini verir, geçen anahtar doğrulamalarını sayar (`Validations`) ve identity kesintisini oynamak için kapatılabilir (`Down`). |
 
 ### `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`
 Identity servisinin gerçek veritabanında kayıt → giriş → anahtar → iç doğrulama ve webhook CRUD akışı.

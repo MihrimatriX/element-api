@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Element.Shared.ApiKeys;
 using StackExchange.Redis;
 
 namespace Element.Gateway.Middleware.ApiKeyValidation;
@@ -16,8 +17,10 @@ public sealed class ApiKeyValidationContext
 }
 
 /// <summary>
-/// Validates an X-API-Key in three steps: format check, identity-service lookup
-/// (always live, so revocation takes effect immediately) and a per-key requests-per-second limit in Redis.
+/// Validates an X-API-Key in three steps: format check, who the key belongs to, and a per-key
+/// requests-per-second limit in Redis. The owner comes from Redis when identity-service confirmed the key in
+/// the last 30 seconds and from identity-service otherwise. identity-service marks a key in Redis the moment it
+/// is revoked, so a revoked key is refused on its next request and not when the entry runs out (ADR 0007).
 /// </summary>
 public static class ApiKeyValidator
 {
@@ -27,6 +30,7 @@ public static class ApiKeyValidator
     private const string RateLimitPrefix = "ratelimit:";
     private const string DefaultIdentityUrl = "http://localhost:5001";
     private const string InternalApiKeyName = "INTERNAL_API_KEY";
+    private const string InvalidKeyMessage = "API Key is invalid or inactive.";
 
     private static readonly TimeSpan IdentityTimeout = TimeSpan.FromSeconds(5);
     // Each counter covers one second; Redis drops it shortly after that second is over.
@@ -62,27 +66,42 @@ public static class ApiKeyValidator
         var hashedKey = HashKey(apiKey);
         context.Items["HashedApiKey"] = hashedKey;
 
-        // Always consult identity so revocation and password changes take effect immediately.
-        IdentityValidationResponse? identityAnswer;
-        try
+        var remembered = await ReadRememberedKeyAsync(redisDb, hashedKey);
+        if (remembered == ApiKeyCacheEntry.Revoked)
         {
-            identityAnswer = await AskIdentityAsync(context, apiKey, httpClientFactory, configuration);
-        }
-        catch (Exception)
-        {
-            return Reject(validation, StatusCodes.Status503ServiceUnavailable,
-                "Identity Service is temporarily unavailable.");
+            return Reject(validation, StatusCodes.Status401Unauthorized, InvalidKeyMessage);
         }
 
-        if (identityAnswer is not { IsActive: true })
+        if (ApiKeyCacheEntry.TryReadActive(remembered, out var rememberedUserId, out var rememberedRateLimit))
         {
-            return Reject(validation, StatusCodes.Status401Unauthorized,
-                "API Key is invalid or inactive.");
+            validation.UserId = rememberedUserId;
+            validation.RateLimitTps = rememberedRateLimit;
+        }
+        else
+        {
+            IdentityValidationResponse? identityAnswer;
+            try
+            {
+                identityAnswer = await AskIdentityAsync(context, apiKey, httpClientFactory, configuration);
+            }
+            catch (Exception)
+            {
+                return Reject(validation, StatusCodes.Status503ServiceUnavailable,
+                    "Identity Service is temporarily unavailable.");
+            }
+
+            if (identityAnswer is not { IsActive: true })
+            {
+                // Not remembered: an unknown key costs identity one lookup each time, and the per-IP limit caps those.
+                return Reject(validation, StatusCodes.Status401Unauthorized, InvalidKeyMessage);
+            }
+
+            validation.UserId = identityAnswer.UserId == Guid.Empty ? identityAnswer.Id : identityAnswer.UserId;
+            validation.RateLimitTps = identityAnswer.RateLimitTps;
+            await RememberKeyAsync(redisDb, hashedKey, validation.UserId, validation.RateLimitTps);
         }
 
         validation.IsActive = true;
-        validation.UserId = identityAnswer.UserId == Guid.Empty ? identityAnswer.Id : identityAnswer.UserId;
-        validation.RateLimitTps = identityAnswer.RateLimitTps;
 
         bool isWithinQuota;
         try
@@ -102,6 +121,43 @@ public static class ApiKeyValidator
         }
 
         return (true, validation);
+    }
+
+    /// <summary>
+    /// What Redis holds for this key: a confirmed owner, the revoked mark, or nothing. A Redis that cannot be
+    /// read counts as nothing, so the key is checked with identity-service as if there were no cache.
+    /// </summary>
+    private static async Task<string?> ReadRememberedKeyAsync(IDatabase redisDb, string hashedKey)
+    {
+        try
+        {
+            return await redisDb.StringGetAsync(ApiKeyCacheEntry.RedisKey(hashedKey));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Stores the confirmed owner for <see cref="ApiKeyCacheEntry.ActiveFor"/>, but only where nothing is
+    /// stored: if identity-service revoked the key while this request was asking about it, its revoked mark
+    /// is already there and must stay. Failing to store only means the next request asks identity again.
+    /// </summary>
+    private static async Task RememberKeyAsync(IDatabase redisDb, string hashedKey, Guid userId, int rateLimitTps)
+    {
+        try
+        {
+            await redisDb.StringSetAsync(
+                ApiKeyCacheEntry.RedisKey(hashedKey),
+                ApiKeyCacheEntry.Active(userId, rateLimitTps),
+                ApiKeyCacheEntry.ActiveFor,
+                When.NotExists);
+        }
+        catch (Exception)
+        {
+            // Nothing to undo: the key was confirmed, it is only not remembered.
+        }
     }
 
     /// <summary>
