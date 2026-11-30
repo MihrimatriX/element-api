@@ -205,6 +205,73 @@ class WalletServiceIntegrationTest {
         assertEquals(List.of(rowId), sent);
     }
 
+    @Test
+    void aDeletedAccountLosesItsWalletHoldingsAndLedgerAndNobodyElseDoes() {
+        UUID deleted = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        for (UUID user : List.of(deleted, other)) {
+            UUID order = UUID.randomUUID();
+            service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
+                    new BigDecimal("40"), "AU", Grams.of("2"));
+            service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
+                    "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+            service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", null);
+        }
+        new OutboxRelay(jdbc, tx, (id, type, json) -> { }).publishPending();
+        int rowsOfOther = rowsOf(other);
+
+        // Wallet, one holding, three ledger lines (grant, buy, sell) and the published ElementSoldEvent.
+        assertEquals(6, service.eraseUser(deleted));
+
+        assertEquals(0, rowsOf(deleted));
+        assertEquals(rowsOfOther, rowsOf(other));
+        assertEquals(0, service.eraseUser(deleted), "a repeat finds nothing");
+    }
+
+    @Test
+    void anEventNotYetPublishedStaysInTheOutboxWhenItsAccountIsDeleted() {
+        UUID user = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
+                new BigDecimal("40"), "AU", Grams.of("2"));
+        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
+                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+        service.sell(user, "AU", Grams.of("2"), new BigDecimal("25"), "elemental", null);
+
+        service.eraseUser(user);
+
+        // inventory-service still has to put the sold grams back on the shelf.
+        assertEquals(1, countOutbox("ElementSoldEvent"));
+    }
+
+    @Test
+    void anOrderStillInFlightBringsTheWalletBackAndTheSecondAnnouncementRemovesItAgain() {
+        UUID user = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
+                new BigDecimal("40"), "AU", Grams.of("2"));
+        service.eraseUser(user);
+
+        // The saga cancels the order after the deletion; the refund finds no charge and returns nothing.
+        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", order), user, "AU", Grams.of("2"));
+        assertEquals(0, GRANT.amount().compareTo(balanceOf(user)), "a new wallet with only the welcome grant");
+
+        assertTrue(service.eraseUser(user) > 0);
+        assertEquals(0, rowsOf(user));
+    }
+
+    /** Rows that name the user: wallet, holdings, ledger and outbox events. */
+    private static int rowsOf(UUID user) {
+        return jdbc.queryForObject(
+                """
+                SELECT (SELECT count(*) FROM wallets WHERE user_id = ?)
+                     + (SELECT count(*) FROM holdings WHERE user_id = ?)
+                     + (SELECT count(*) FROM ledger WHERE user_id = ?)
+                     + (SELECT count(*) FROM outbox WHERE payload ->> 'customerId' = ?)
+                """,
+                Integer.class, user, user, user, user.toString());
+    }
+
     private static Delivery delivery(String eventType) {
         return new Delivery(UUID.randomUUID(), eventType, UUID.randomUUID());
     }

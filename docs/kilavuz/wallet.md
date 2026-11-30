@@ -8,7 +8,7 @@
 | Port | `5005` (konteyner içinde `8080`) |
 | Klasör | `wallet-service` |
 | Veri | PostgreSQL `element_wallet_db` (tablolar: `wallets`, `ledger`, `holdings`, `processed_messages`, `outbox`) |
-| Mesajlaşma | yayınlar: PaymentProcessedEvent, PaymentFailedEvent, ElementSoldEvent · dinler: PaymentRequestedEvent, PaymentRefundRequestedEvent, AssetsCreditedEvent |
+| Mesajlaşma | yayınlar: PaymentProcessedEvent, PaymentFailedEvent, ElementSoldEvent · dinler: PaymentRequestedEvent, PaymentRefundRequestedEvent, AssetsCreditedEvent, UserDeletedEvent |
 
 ## Ne işe yarar?
 
@@ -23,6 +23,8 @@ Sevkiyat tamamlanınca `AssetsCreditedEvent` gelir: alınan gramlar kullanıcın
 Masadan satışta (`POST /api/v1/desk/sell`) kullanıcı elindeki gramları geri satar. Servis fiyatı katalogdan (ticker'daki `bid`, yoksa `last` eksi spread), gerekirse bileşik servisinden (`priceMult`) öğrenir. Gramları holdings'ten düşer, KREDI ekler ve `ElementSoldEvent` yayınlar. Bu olayla stok servisi stoğu geri koyar, katalog da fiyatı aşağı iter. Satış tutarı (`bid × gram`) 4 haneye aşağı kesilir, yani yuvarlama yüzünden işlemin değerinden fazla ödeme yapılmaz. 0'a kesilen satış reddedilir. `ElementSoldEvent` satışla aynı veritabanı işleminde outbox'a yazılır, yani satış kaydedildiyse olay da kaydedilmiştir ve RabbitMQ o an kapalı olsa bile kaybolmaz. Fiyat HTTP ile işlem açılmadan önce alınır, böylece hiçbir kilit ağ çağrısını beklemez. Katalog ve bileşik servislerine yapılan HTTP çağrılarında 2 sn bağlantı ve 5 sn okuma zaman aşımı vardır.
 
 Gelen her mesaj tek bir veritabanı işleminde (transaction) işlenir ve `processed_messages` tablosuna bir kez yazılır. Bakiye değişikliği, defter satırı ve giden olay (outbox satırı) bu işlemde birlikte commit edilir ya da birlikte geri alınır. `OutboxRelay` commit edilmiş olayları en eskiden başlayarak RabbitMQ'ya yollar, broker onayını (publisher confirm) bekler ve ancak ondan sonra satırı yayınlandı diye işaretler. Onaydan sonra çökme olursa satır aynı `messageId` ile yeniden yollanır; alıcılar bunu tekrar olarak atar. Teslim en az bir kezdir, kayıp yoktur. Aynı mesaj ikinci kez gelirse sessizce atlanır, bu yüzden RabbitMQ'nun yeniden teslimleri çift ödeme ya da çift iade yaratmaz. İşlem yarıda kalırsa işaret de geri alınır ve yeniden teslim gerçekten uygulanır. Hata veren mesaj 5 kez denenir; bekleme 1 sn'den başlar ve her seferinde ikiye katlanır. Yine olmazsa mesaj `wallet-service_failed` kuyruğuna park edilir. RabbitMQ yeniden başlarken dinleyici durmaz, bağlanmayı denemeye devam eder.
+
+Hesap silinince cüzdan da silinir. identity-service silmeyi `UserDeletedEvent` ile duyurur; cüzdan o kullanıcının `wallets`, `holdings` ve `ledger` satırlarını, ayrıca kullanıcıyı adıyla anan yayınlanmış outbox satırlarını tek işlemde kaldırır. Silme, kullanım senaryolarının aldığı cüzdan kilidini alır; o sırada süren bir ödeme ya da satış önce biter. Duyuru iki kez gelir (silme anında ve yaklaşık yarım saat sonra). Sebep şudur: silme sırasında süren bir siparişin mesajı sonradan gelirse cüzdan hoş geldin bakiyesiyle yeniden açılır, ikinci duyuru bunu da siler. Olmayan satırı silmek bir şey yapmadığı için tekrar zararsızdır ve bu olay `processed_messages` tablosuna yazılmaz. Bilinen sınır: ödemesi alınmış bir sipariş tam teslim edilirken hesap silinirse `AssetsCreditedEvent` artık ödeme kaydı bulamaz ve `wallet-service_failed` kuyruğuna düşer; bu mesaj silinebilir. Gerekçe: [ADR 0006](../adr/0006-account-deletion-reaches-every-service.md).
 
 Bu servis sipariş kaydı tutmaz (order-service), stok ayırmaz (inventory-service), fiyat belirlemez (catalog-service) ve gerçek para çekmez. Kablodaki `balanceElx`, `avgCostElx`, `proceedsElx`, `INSUFFICIENT_ELX` gibi adlar eski sözleşmeden kalmıştır ve bilerek değiştirilmemiştir. Değer her zaman KREDI'dir.
 
@@ -50,9 +52,10 @@ Not: Kapı (gateway) `/api/v1/me/**` ve `/api/v1/desk/**` isteklerinde kullanıc
 | Yayınlar | `PaymentFailedEvent` | Bakiye yetmediğinde (`INSUFFICIENT_ELX`), tutar geçersiz/tavanı aşıyorsa (`Credit limit exceeded (50000 KREDI limit).`) ya da sipariş zaten iade edilmişse (`ORDER_CANCELLED`). | Siparişin başarısız sayılıp stoğun serbest bırakılmasını sağlar (`{orderId, reason}`). |
 | Dinler | `PaymentRefundRequestedEvent` | Sipariş başarısız olduğunda ya da zaman aşımına uğradığında. | Bu kullanıcıdan bu sipariş için düşülmüş tutar varsa bakiyeye bir kez geri yazar; hiç düşülmemişse 0 KREDI'lik `refund` mezar taşı yazar, böylece geç gelen ödeme isteği `ORDER_CANCELLED` ile reddedilir. |
 | Dinler | `AssetsCreditedEvent` | Sevkiyat tamamlanıp sipariş `Completed` olduğunda. | Alınan gramları holdings'e ekler, birim maliyeti `toplam fiyat / miktar` olarak hesaplar. Sipariş bu kullanıcı tarafından ödenmemiş ya da iade edilmişse hata fırlatır; mesaj yeniden denenir ve sonunda `wallet-service_failed` kuyruğuna düşer. |
+| Dinler | `UserDeletedEvent` | identity-service bir hesabı sildiğinde ve yaklaşık yarım saat sonra bir kez daha. | O kullanıcının cüzdanını, holdings'ini, defter satırlarını ve yayınlanmış outbox satırlarını siler (`{userId, deletedAt}`); tekrarında silinecek bir şey kalmamıştır. |
 | Yayınlar | `ElementSoldEvent` | `POST /api/v1/desk/sell` başarılı olduğunda. | Stok servisinin gramları stoğa geri koymasını, kataloğun fiyatı aşağı itmesini tetikler (`{elementSymbol, grams, customerId}`; `grams` gerçekten satılan, 4 haneye yuvarlanmış miktardır). Satışla aynı işlemde outbox'a yazılır, relay tarafından yayınlanır. |
 
-Tüm olaylar MassTransit zarfıyla, `Element.Shared.Events:<OlayAdı>` adlı fanout exchange'ler üzerinden taşınır. Servis kendi `wallet-service` kuyruğunu dinlediği üç exchange'e bağlar. 5 denemede (≈15 sn backoff) işlenemeyen mesajlar `wallet-service_failed` kuyruğuna taşınır; RabbitMQ arayüzünden incelenip geri taşınabilir. Tek istisna veritabanı kesintisidir: o durumda mesaj park edilmez, kuyruğa geri konur ve veritabanı dönünce işlenir.
+Tüm olaylar MassTransit zarfıyla, `Element.Shared.Events:<OlayAdı>` adlı fanout exchange'ler üzerinden taşınır. Servis kendi `wallet-service` kuyruğunu dinlediği dört exchange'e bağlar. 5 denemede (≈15 sn backoff) işlenemeyen mesajlar `wallet-service_failed` kuyruğuna taşınır; RabbitMQ arayüzünden incelenip geri taşınabilir. Tek istisna veritabanı kesintisidir: o durumda mesaj park edilmez, kuyruğa geri konur ve veritabanı dönünce işlenir.
 
 ## Kod haritası
 
@@ -85,9 +88,11 @@ RabbitMQ kuyruklarını (`wallet-service`, `wallet-service_failed`), dinlenen ex
 | `paymentRequestedExchange()` | `PaymentRequestedEvent` için kalıcı fanout exchange tanımlar. |
 | `paymentRefundExchange()` | `PaymentRefundRequestedEvent` için kalıcı fanout exchange tanımlar. |
 | `assetsCreditedExchange()` | `AssetsCreditedEvent` için kalıcı fanout exchange tanımlar. |
+| `userDeletedExchange()` | `UserDeletedEvent` (identity-service'in hesap silme duyurusu) için kalıcı fanout exchange tanımlar. |
 | `bindPaymentRequested(walletQueue, paymentRequestedExchange)` | Cüzdan kuyruğunu ödeme isteği exchange'ine bağlar. |
 | `bindPaymentRefund(walletQueue, paymentRefundExchange)` | Cüzdan kuyruğunu iade isteği exchange'ine bağlar. |
 | `bindAssetsCredited(walletQueue, assetsCreditedExchange)` | Cüzdan kuyruğunu varlık yazma exchange'ine bağlar. |
+| `bindUserDeleted(walletQueue, userDeletedExchange)` | Cüzdan kuyruğunu hesap silme exchange'ine bağlar. |
 | `walletSettings(creditLimit, welcomeGrant, catalogUrl, compoundUrl, spreadPct, internalApiKey)` | `wallet.*` ve `internal.api-key` ayarlarını tek bir `WalletSettings` nesnesinde toplar. |
 | `durableFanout(eventTypeName)` | Olay adından MassTransit uyumlu, kalıcı ve otomatik silinmeyen bir fanout exchange üretir. |
 | `WalletSettings` (record) | Tavan, hoş geldin bakiyesi, katalog/bileşik adresleri, spread oranı ve iç anahtarı taşıyan değişmez ayar kaydı. |
@@ -145,16 +150,17 @@ Cüzdan kullanım senaryoları. Her metot tek bir ACID işlemidir: teslimi kayde
 | `creditAssets(delivery, customerId, symbol, grams, totalPrice, compoundSlug, productLabel)` | Teslim edilen gramları ödenen birim fiyattan ekler; ödenmemiş ya da iade edilmiş siparişte hata fırlatır (mesaj yeniden denenir, sonra park edilir). |
 | `sell(userId, symbol, grams, bid, compoundSlug, saleKey)` | Masadan satışı yapar ve `ElementSoldEvent`'i aynı işlemde outbox'a yazar; `no_holding` ya da `over_holding` ile başarısız olabilir. `saleKey` (istemcinin `Idempotency-Key`'i) verilmişse defter satırı kullanıcı ve anahtardan türetilen kimlikle yazılır; aynı anahtar yeniden gelirse satır cüzdan kilidi altında bulunur ve yeniden satmadan ilk satışın tutarı döner. |
 | `walletOf(userId)` | Cüzdanı gerekirse hoş geldin bakiyesiyle açar; bakiye ve son güncelleme zamanını döner. |
+| `eraseUser(userId)` | Silinen hesabın cüzdanını, holdings'ini ve defterini tek işlemde kaldırır ve silinen satır sayısını döner; hiçbir şey yoksa `0`. Tekrar çağrılması zararsızdır. |
 | `holdingsOf(userId)` | Sıfırdan büyük holding'leri döner. |
 
 ### `wallet-service/src/main/java/com/elementmarket/wallet/application/WalletRepository.java`
-Cüzdan aggregate'inin kalıcılık portu. Arayüz uygulama katmanına aittir, JDBC sınıfı onu uygular; böylece iş kuralları SQL'e bağımlı olmaz (bağımlılığın tersine çevrilmesi). Her metot çağıranın işlemine katılır.
+Cüzdan aggregate'inin kalıcılık portu. Arayüz uygulama katmanına aittir, JDBC sınıfı onu uygular; böylece iş kuralları SQL'e bağımlı olmaz (bağımlılığın tersine çevrilmesi). Her metot çağıranın işlemine katılır. `erase(userId)` silinen hesabın satırlarını kaldırır.
 
 ### `wallet-service/src/main/java/com/elementmarket/wallet/application/Outbox.java`
 Giden olaylar için port. Uygulaması çağıranın işlemine yazar: olay, ona yol açan değişiklik commit edildiyse vardır.
 
 ### `wallet-service/src/main/java/com/elementmarket/wallet/infrastructure/JdbcWalletRepository.java`
-`WalletRepository`'nin JDBC uygulaması: kilitli okuma (`FOR UPDATE`), hoş geldin bakiyesi, `processed_messages` ile tekrar koruması, defter ve holding yazımı. İş kuralı içermez.
+`WalletRepository`'nin JDBC uygulaması: kilitli okuma (`FOR UPDATE`), hoş geldin bakiyesi, `processed_messages` ile tekrar koruması, defter ve holding yazımı. İş kuralı içermez. `erase(userId)` önce cüzdan satırını kilitler, sonra `holdings`, `ledger`, kullanıcıyı anan yayınlanmış `outbox` satırlarını ve `wallets` satırını siler; henüz yayınlanmamış bir olay (ör. stoğa geri konacak satış) yerinde kalır.
 
 ### `wallet-service/src/main/java/com/elementmarket/wallet/infrastructure/JdbcOutbox.java`
 Olayı JSON olarak `outbox` tablosuna, çağıranın işlemi içinde yazar.
@@ -189,11 +195,12 @@ Framework'ten bağımsız `WalletService`'i portlarından kurar ve relay zamanla
 | `findField(message, camelName, pascalName)` | İki yazımdan ilk dolu (null olmayan) alanı bulur. |
 
 ### `wallet-service/src/main/java/com/elementmarket/wallet/messaging/WalletListener.java`
-`wallet-service` kuyruğunun giriş adaptörü: zarfı okur ve ilgili `WalletService` kullanım senaryosunu çağırır. İşlem ve tekrar koruması kullanım senaryosundadır; burada fırlayan hata mesajı yeniden denemeye, sonunda `wallet-service_failed` kuyruğuna gönderir.
+`wallet-service` kuyruğunun giriş adaptörü: saga olaylarının ve hesap silme duyurusunun zarfını okur ve ilgili `WalletService` kullanım senaryosunu çağırır. İşlem ve tekrar koruması kullanım senaryosundadır; burada fırlayan hata mesajı yeniden denemeye, sonunda `wallet-service_failed` kuyruğuna gönderir.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `onMessage(message)` | Olay türünü, sipariş ve müşteri kimliğini okur (biri eksikse mesajı atlar) ve türüne göre `chargeOrder`, `refundOrder` ya da `creditAssets`'i çağırır. |
+| `onMessage(message)` | Olay türünü okur. `UserDeletedEvent` ise `eraseDeletedUser`'a verir; değilse sipariş ve müşteri kimliğini okur (biri eksikse mesajı atlar) ve türüne göre `chargeOrder`, `refundOrder` ya da `creditAssets`'i çağırır. |
+| `eraseDeletedUser(payload)` | `userId` (ya da `UserId`) alanını okur ve `WalletService.eraseUser`'ı çağırır; alan yoksa mesajı atlar, kimlik bozuksa hata fırlatır (mesaj `wallet-service_failed` kuyruğuna düşer). Satır sayısını loglar, kimliği loglamaz. |
 | `creditAssets(delivery, customerId, symbol, quantity, payload)` | Sembol, miktar ya da toplam fiyat geçersizse mesajı atlar; değilse varlıkları yazdırır. |
 | `resolveMessageId(body, eventType, orderId)` | Zarftaki `messageId`'yi kullanır; yoksa olay türü ve siparişten sabit bir kimlik türetir. |
 
@@ -277,6 +284,8 @@ Domain testleri önce yazıldı (TDD): kural testi kırmızıyken kod yazıldı,
 - `domain/WalletTest.java`: kontrol sırası (tavan, mükerrer, iptal, bakiye), tavanın dahil olması, bakiyenin sıfırın altına inmemesi, iade ve mezar taşı, ikinci iadenin reddi, varlığın yalnız ödenmiş siparişe yazılması, satışın eldekiyle sınırlı olması.
 - `domain/HoldingTest.java`: ağırlıklı ortalama maliyet, satışta ortalamanın korunması, fazla satışın reddi.
 - `application/WalletServiceIntegrationTest.java`: Testcontainers ile gerçek PostgreSQL'e karşı ACID garantileri. Aynı cüzdana eşzamanlı 20 ödemeden tam 10'u geçer ve bakiye 0'da kalır (izolasyon). Outbox yazımı başarısız olursa bakiye, defter ve tekrar işareti birlikte geri alınır (atomiklik). Veritabanı negatif bakiyeyi reddeder (tutarlılık). Aynı teslim ikinci kez uygulanmaz. Relay her satırı satır kimliğiyle bir kez yollar, yayınlanamayan satırı beklemede bırakır. Docker yoksa bu testler atlanır.
+- Aynı sınıfta hesap silme: silinen hesabın cüzdanı, holding'i, üç defter satırı ve yayınlanmış `ElementSoldEvent` satırı gider, başka kullanıcının satırları kalır ve ikinci çağrı `0` döner; yayınlanmamış olay outbox'ta kalır; silmeden sonra gelen iade cüzdanı yalnız hoş geldin bakiyesiyle yeniden açar ve ikinci silme onu da kaldırır.
+- `messaging/WalletListenerTest.java`: `UserDeletedEvent`'in camelCase ve PascalCase alanla `eraseUser`'a ulaştığı, kullanıcısız duyurunun atlandığı ve bozuk kimliğin hata fırlattığı (sahte `WalletService` ile, veritabanı gerekmez).
 - `MassTransitMessageTest.java`: zarftan olay adı, camelCase/PascalCase alanlar, `decimal` okuma ve verilen `messageId`'nin `publishBody` çıktısında korunması.
 - `config/RabbitConfigTest.java`: deneme hakkı bitince ne olduğu. Veritabanı kesintisinde mesaj kuyruğa geri konur; kendi başına bozuk mesaj `wallet-service_failed` kuyruğuna park edilir.
 - `web/WalletControllerTest.java`: hata yanıtlarının `application/problem+json` olduğu ve cümlenin `error` alanında da durduğu. Yalnız web katmanı açılır (cüzdan ve piyasa istemcisi sahtedir, veritabanı gerekmez): anahtarsız çağrı 401, gramsız satış 400, reddedilen satışta `reason`, okunamayan gövde 400.

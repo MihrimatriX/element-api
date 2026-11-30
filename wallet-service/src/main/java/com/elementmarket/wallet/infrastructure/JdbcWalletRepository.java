@@ -152,6 +152,20 @@ public class JdbcWalletRepository implements WalletRepository {
     }
 
     @Override
+    public int erase(UUID userId) {
+        // Same lock the use cases take first, so a charge or sale in flight ends before the rows go.
+        jdbc.queryForList("SELECT 1 FROM wallets WHERE user_id = ? FOR UPDATE", userId);
+        int rows = jdbc.update("DELETE FROM holdings WHERE user_id = ?", userId);
+        rows += jdbc.update("DELETE FROM ledger WHERE user_id = ?", userId);
+        // An unpublished event still has to reach inventory; the retention rule in schema.sql removes it later.
+        rows += jdbc.update(
+                "DELETE FROM outbox WHERE published_at IS NOT NULL AND payload ->> 'customerId' = ?",
+                userId.toString());
+        rows += jdbc.update("DELETE FROM wallets WHERE user_id = ?", userId);
+        return rows;
+    }
+
+    @Override
     public List<Holding> holdings(UUID userId) {
         return jdbc.query(
                 """

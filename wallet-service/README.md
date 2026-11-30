@@ -9,7 +9,7 @@ Order doğrudan para çekmez; `PaymentRequested` event’i yollar. Wallet tutar�
 | **Port** | `5005` |
 | **Teknoloji** | Java 21, Spring Boot 4.1 |
 | **Veri** | Postgres `element_wallet_db` · RabbitMQ kuyruğu `wallet-service` |
-| **Komşular** | order (`PaymentRequested` / refund) · inventory + catalog (`ElementSold` desk) · gateway (`/me`, `/desk`) |
+| **Komşular** | order (`PaymentRequested` / refund) · inventory + catalog (`ElementSold` desk) · identity (`UserDeleted`) · gateway (`/me`, `/desk`) |
 
 Kapıdaki `/api/v1/me/**` ve `/api/v1/desk/**` istekleri buraya gelir (API anahtarı ve `X-User-Id` ile). Doğrudan `:5005` de çalışır, ama normal kullanımda istekler gateway’den geçer.
 
@@ -20,6 +20,8 @@ Hesap ilk kez `GET /me/wallet` çağırdığında hoş geldin grant’i yazılı
 - Ledger ve bakiye: kimde ne kadar olduğu.
 - Holdings: gram ve ortalama maliyet (`avgCostElx` kablodaki eski isimdir; değer KREDI).
 - Desk sell: `POST /desk/sell`, `ElementSoldEvent` yayınlar (inventory restock + catalog fiyat nudge). İsteğe bağlı `Idempotency-Key` (UUID) ile tekrar gönderim ikinci kez satmaz.
+
+- Hesap silme: identity `UserDeletedEvent` yayınlayınca o kullanıcının cüzdanı, holdings'i ve ledger satırları tek işlemde silinir. Olay iki kez gelir (silme anında ve yaklaşık yarım saat sonra); silme anında süren bir sipariş cüzdanı yeniden açtıysa ikinci duyuru onu da siler.
 
 Ekranda para birimi KREDI’dir. Kablodaki `balanceElx`, `INSUFFICIENT_ELX` gibi adlar bilinçli olarak eski wire adlarıyla bırakıldı; kural kök README’deki sözleşmede.
 

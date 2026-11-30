@@ -161,6 +161,15 @@ public class WalletService {
         });
     }
 
+    /**
+     * Removes everything stored for a deleted account (wallet, holdings, ledger) and returns the row count.
+     * Safe to repeat: identity-service announces a deletion twice, because an order that was still in flight
+     * can create the wallet again in between, and the second announcement removes that too.
+     */
+    public int eraseUser(UUID userId) {
+        return tx.execute(status -> wallets.erase(userId));
+    }
+
     public List<Holding> holdingsOf(UUID userId) {
         return wallets.holdings(userId);
     }

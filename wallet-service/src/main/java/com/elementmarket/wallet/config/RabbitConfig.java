@@ -93,6 +93,12 @@ public class RabbitConfig {
         return durableFanout("AssetsCreditedEvent");
     }
 
+    /** identity-service announces a deleted account here; the wallet then removes what it holds for it. */
+    @Bean
+    public FanoutExchange userDeletedExchange() {
+        return durableFanout("UserDeletedEvent");
+    }
+
     @Bean
     public Binding bindPaymentRequested(Queue walletQueue, FanoutExchange paymentRequestedExchange) {
         return BindingBuilder.bind(walletQueue).to(paymentRequestedExchange);
@@ -106,6 +112,11 @@ public class RabbitConfig {
     @Bean
     public Binding bindAssetsCredited(Queue walletQueue, FanoutExchange assetsCreditedExchange) {
         return BindingBuilder.bind(walletQueue).to(assetsCreditedExchange);
+    }
+
+    @Bean
+    public Binding bindUserDeleted(Queue walletQueue, FanoutExchange userDeletedExchange) {
+        return BindingBuilder.bind(walletQueue).to(userDeletedExchange);
     }
 
     /** Collects the wallet.* and internal.api-key properties into one immutable settings object. */

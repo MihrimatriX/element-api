@@ -19,14 +19,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Inbound adapter for the order saga's wallet events: reads the MassTransit envelope and calls the matching
- * {@link WalletService} use case, which owns the transaction and the dedupe. An exception here makes the
- * broker retry the delivery and finally park it in wallet-service_failed.
+ * Inbound adapter for the order saga's wallet events and identity-service's account deletions: reads the
+ * MassTransit envelope and calls the matching {@link WalletService} use case, which owns the transaction and
+ * the dedupe. An exception here makes the broker retry the delivery and finally park it in wallet-service_failed.
  */
 @Component
 public class WalletListener {
 
     private static final Logger log = LoggerFactory.getLogger(WalletListener.class);
+    private static final String USER_DELETED = "UserDeletedEvent";
 
     private final ObjectMapper objectMapper;
     private final WalletService wallets;
@@ -41,6 +42,10 @@ public class WalletListener {
         byte[] body = message.getBody();
         String eventType = MassTransitMessage.typeOf(body, objectMapper);
         JsonNode payload = MassTransitMessage.messageOf(body, objectMapper);
+        if (USER_DELETED.equals(eventType)) {
+            eraseDeletedUser(payload);
+            return;
+        }
         String orderIdText = MassTransitMessage.text(payload, "orderId", "OrderId");
         String customerIdText = MassTransitMessage.text(payload, "customerId", "CustomerId");
         if (eventType == null || orderIdText == null || customerIdText == null) {
@@ -59,6 +64,18 @@ public class WalletListener {
             case "PaymentRefundRequestedEvent" -> wallets.refundOrder(delivery, customerId, symbol, Grams.of(quantity));
             case "AssetsCreditedEvent" -> creditAssets(delivery, customerId, symbol, quantity, payload);
             default -> log.debug("Ignoring wallet event {}", eventType);
+        }
+    }
+
+    /** A deleted account: removes its wallet, holdings and ledger. A repeat finds nothing and does nothing. */
+    private void eraseDeletedUser(JsonNode payload) {
+        String userIdText = MassTransitMessage.text(payload, "userId", "UserId");
+        if (userIdText == null) {
+            return;
+        }
+        int rows = wallets.eraseUser(UUID.fromString(userIdText));
+        if (rows > 0) {
+            log.info("Erased {} wallet rows of a deleted account", rows);
         }
     }
 
