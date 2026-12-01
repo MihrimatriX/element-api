@@ -6,7 +6,7 @@ Kullanıcının gördüğü ürün budur; diğer servisler buna veri sağlar. Vi
 
 | | |
 |--|--|
-| **Geliştirme** | http://127.0.0.1:5173 |
+| **Geliştirme** | http://localhost:5173 |
 | **Docker web** | http://localhost:6241 (`WEB_HOST_PORT`) |
 | **Teknoloji** | React 19, TypeScript, Vite, Tailwind 4, Radix (shadcn kalıbı), framer-motion, lucide-react |
 | **Komşular** | gateway `:5000` (hesap, cüzdan, sipariş) · science `:5080` (Vite’de `/api/v2` proxy) |
@@ -34,7 +34,7 @@ Günlük geliştirmede (tercih edilen yol) gateway veya science zaten ayaktaysa 
 
 ```powershell
 npm --prefix web-app ci
-npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm --prefix web-app run dev -- --host localhost --port 5173 --strictPort
 ```
 
 Tam sunum için `./deploy/scripts/present-platform.ps1`; arayüz `:6241`’de açılır. Web imajı derleme anındaki API adresini taşır, adres değişince imajı yeniden derle.

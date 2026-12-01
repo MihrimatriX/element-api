@@ -82,7 +82,7 @@ Tam platform Docker ile tek komutla açılır. Script `docker/.env` yoksa örnek
 ./deploy/scripts/present-platform.ps1 -NoBuild   # hazır imajlarla başlat
 ./deploy/scripts/present-local.ps1               # yalnız bağımsız atlas (5080)
 ./deploy/scripts/stop-local.ps1                  # durdur, veriler kalır
-npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm --prefix web-app run dev -- --host localhost --port 5173 --strictPort
 ```
 
 Son satır, platform açıkken yalnız arayüz üzerinde çalışmak içindir: Vite çalışan gateway'e bağlanır, değişiklikler sayfayı yeniden yüklemeden görünür.
@@ -90,7 +90,7 @@ Son satır, platform açıkken yalnız arayüz üzerinde çalışmak içindir: V
 | Bileşen | Adres | Not |
 |---|---|---|
 | web-app | http://localhost:6241 | `WEB_HOST_PORT` ile değişir |
-| Vite geliştirme sunucusu | http://127.0.0.1:5173 | `npm run dev`; gateway'i kullanır |
+| Vite geliştirme sunucusu | http://localhost:5173 | `npm run dev`; gateway'i kullanır |
 | gateway | http://localhost:5000 | Dışarıya açık tek API kapısı |
 | identity · catalog · order | 127.0.0.1:5001 · 5002 · 5003 | Yalnız bu makineden |
 | shipment · wallet · notification | 127.0.0.1:5004 · 5005 · 5006 | Yalnız bu makineden |

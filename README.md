@@ -55,7 +55,7 @@ Yayın hazırlığı (14 Kasım 2026): tüm servisler gözden geçirildi, buluna
 
 ### Tam platform (varsayılan)
 
-Docker Desktop açıkken:
+Docker Desktop açıkken aşağıdaki komut yeter. Env dosyası, adresler ve sık görülen sorunlar için adım adım rehber: [docs/YEREL-CALISTIRMA.md](docs/YEREL-CALISTIRMA.md). Siteyi `localhost` ile aç, `127.0.0.1` ile değil: oturum çerezleri `localhost:5000`'deki gateway'e aittir.
 
 ```powershell
 # İlk kurulum: docker/.env.example → docker/.env (mevcut .env'i koru)
@@ -86,7 +86,7 @@ Vite’ı host’ta çalışan gateway’e karşı açar ve backend imajlarını
 
 ```powershell
 npm --prefix web-app ci
-npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm --prefix web-app run dev -- --host localhost --port 5173 --strictPort
 ```
 
 ### Testler

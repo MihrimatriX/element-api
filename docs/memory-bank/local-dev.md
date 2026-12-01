@@ -21,7 +21,7 @@ docker compose -p element-dev --env-file docker/.env.public.dev -f docker-compos
 
 ## Günlük UI döngüsü
 
-Gateway zaten ayaktaysa web için host Vite yeter: `npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
+Gateway zaten ayaktaysa web için host Vite yeter: `npm --prefix web-app run dev -- --host localhost --port 5173 --strictPort`.
 
 Portlar (yerel): PostgreSQL `POSTGRES_HOST_PORT` (varsayılan 5432), Redis 6380, RabbitMQ 5672/15672, gateway 5000, servisler 5001–5008 (yalnız 127.0.0.1), web 6241 (`WEB_HOST_PORT`). Public overlay'de bunlar kapalı; Caddy `CADDY_HTTP_PORT` (dev 8080 / test 8081 / prod-local 8082; sunucuda 80/443).
 

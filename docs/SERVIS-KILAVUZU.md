@@ -100,10 +100,10 @@ http://127.0.0.1:5080
 Tek satır CSS ya da tek bir React dosyası değiştiriyorsan Docker web imajını yeniden derleme. Gateway zaten `:5000`'de çalışıyorsa:
 
 ```powershell
-npm --prefix web-app run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm --prefix web-app run dev -- --host localhost --port 5173 --strictPort
 ```
 
-http://127.0.0.1:5173
+http://localhost:5173
 
 Tek bir .NET / Java / Node servisi için o klasörün README'sindeki `dotnet run` / `mvn` / `npm start` komutunu kullan. Bir UI satırı için tüm imajları `up --build` etmek gerekmez.
 
