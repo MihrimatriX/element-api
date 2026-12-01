@@ -12,7 +12,7 @@ Docker Desktop gerekir. Repo kökünde:
 ./deploy/scripts/present-platform.ps1
 ```
 
-Tarayıcıda http://localhost:3000 adresini aç. Her servis kendi konteynerinde çalışır. İmajlar hazırsa `-NoBuild` ekle. Durdurmak için: `./deploy/scripts/stop-local.ps1`.
+Tarayıcıda http://localhost:6241 adresini aç (127.0.0.1 ile değil; ayrıntı ve sorun giderme: [YEREL-CALISTIRMA.md](YEREL-CALISTIRMA.md)). Her servis kendi konteynerinde çalışır. İmajlar hazırsa `-NoBuild` ekle. Durdurmak için: `./deploy/scripts/stop-local.ps1`.
 
 Gösterim akışı: kayıt ol, laboratuvarda suyu keşfet, farklı tarayıcıda giriş yapıp koleksiyonu gör, sonra Diğer/Demo üzerinden sanal mağazayı aç. İşlemler sanal KREDI ile yapılır. SMTP henüz yapılandırılmadığı için e-posta gönderimi kapalıdır.
 

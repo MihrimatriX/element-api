@@ -26,6 +26,8 @@ Kökteki compose dosyaları:
 
 ## İlk kurulum (yerel)
 
+Adım adım rehber ve sorun giderme: [docs/YEREL-CALISTIRMA.md](../docs/YEREL-CALISTIRMA.md). `.env.example` compose'un okuduğu bütün değişkenleri açıklamalarıyla tutar.
+
 ```powershell
 # Repo kökünden
 Copy-Item docker/.env.example docker/.env   # zaten varsa dokunma

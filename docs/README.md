@@ -9,6 +9,7 @@ Belgeleri okumaya buradan başla. Güncel proje bağlamı `memory-bank/` altınd
 | Belge | Ne zaman |
 |-------|----------|
 | [SERVIS-KILAVUZU.md](./SERVIS-KILAVUZU.md) | Hangi servis ne işe yarar, hangisini açmalıyım |
+| [YEREL-CALISTIRMA.md](./YEREL-CALISTIRMA.md) | Tam platformu yerelde açmak: env, komutlar, adresler, sorun giderme |
 | [kilavuz/](./kilavuz/README.md) | Sistem kılavuzu: her servisin uçları, mesajları, yapılandırması ve dosya dosya kod haritası; uygulamada `/kilavuz` |
 | [memory-bank/](./memory-bank/README.md) | Ürün özeti, mimari, son işler, riskler, tasarım |
 | [LOCAL-PRESENTATION.md](./LOCAL-PRESENTATION.md) | Üç dakikalık sunum |
