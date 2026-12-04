@@ -5,7 +5,7 @@
 | Özellik | Değer |
 |---|---|
 | Teknoloji | .NET 10, ASP.NET Core, MassTransit + RabbitMQ, HttpClient |
-| Port | `127.0.0.1:5006` (Docker Compose, yalnız bu makineden; konteyner içi `8080`; gateway yönlendirmez) · yerel `dotnet run`: `5062` |
+| Port | `127.0.0.1:5006` (Docker Compose, yalnız bu makineden; konteyner içi `8080`; gateway yalnız `/api/v1/status/messages` yolunu yönlendirir) · yerel `dotnet run`: `5062` |
 | Klasör | `notification-service/` |
 | Veri | yok (webhook kayıtları identity-service'te tutulur) |
 | Mesajlaşma | yayınlar: yok (yalnızca HTTPS webhook `order.updated`, `price.updated`) · dinler: UpdateOrderStatusEvent, ElementPricesChangedEvent |
@@ -50,7 +50,20 @@ Güvenlik (SSRF koruması): Yalnız `https://` adreslerine ve içinde `kullanıc
 
 Yönlendirme izlenmez, proxy kullanılmaz, cevap gövdesi okunmaz (yalnız başlıklar beklenir). Hata loglarına URL'nin yalnız host kısmı yazılır, çünkü yol ve sorgu kısmı çoğu zaman bir sır içerir.
 
-Bu servis e-posta, SMS ya da anlık bildirim göndermez. Sipariş oluşturmaz ya da değiştirmez, canlı fiyat yayını yapmaz. Dışarıya iş amaçlı HTTP API sunmaz; yalnız `/info` ve `/health` uçları vardır. Tarayıcıdan çağrılmadığı için CORS tanımlamaz.
+### Park edilen mesajlar
+
+Bir servis bir mesajı bütün denemelerden sonra işleyemezse mesaj kaybolmaz, bir park kuyruğuna bırakılır: wallet, inventory ve order `<kuyruk>_failed`, MassTransit kullanan .NET servisleri `<kuyruk>_error` kuyruğunu kullanır (`<kuyruk>_skipped`: hiçbir tüketicinin almadığı mesaj). Bu kuyrukları başka hiçbir şey izlemediği için park edilmiş bir iade ya da stok mesajı, kullanıcı şikâyet edene kadar fark edilmezdi.
+
+Bu servis kuyrukların derinliğini RabbitMQ yönetim API'sinden (`GET /api/queues?columns=name,messages`) tek çağrıyla okur ve iki uçta gösterir. Broker'a zaten bağlandığı kullanıcıyı kullanır; adres `RabbitMQ:ManagementUrl`, verilmezse `http://<RabbitMQ:Host>:15672`. Cevap 15 saniye saklanır, yani uç ne kadar sık çağrılırsa çağrılsın broker'a en çok 15 saniyede bir sorulur.
+
+- `GET /health/parked`: kuyrukları tek tek adıyla ve mesaj sayısıyla listeler. Yalnız iç ağdan erişilir.
+- `GET /api/v1/status/messages`: yalnız toplamı söyler; gateway bu yolu dışarıya açar.
+
+İkisi de mesaj bekliyorsa ya da broker'a sorulamıyorsa `503` döner. Böylece UptimeRobot gibi ücretsiz bir izleme servisi bu adresi yoklayıp park edilen ilk mesajda e-posta atabilir. Bu uçlar `/health` sonucunu etkilemez: park edilmiş bir mesaj yüzünden konteyner sağlıksız sayılıp yeniden başlatılmaz.
+
+Park edilen bir mesajın ne yapılacağı (sebebi giderilince Rabbit arayüzünden asıl kuyruğa taşımak ya da silmek) servislerin README'lerinde anlatılır.
+
+Bu servis e-posta, SMS ya da anlık bildirim göndermez. Sipariş oluşturmaz ya da değiştirmez, canlı fiyat yayını yapmaz. Dışarıya iş amaçlı HTTP API sunmaz; yalnız `/info`, `/health` ve park edilen mesaj uçları vardır. Tarayıcıdan çağrılmadığı için CORS tanımlamaz.
 
 ## Uç noktalar
 
@@ -60,6 +73,8 @@ Bu servis e-posta, SMS ya da anlık bildirim göndermez. Sipariş oluşturmaz ya
 | GET | `/health/live` | Herkese açık | Süreç ayakta mı (bağımlılık kontrolü yok). |
 | GET | `/health/ready` | Herkese açık | MassTransit'in `masstransit-bus` kontrolü: alıcı uç RabbitMQ'ya bağlanana kadar 503, yeniden bağlanınca tekrar sağlıklı. Her yoklamada ayrıca AMQP bağlantısı açılmaz. |
 | GET | `/health` | Herkese açık | `/health/ready` ile aynı. |
+| GET | `/health/parked` | İç ağ | Park kuyruklarını (`*_failed`, `*_error`, `*_skipped`) adı ve mesaj sayısıyla listeler: `{status, parkedMessages, checkedAt, queues: [{name, messages}]}`. `status` `ok` ise `200`, `parked` ya da `unknown` (broker'a sorulamadı) ise `503`. |
+| GET | `/api/v1/status/messages` | Herkese açık (gateway üzerinden) | Aynı kontrolün özeti: `{status, parkedMessages, checkedAt}`, aynı durum kodlarıyla. Kuyruk adlarını vermez. |
 
 ## Mesajlar
 
@@ -77,7 +92,21 @@ Servisi ayağa kaldıran başlangıç kodu: loglama, iki adlandırılmış HttpC
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| Üst düzey başlangıç kodu | Serilog'u açar, `WebhookFanout`'u tekil kaydeder, `webhooks` (yalnız genel adreslere bağlanan, yönlendirmesiz, proxysiz) ve `webhooks-internal` istemcilerini 4 sn zaman aşımıyla tanımlar, sağlık kontrollerini açar (RabbitMQ kontrolünü MassTransit kaydeder), kapanma süresini 8 sn ile sınırlar (Docker'ın 10 sn SIGTERM→SIGKILL penceresi; onaylanmamış mesajlar kuyruğa döner), sipariş tüketicisini `notification-order-updates` kuyruğuna 5/15/30/60 sn yeniden deneme aralıklarıyla bağlar, fiyat tüketicisini toplu seçenekleriyle (100 olay, 1 sn, tek toplu iş) `notification-price-updates` kuyruğuna bağlar (ön getirme 200, yoksa toplu iş broker'ın verdiği kadar küçük kalır; mesaj ömrü 60 sn) ve `/info` + `/health` uçlarını kurar. |
+| Üst düzey başlangıç kodu | Serilog'u açar, `WebhookFanout`'u tekil kaydeder, `webhooks` (yalnız genel adreslere bağlanan, yönlendirmesiz, proxysiz) ve `webhooks-internal` istemcilerini 4 sn zaman aşımıyla tanımlar, sağlık kontrollerini açar (RabbitMQ kontrolünü MassTransit kaydeder), yönetim API'si için `rabbitmq-management` istemcisini ve `ParkedMessageMonitor`'ü kaydeder, kapanma süresini 8 sn ile sınırlar (Docker'ın 10 sn SIGTERM→SIGKILL penceresi; onaylanmamış mesajlar kuyruğa döner), sipariş tüketicisini `notification-order-updates` kuyruğuna 5/15/30/60 sn yeniden deneme aralıklarıyla bağlar, fiyat tüketicisini toplu seçenekleriyle (100 olay, 1 sn, tek toplu iş) `notification-price-updates` kuyruğuna bağlar (ön getirme 200, yoksa toplu iş broker'ın verdiği kadar küçük kalır; mesaj ömrü 60 sn) `/info` + `/health` uçlarını ve park edilen mesajların iki ucunu (`/health/parked`, `/api/v1/status/messages`) kurar. |
+
+### `notification-service/Element.Services.Notification.API/Monitoring/ParkedMessageMonitor.cs`
+Park kuyruklarındaki mesajları RabbitMQ yönetim API'sinden sayan ve cevabı kısa süre saklayan izleyici.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `ParkedQueue(Name, Messages)` | Bir park kuyruğu ve içinde bekleyen mesaj sayısı. |
+| `ParkedMessageReport(BrokerReachable, Queues, CheckedAt)` | Son kontrolün sonucu; `Total` bekleyen mesajların toplamı, `Status` `ok`, `parked` ya da `unknown`. |
+| `ClientName` / `CacheLifetime` / `RequestTimeout` | Adlandırılmış istemcinin adı (`rabbitmq-management`), cevabın saklandığı süre (15 sn) ve broker'a sorunun zaman aşımı (3 sn). |
+| `ParkedMessageMonitor(httpClientFactory, time, logger)` | İstemci fabrikasını, saati ve logger'ı alır. |
+| `ConfigureClient(client, configuration)` | İstemciyi `RabbitMQ:ManagementUrl` adresine (yoksa `http://<RabbitMQ:Host>:15672`) servisin broker kullanıcısıyla Basic kimlik doğrulamasıyla yöneltir. |
+| `ReadAsync(ct)` | Saklanan cevap tazeyse onu döner; değilse broker'a bir kez sorar (aynı anda gelen istekler tek soruyu bekler). Mesaj bekliyorsa kuyrukları uyarı olarak loglar; broker'a ulaşılamazsa `unknown` döner, hata fırlatmaz. |
+| `IsParkingQueue(name)` | Ad `_failed`, `_error` ya da `_skipped` ile bitiyor mu. |
+| `SelectParkingQueues(queues)` | Broker'ın listesinden park kuyruklarını ada göre sıralı seçer. |
 
 ### `notification-service/Element.Services.Notification.API/Consumers/UpdateOrderStatusConsumer.cs`
 Sipariş durum olayını webhook gönderimine çeviren RabbitMQ tüketicisi.
@@ -191,6 +220,13 @@ Yerel çalıştırma profilleri: `http://localhost:5062` ve `https://localhost:7
   - `Payload_IsSentWithTheseNames`: gövdenin JSON'u harfi harfine sabitlenir (`ChangedAt`, `Prices`, `Symbol`, `Price`, `Timestamp`).
   - `Payload_IsNothing_ForPricesThatAreTooOld_OrNoPriceAtAll`: 30 saniye sınırdır; daha eskisi, boş toplu iş ve fiyatsız olay gövde üretmez.
   - `Consumer_DeliversEventsThatArriveTogetherAsOneWebhook_AndNothingForOldPrices`: bellek içi MassTransit üzerinde, bir saat önceki fiyat hiç gönderilmez; bir tur ile hemen ardındaki satış tek `price.updated` gönderimi olur.
+- `deploy/tests/Element.Services.UnitTests/Notification/ParkedMessageMonitorTests.cs` (sahte yönetim API'siyle):
+  - `IsParkingQueue_LooksAtTheSuffixOnly`: yalnız `_failed`, `_error` ve `_skipped` ile biten adlar park kuyruğudur.
+  - `Read_CountsOnlyParkingQueues_AndSaysParked`: asıl kuyruklardaki mesajlar sayılmaz; `messages` alanı olmayan kuyruk 0 sayılır; durum `parked`.
+  - `Read_SaysOk_WhenEveryParkingQueueIsEmpty`: park kuyrukları boşken durum `ok`.
+  - `Read_SaysUnknown_WhenTheBrokerCannotBeAsked`: yönetim API'si hata dönünce durum `unknown`, hata fırlatılmaz.
+  - `Read_AsksTheBrokerOnce_WhileTheAnswerIsFresh`: 15 saniye içinde ikinci okuma broker'a gitmez, sonra gider.
+  - `Client_UsesTheBrokerUser_AndOnlyAsksForNameAndCount` ve `Client_PrefersAnExplicitManagementUrl`: adres, kullanıcı ve sorulan sütunlar.
 - `deploy/tests/Element.Services.IntegrationTests/NotificationPriceWebhookIntegrationTests.cs` (gerçek RabbitMQ; identity listesi ve müşteri adresleri HTTP işleyicileriyle oynanır, çünkü webhook yalnız genel HTTPS adrese gider):
   - `PriceEventsOnTheBroker_ReachEverySubscriberOnce_SignedAndWithTheLatestPrices_AndOldPricesReachNobody`: bir saat önceki fiyat olayı tüketilir ama kimseye gönderilmez ve liste sorulmaz; bir tur ile bir satış birlikte yayınlanınca 130 abonenin her biri tam bir POST alır (iki abonelik sayfası), gövde herkes için aynıdır ve son fiyatları taşır, her POST abonenin kendi sırrıyla imzalıdır ve hepsi aynı `X-Element-Delivery` değerini taşır.
 

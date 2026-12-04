@@ -138,6 +138,7 @@ yerelde uçtan uca sınandı. Kalan iş koddan değil, sunucudan ibaret.
 - [ ] 7. Turnstile: Cloudflare'de widget aç, iki anahtarı env dosyasına yaz, `server-up.sh`'ı yeniden çalıştır.
       Bot kayıtlarını ve kredi çiftçiliğini asıl durduran bu.
 - [ ] 8. Çalışma süresi izleme: UptimeRobot benzeri ücretsiz bir serviste `GET /api/v2/elements/fe` (HEAD değil).
+      İkinci izleyici `GET /api/v1/status/messages`: park edilmiş bir mesaj (ör. iade) varsa `503` döner.
 - [ ] 9. Yayına çıkınca README'nin başına canlı adresi ekle (ekran görüntüleri ve özet eklendi).
 
 ### Bu turda yapılanlar

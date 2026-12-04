@@ -74,6 +74,15 @@ Gerekli ortam değişkenleri: `IdentityServiceInternalUrl` (Compose’ta identit
 
 `/metrics` ve `/health-ui` 404 döner; observability yığını yok.
 
+### Park edilen mesajlar
+
+`/health/parked` bütün `*_failed`, `*_error` ve `*_skipped` kuyruklarını mesaj sayısıyla listeler (yalnız iç ağ). Aynı kontrolün özeti gateway üzerinden herkese açıktır: `GET /api/v1/status/messages`. İkisi de mesaj bekliyorsa ya da broker'a sorulamıyorsa `503` döner; çalışma süresi izleyicisini bu adrese bağlarsan park edilen ilk mesajda haber alırsın. Sayılar RabbitMQ yönetim API'sinden 15 saniyede bir okunur (`RabbitMQ__ManagementUrl`, Compose'ta `http://rabbitmq:15672`).
+
+```bash
+curl -s http://localhost:5006/health/parked
+curl -s http://localhost:5000/api/v1/status/messages
+```
+
 ## Webhook’u denemek
 
 1. Hesap aç, JWT al.
@@ -99,6 +108,8 @@ Yerelde `https://localhost` çoğu zaman SSRF/private engeline takılır; gerçe
 | Sipariş Completed, hook yok | Bu worker veya Rabbit endpoint’i `notification-order-updates` |
 | `notification-order-updates_error` kuyruğunda mesaj | Identity iç ucu ~2 dk boyunca cevap vermedi (kapalı / 401 / 5xx). Sebep düzelince mesajı Rabbit UI’dan ana kuyruğa geri taşı |
 | Konteyner unhealthy | Rabbit yok; `/health/ready` ile kontrol et |
+| `/api/v1/status/messages` `503`, `status: parked` | Bir servis bir mesajı denemelerden sonra işleyemedi. `/health/parked` hangi kuyruk olduğunu söyler; o servisin README'sindeki "Bozulursa" satırına bak, sebebi gidermeden mesajı geri taşıma |
+| `/api/v1/status/messages` `503`, `status: unknown` | Yönetim API'sine ulaşılamadı: broker kapalı, `management` eklentisi yok ya da kullanıcı yanlış (logda `Could not read queue depths`) |
 
 Webhook fanout’unun ve fiyat gönderiminin birim testleri `deploy/tests/Element.Services.UnitTests/Notification` içinde; gerçek RabbitMQ üzerindeki testi `deploy/tests/Element.Services.IntegrationTests/NotificationPriceWebhookIntegrationTests.cs`.
 
