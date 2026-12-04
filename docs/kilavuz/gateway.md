@@ -62,6 +62,7 @@ Kapının kendi uçları ile YARP üzerinden yönlendirdiği yollar aşağıdad�
 | Tümü | `/api/v1/desk/**` | API anahtarı ya da oturum çerezi | Masa (desk) alım-satım işlemleri için wallet servisine gider. |
 | Tümü | `/api/v1/stock`, `/api/v1/stock/**` | Herkese açık | Stok sorguları için inventory servisine gider: yalın yol rafın tamamını, `/{symbol}` tek sembolü döner (ikisi de aynı `stock-route` kuralıyla eşleşir). |
 | Tümü | `/api/v1/shipments/track/**` | API anahtarı | Kargo takibi için shipment servisine gider. |
+| GET | `/api/v1/status/messages` | Herkese açık | Park kuyruklarında bekleyen mesajların toplamı için notification servisine gider; mesaj bekliyorsa ya da broker'a sorulamıyorsa `503`. Yalnız GET yönlendirilir. |
 | Tümü | `/swagger`, `/swagger/**` | Herkese açık | Catalog servisinin OpenAPI sayfasına gider. |
 
 Hata yanıtları:

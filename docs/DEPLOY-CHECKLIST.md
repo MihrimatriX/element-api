@@ -68,3 +68,8 @@ curl.exe -sI https://elements-api.ahmetfuzunkaya.com/ | findstr /I "HTTP"
 curl.exe -sI https://elements-api.ahmetfuzunkaya.com/api/v2/elements/fe | findstr /I "HTTP"
 # Expect 200; /metrics and /health-ui may 404 (intentional)
 ```
+
+## Monitoring
+
+- [ ] Uptime monitor on `GET /api/v2/elements/fe` (site up).
+- [ ] Second monitor on `GET /api/v1/status/messages`. It answers `503` while a message sits in a `*_failed` / `*_error` queue (a refund or stock release that failed every retry) or while the broker cannot be asked. Details: `docker compose exec notification-service curl -s localhost:8080/health/parked`.

@@ -67,6 +67,7 @@ Küçük bir arayüz değişikliği için bütün imajları `--build` ile yenide
 | `/api/v1/me/**`, `/desk/**` | wallet | API anahtarı ya da oturum çerezi |
 | `/api/v1/orders/**` | order | API anahtarı ya da oturum çerezi |
 | `GET /api/v1/shipments/track/**` | shipment | API anahtarı |
+| `GET /api/v1/status/messages` | notification | herkes (park edilen mesaj sayısı; bekleyen varsa 503) |
 | `/swagger` | catalog OpenAPI | herkes |
 
 ## Ortam

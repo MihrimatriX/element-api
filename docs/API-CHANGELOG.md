@@ -3,6 +3,16 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## 2026-12-04 — park edilen mesajların sayısı: `GET /api/v1/status/messages`
+
+Kırıcı değişiklik yok; yeni, herkese açık bir durum ucu.
+
+- Eklendi: `GET /api/v1/status/messages`, servislerin bütün denemelerden sonra işleyemeyip park
+  kuyruklarına (`*_failed`, `*_error`, `*_skipped`) bıraktığı mesajların toplamını döner:
+  `{"status": "ok" | "parked" | "unknown", "parkedMessages": 0, "checkedAt": "…"}`. `ok` ise `200`,
+  mesaj bekliyorsa (`parked`) ya da broker'a sorulamıyorsa (`unknown`) `503`. Kuyruk adlarını vermez.
+  Sayı en çok 15 saniye eskidir. Çalışma süresi izleyicileri için düşünüldü.
+
 ## 2026-11-30 — web oturumu httpOnly çerezlerde; gateway erişim token'ını kendisi doğrular
 
 Kırıcı değişiklikler var; ayrıntı ve gerekçe ADR 0009'da.
