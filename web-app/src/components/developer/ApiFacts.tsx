@@ -19,11 +19,11 @@ interface Fact {
 const FACTS: readonly Fact[] = [
   {
     icon: KeyRound,
-    title: "Anahtar gerekmez",
+    title: "Ücretsiz erişim",
     text: (
       <>
-        <InlineCode>GET /api/v2</InlineCode> herkese açık; hesap, anahtar veya
-        kayıt istemez.
+        Bilimsel veriler için hesap veya anahtar gerekmez. İlk isteğini{" "}
+        <InlineCode>GET /api/v2/elements/fe</InlineCode> ile gönder.
       </>
     ),
   },
@@ -43,8 +43,8 @@ const FACTS: readonly Fact[] = [
     title: "CORS açık",
     text: (
       <>
-        Her origin’den GET ve OPTIONS. <InlineCode>ETag</InlineCode> başlığı
-        tarayıcıdan okunabilir.
+        GET ve OPTIONS her kökene açık. Tarayıcıdan <InlineCode>ETag</InlineCode> ve{" "}
+        <InlineCode>Retry-After</InlineCode> başlıklarını okuyabilirsin.
       </>
     ),
   },

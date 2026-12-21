@@ -2,7 +2,32 @@
 
 ElementAPI, Türkçe bir kimya atlasıdır. Günlük maddelerin hangi elementlerden oluştuğunu gösterir ve kimyayı kısa öğrenme rotalarıyla anlatır.
 
-İçinde 118 element, 214 bileşik, altı öğrenme rotası ve kişisel keşif koleksiyonu var. İlk keşif için hesap gerekmez. Geliştiriciler aynı veriye açık API’den ulaşır. Sanal ticaret ayrı bir demodur; gerçek para veya kargo yoktur.
+İçinde 118 element, 214 bileşik kaydı, altı öğrenme rotası ve kişisel keşif koleksiyonu var. İlk keşif için hesap gerekmez. Geliştiriciler aynı veriye ücretsiz API’den ulaşır. Sanal ticaret ayrı bir demodur.
+
+## Ücretsiz API ile ilk istek
+
+Bilimsel v2 uçları hesap, kart veya anahtar istemez. Yalnızca atlası çalıştırmak için Docker yeterli.
+
+```sh
+docker compose -f docker-compose.science.yml up -d --build
+curl -fsS 'http://127.0.0.1:5080/api/v2/elements/fe?fields=symbol,names.tr,atomic_properties.atomic_mass'
+```
+
+```json
+{"symbol":"Fe","names":{"tr":"Demir"},"atomic_properties":{"atomic_mass":55.845}}
+```
+
+[Canlı sorgu alanında](http://127.0.0.1:5080/docs) alanları değiştirip curl, JavaScript veya Python kodunu kopyalayabilirsin. [OpenAPI belgesini](web-app/public/openapi.json) de bir istemciye aktarabilirsin. Yerel adresler kendi bilgisayarında çalışır.
+
+| İhtiyaç | GET yolu |
+|---|---|
+| Türkçe adla element bul | `/api/v2/elements?q=bakir&fields=symbol,names.tr` |
+| Suyun bileşimini al | `/api/v2/compounds/h2o?fields=display_formula,composition` |
+| Bileşikleri sayfala | `/api/v2/compounds?pageSize=10&page=1&fields=slug,names.tr` |
+
+Sonraki sayfa için `info.next` yolunu izle. Aynı yanıtı bir saat önbellekte tut. Yeniden doğrularken `ETag` değerini `If-None-Match` olarak gönder. `304` eski yanıtın hâlâ geçerli olduğunu gösterir. `429` alırsan `Retry-After` kadar saniye bekle. IP başına sınır bağımsız atlasta dakikada 300, ağ geçidinde 10 saniyede 60 istektir.
+
+Kullanırken [Veri: ElementAPI](https://github.com/MihrimatriX/element-api) bağlantısını göster. [Kullanım şartları](docs/API-TERMS.md) · [Bağımsız atlası yayımlama](docs/PUBLIC-HOST.md#standalone-science-api) · [Değişiklikler](docs/API-CHANGELOG.md)
 
 ![Periyodik tablo: seçili element paneli ve aile filtreleri](docs/screenshots/periodic-table.jpg)
 
@@ -10,7 +35,7 @@ ElementAPI, Türkçe bir kimya atlasıdır. Günlük maddelerin hangi elementler
 |---|---|
 | ![Altın kaydı: özet, özellikler ve kaynaklı fotoğraf](docs/screenshots/element-record.jpg) | ![Laboratuvar: elementleri sürükleyip bileşik keşfetme](docs/screenshots/laboratory.jpg) |
 
-> English: ElementAPI is a Turkish chemistry atlas (118 elements, 214 compounds, a drag-and-drop lab) with an open REST API. It runs as ten small services in .NET, Node.js and Java behind one gateway. The commerce part is a simulation that exists to exercise an event-driven order saga; no real money or shipping is involved. Start everything with Docker: `./deploy/scripts/present-platform.ps1`.
+> ElementAPI is a Turkish chemistry atlas with 118 elements, 214 compound records and a drag-and-drop lab. The scientific REST API is free and requires no registration or key. The optional full platform includes a simulated marketplace. Start everything with Docker using `./deploy/scripts/present-platform.ps1`.
 
 ## Mühendislik tarafında neler var
 

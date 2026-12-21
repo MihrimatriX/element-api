@@ -316,6 +316,7 @@ API dokümanları ve geliştirici sayfalarındaki deneme alanı (playground) ile
 |---|---|
 | `playgroundView(status, etag, body)` | Deneme alanında gösterilecek değeri seçer: 304 yanıtında gövde olmadığı için durum, ETag ve Türkçe açıklama döner, diğer durumlarda gövdeyi olduğu gibi döner. |
 | `API_KEY_ENV` (sabit) | Örneklerin v1 API anahtarını okuduğu ortam değişkeninin adı (`ELEMENTAPI_KEY`); anahtar hiçbir zaman koda veya adrese yazılmaz. |
+| `catalogQuery(resource, search, fields, pageSize, page)` | Element veya bileşik araması için kullanıcı girdisini URL parametreleri olarak kodlar. |
 | `requestSnippets(url, keyed)` | Bir GET isteği için curl, JavaScript ve Python örnekleri üretir; `keyed` true ise `X-API-Key` başlığını ortam değişkeninden okuyan sürümü yazar. |
 | `postSnippet(url, body)` | JSON gövdeli ve API anahtarı başlıklı bir curl POST örneği üretir. |
 | `statusTone(status)` | HTTP durumunun rozet tonunu seçer: 2xx başarı, 304 bilgi, diğer 4xx uyarı, geri kalanı tehlike. |
@@ -2011,7 +2012,7 @@ Bir v2 istemcisinin bilmesi gereken altı kural.
 | Fonksiyon | Ne yapar |
 |---|---|
 | `keyHint(path, keyed, signedIn)` | Seçili isteğin anahtar isteyip istemediğini açıklayan ipucunu üretir: bilimsel API açık; girişliyse istek burada oturumla gider ama kendi kodunda anahtar gerekir; değilse hesap sayfası bağlantısı. |
-| `ApiPlayground()` | Bilimsel v2 ve (hesaplar açıksa) v1 simülasyon isteklerini gruplu seçim listesinde sunar, "Demir"/"Su" hızlı örneklerini, "Aynı ETag ile sor" ve "İsteği gönder" düğmelerini, kod örneklerini ve `ResponsePanel`'i gösterir. |
+| `ApiPlayground()` | Ücretsiz v2 için arama, alan seçimi, sayfa boyutu ve sayfa geçişleri sunar. Gönderilen sorgu değişince önceki yanıtı gizler. Hesaplar kapalıysa v1 seçeneklerini göstermez. |
 | `run(target, extraHeaders)` | Gönderimi `api_example_run` olarak izler (`track`) ve isteği gönderir; girişli ziyaretçinin v1 isteği oturum çereziyle gider. |
 | `runPreset(target)` | Seçimi hızlı örneğe çevirip hemen gönderir. |
 

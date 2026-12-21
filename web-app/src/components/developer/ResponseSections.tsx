@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { SCIENCE_BASE_URL, publicApiUrl } from "@/config";
+import { ACCOUNTS_ENABLED, publicApiUrl } from "@/config";
 import { statusTone } from "@/services/apiDocs";
 import { proseClass } from "./docText";
 import { InlineCode } from "./InlineCode";
@@ -63,7 +63,6 @@ export function SummarySection() {
 
 /** Error statuses, their problem+json titles and when they happen. */
 export function ErrorsSection() {
-  const atlasProfile = SCIENCE_BASE_URL.startsWith("/");
   const errors = [
     {
       status: 400,
@@ -88,8 +87,8 @@ export function ErrorsSection() {
     { status: 304, title: "—", when: "Gövde yok; ETag tuttu." },
     {
       status: 429,
-      title: "—",
-      when: `Hız sınırı ana bilgisayara göre: atlas (:5080) dakikada 300, kapı (:5000) 10 saniyede 60 istek. Bu tezgâh şu an ${atlasProfile ? "atlas" : "kapı"} profilinden okuyor.`,
+      title: "Rate Limit Exceeded",
+      when: "IP başına sınır bağımsız atlasta dakikada 300, ağ geçidinde 10 saniyede 60 istek. Retry-After başlığında belirtilen saniye kadar bekle.",
     },
   ];
 
@@ -145,7 +144,7 @@ export function EnglishSection() {
   return (
     <Section id="english" title={<span lang="en">English summary</span>}>
       <p lang="en" className={proseClass}>
-        Open scientific REST: <InlineCode>GET /api/v2/elements/fe</InlineCode>{" "}
+        Free public REST API, no registration required. <InlineCode>GET /api/v2/elements/fe</InlineCode>{" "}
         and <InlineCode>/api/v2/compounds/h2o</InlineCode>. No account or key.
         Shape responses with <InlineCode>view</InlineCode>,{" "}
         <InlineCode>include</InlineCode> and <InlineCode>fields</InlineCode>,
@@ -158,8 +157,8 @@ export function EnglishSection() {
         <a href="/openapi.json" className="text-link">
           /openapi.json
         </a>
-        . Wallet, orders and webhooks are the separate keyed v1 simulation
-        below.
+        .
+        {ACCOUNTS_ENABLED && " Wallet, orders and webhooks belong to the separate v1 simulation."}
       </p>
     </Section>
   );

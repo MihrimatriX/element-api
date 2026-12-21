@@ -9,6 +9,7 @@ export interface ApiResponse {
   path: string;
   status: number;
   etag: string | null;
+  retryAfter: string | null;
   /** Parsed JSON body; a 304 becomes a short explanatory object. */
   body: unknown;
   durationMs: number;
@@ -43,6 +44,7 @@ async function requestApi(
         path,
         status,
         etag,
+        retryAfter: responseHeaders.get("Retry-After"),
         body: playgroundView(status, etag, data),
         durationMs: Math.round(performance.now() - started),
       },
@@ -60,13 +62,14 @@ async function requestApi(
 
 /**
  * Sends GET requests to the API for the playgrounds. Loads `initialPath` on
- * mount; `send` replaces any request still in flight. The last response stays
- * visible while a new one is pending.
+ * mount; `send` replaces any request still in flight. Never show an earlier response
+ * next to a new query.
  */
 export function useApiRequest(initialPath: string) {
   const [response, setResponse] = useState<ApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(true);
+  const [sentPath, setSentPath] = useState(initialPath);
   const inFlight = useRef<AbortController | null>(null);
 
   const start = useCallback(
@@ -96,11 +99,14 @@ export function useApiRequest(initialPath: string) {
 
   const send = useCallback(
     (path: string, headers?: Record<string, string>) => {
+      setSentPath(path);
+      setError(null);
+      setResponse(null);
       setPending(true);
       start(path, headers);
     },
     [start],
   );
 
-  return { response, error, pending, send };
+  return { response, error, pending, send, sentPath };
 }

@@ -128,12 +128,14 @@ export function EtagSection() {
         gövdenin parmak izini <InlineCode>If-None-Match</InlineCode> ile geri
         gönderirsen 304 gelir; JSON yok. Farklı <InlineCode>fields</InlineCode>{" "}
         farklı ETag üretir. CORS: GET ve OPTIONS, her origin;{" "}
-        <InlineCode>ETag</InlineCode> başlığı tarayıcıdan okunabilir.
+        <InlineCode>ETag</InlineCode> ve <InlineCode>Retry-After</InlineCode> tarayıcıdan okunabilir.
       </p>
       <CodeBlock
         className="mt-5"
         title="Önce başlığı al, sonra aynı ETag ile sor"
-        code={`curl -sI "${url}"\ncurl -s -D - -H 'If-None-Match: W/"…"' "${url}"`}
+        code={`url="${url}"
+etag=$(curl -fsS -D - -o /dev/null "$url" | awk 'tolower($1) == "etag:" {print $2}' | tr -d '\\r')
+curl -sS -i -H "If-None-Match: $etag" "$url"`}
       />
     </Section>
   );

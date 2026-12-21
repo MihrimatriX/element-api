@@ -3,14 +3,18 @@
   "info": {
     "title": "ElementAPI Scientific (v2)",
     "version": "2.0",
-    "description": "Open scientific reads: 118 elements + 214 compounds. No account or key. Mirrors the ScientificCatalog contract (view/include/fields projection, ETag/304, ProblemDetails errors). Missing values are null, never zero. Rate limit depends on host: 300/min on the atlas host (:5080), 100/10s behind the gateway (:5000). Full record shapes live in /schema/elements.schema.json and /schema/compounds.schema.json."
+    "termsOfService": "https://github.com/MihrimatriX/element-api/blob/main/docs/API-TERMS.md",
+    "description": "Free scientific reads for 118 elements and 214 compound records (212 distinct PubChem CIDs). No account or key. Mirrors the ScientificCatalog contract (view/include/fields projection, ETag/304, ProblemDetails errors). Missing values are null, never zero. Rate limit depends on host: 300/min on the atlas host (:5080), 60/10s behind the gateway (:5000). Full record shapes live in /schema/elements.schema.json and /schema/compounds.schema.json."
   },
   "servers": [{ "url": "/" }],
+  "security": [],
   "paths": {
     "/api/v2/elements": {
       "get": {
         "summary": "List elements",
+        "operationId": "listElements",
         "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" },
@@ -44,7 +48,8 @@
     "/api/v2/elements/{identifier}": {
       "get": {
         "summary": "Read one element",
-        "description": "identifier: id (fe), symbol (case-insensitive), atomic number (26) or id-number (fe-26). Default view is full.",
+        "operationId": "getElement",
+        "description": "identifier: symbol (fe, case-insensitive), atomic number (26) or id (fe-26). Default view is full.",
         "parameters": [
           {
             "name": "identifier",
@@ -53,6 +58,7 @@
             "schema": { "type": "string" },
             "example": "fe"
           },
+          { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" }
@@ -78,8 +84,10 @@
     "/api/v2/compounds": {
       "get": {
         "summary": "List compounds",
+        "operationId": "listCompounds",
         "description": "category/block/group/period are elements-only and return 400 here.",
         "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" },
@@ -109,6 +117,7 @@
     "/api/v2/compounds/{identifier}": {
       "get": {
         "summary": "Read one compound",
+        "operationId": "getCompound",
         "description": "identifier: id, slug (h2o, nacl, aspirin) or PubChem CID (2244), case-insensitive. Default view is full.",
         "parameters": [
           {
@@ -118,6 +127,7 @@
             "schema": { "type": "string" },
             "example": "h2o"
           },
+          { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" }
@@ -143,6 +153,7 @@
     "/api/v2/coverage": {
       "get": {
         "summary": "Snapshot coverage",
+        "operationId": "getCoverage",
         "description": "Atlas host only (:5080); the gateway (:5000) does not proxy this path. Behind the gateway read info.count from the list endpoints instead.",
         "responses": {
           "200": {
@@ -160,6 +171,12 @@
   },
   "components": {
     "parameters": {
+      "IfNoneMatch": {
+        "name": "If-None-Match",
+        "in": "header",
+        "schema": { "type": "string" },
+        "description": "Reuse the ETag for this exact URL. A match returns 304 with no body."
+      },
       "View": {
         "name": "view",
         "in": "query",
@@ -182,7 +199,7 @@
         "name": "q",
         "in": "query",
         "schema": { "type": "string", "maxLength": 120 },
-        "description": "TR/EN name, symbol, atomic number, formula or PubChem CID. Diacritics folded."
+        "description": "Name, symbol, atomic number, formula or PubChem CID. Diacritics and subscript digits are folded (H₂O matches H2O)."
       },
       "Category": {
         "name": "category",
@@ -235,11 +252,17 @@
       }
     },
     "responses": {
-      "NotModified": { "description": "ETag matched; no body." },
+      "NotModified": {
+        "description": "ETag matched. Reuse your cached body.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
+        }
+      },
       "InvalidQuery": {
         "description": "title: Invalid scientific query.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": { "$ref": "#/components/schemas/Problem" }
           }
         }
@@ -247,12 +270,25 @@
       "RecordNotFound": {
         "description": "title: Scientific record not found; detail is the requested identifier.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": { "$ref": "#/components/schemas/Problem" }
           }
         }
       },
-      "RateLimited": { "description": "Too many requests; back off and retry." }
+      "RateLimited": {
+        "description": "Per-IP request limit reached. Wait before retrying.",
+        "headers": {
+          "Retry-After": {
+            "description": "Minimum wait in seconds.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" }
+          }
+        }
+      }
     },
     "schemas": {
       "ListEnvelope": {

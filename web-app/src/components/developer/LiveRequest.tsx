@@ -1,4 +1,5 @@
 import { Loader2, Play } from "lucide-react";
+import { API_SAMPLE_PATH as SAMPLE_PATH, API_SAMPLE_RESPONSE } from "@/components/landing/apiSample";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { publicApiUrl } from "@/config";
@@ -9,14 +10,8 @@ import { MethodBadge } from "./MethodBadge";
 import { ResponsePanel } from "./ResponsePanel";
 import { useApiRequest } from "./useApiRequest";
 
-const SAMPLE_PATH = "/api/v2/elements/fe?fields=symbol,names,classification";
-
-/** Shown when the API cannot be reached, so the page still shows the response shape. */
-const OFFLINE_SAMPLE = jsonSource({
-  symbol: "Fe",
-  names: { tr: "Demir", en: "Iron" },
-  classification: { category: "transition_metal", block: "d" },
-});
+// Keep the offline preview and the landing page on the same tested projection.
+const OFFLINE_SAMPLE = jsonSource(API_SAMPLE_RESPONSE);
 
 /**
  * Hero console of /developers: the iron request as curl, JavaScript and
@@ -33,8 +28,8 @@ export function LiveRequest() {
   }
 
   let caption = "";
-  if (error) caption = "Çevrimdışı yedek örnek; gateway ayaktaysa canlı JSON yüklenir.";
-  else if (response) caption = "Yanıt şu an API’den geldi.";
+  if (error) caption = "API’ye ulaşılamadı. Kayıtlı bir örnek gösteriliyor.";
+  else if (response?.status === 200) caption = "Canlı API yanıtı.";
 
   return (
     <section aria-label="Canlı örnek" className="grid min-w-0 grid-cols-1 gap-3">

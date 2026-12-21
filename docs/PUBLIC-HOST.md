@@ -2,6 +2,51 @@
 
 One compose path brings up infra, services, web-app and Caddy. Browser and API share one origin (`VITE_API_BASE_URL=/api/v1`). Caddy splits the traffic; web nginx does not proxy `/api`.
 
+## Standalone science API
+
+For a free, read-only atlas, run just the science container. It serves the site,
+the guest lab, `/docs`, `/openapi.json` and the v2 API. It needs no account
+service, database, broker or v1 keys. Use this profile on a separate host or
+hostname if the full platform already serves traffic.
+
+1. Pick the real public HTTPS origin and point its DNS to your host. Substitute
+   that origin for `https://atlas.example.org` in the commands below.
+2. Build on the host. Compose binds the service to loopback. The public URL
+   is baked into the web metadata, so rebuild after a hostname change.
+
+```sh
+export VITE_PUBLIC_SITE_URL=https://atlas.example.org
+docker compose -f docker-compose.science.yml up -d --build
+curl -fsS http://127.0.0.1:5080/health/ready
+SCIENCE_API_BASE=http://127.0.0.1:5080 node deploy/scripts/test-scientific-api.mjs
+```
+
+3. Route the whole hostname to `127.0.0.1:5080` through the host's HTTPS
+   reverse proxy. For host Caddy, a dedicated site block looks like this.
+
+```caddyfile
+atlas.example.org {
+    reverse_proxy 127.0.0.1:5080
+}
+```
+
+4. Check the public origin after DNS and TLS are ready. Verify that the profile
+   in the test report is `standalone atlas`. Open `/docs` in a browser and try
+   a search without signing in. Confirm the canonical URL in the page head.
+
+```sh
+curl -fsS "$VITE_PUBLIC_SITE_URL/openapi.json"
+curl -fsS "$VITE_PUBLIC_SITE_URL/api/v2/coverage"
+SCIENCE_API_BASE="$VITE_PUBLIC_SITE_URL" node deploy/scripts/test-scientific-api.mjs
+```
+
+Monitor readiness and a small projection such as `/api/v2/elements/fe?fields=symbol`.
+Check for sustained 429s and 5xx responses in the proxy logs. Keep the last
+working image or revision for rollback. Use the same build command at that
+revision to restore the previous snapshot and site together.
+
+The remaining sections describe the full platform with accounts and commerce.
+
 ## Environments (dev / test / prod)
 
 | Env | Local URL | Compose project | ASP.NET / Node | Env file |
