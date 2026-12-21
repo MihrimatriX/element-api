@@ -144,7 +144,7 @@ export function EnglishSection() {
   return (
     <Section id="english" title={<span lang="en">English summary</span>}>
       <p lang="en" className={proseClass}>
-        Free public REST API, no registration required. <InlineCode>GET /api/v2/elements/fe</InlineCode>{" "}
+        Free public REST API. <InlineCode>GET /api/v2/elements/fe</InlineCode>{" "}
         and <InlineCode>/api/v2/compounds/h2o</InlineCode>. No account or key.
         Shape responses with <InlineCode>view</InlineCode>,{" "}
         <InlineCode>include</InlineCode> and <InlineCode>fields</InlineCode>,

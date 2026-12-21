@@ -139,7 +139,7 @@ Kök kısayollar: `./scripts/present.ps1` · `./scripts/up.ps1` · `./scripts/te
 ### Bilimsel veri ve alışveriş sözleşmesi
 
 - Elementlerin kütle, yoğunluk, sıcaklık, elektron dizilimi ve elektronegatiflik verisi [PubChem periyodik tablosundan](https://pubchem.ncbi.nlm.nih.gov/periodic-table/) alınan sürümlenmiş dosyadan gelir. Yanıtlarda `sourceUrl`, `retrievedAt` ve `units` bulunur; kaynaktaki bilinmeyen değerler `null` kalır. Atom numarası 119 gibi varsayımsal kayıtlar yayımlanmaz.
-- 214 bileşiğin hepsinde formül, molar kütle, PubChem CID ve 2D yapı görseli bulunur. 51 kayıt tam PubChem anlık görüntüsüdür; kalan 163 kısa eğitim kaydıdır (fiziksel/GHS alanları boş, `null`). Allotrop ve preparatlar saf bir bileşik kaydı gibi sunulmaz. Mağaza SKU kataloğu ayrıdır.
+- 214 bileşik kaydının hepsinde formül, molar kütle, PubChem CID ve 2D yapı görseli bulunur. 51 kayıt tam PubChem anlık görüntüsüdür; kalan 163 kısa eğitim kaydıdır (fiziksel/GHS alanları boş, `null`). Allotrop ve preparatlar saf bir bileşik kaydı gibi sunulmaz. Mağaza SKU kataloğu ayrıdır.
 - Atlas katmanı (Türkçe anlatım, görseller, Wikipedia/PubChem linkleri) `node deploy/scripts/refresh-atlas.mjs` ile yeniden uygulanır; bilimsel yenilemeden sonra otomatik çalışır. Medya indirme: `node deploy/scripts/refresh-atlas.mjs --fetch`.
 - Veriyi bilinçli olarak yenilemek için `node deploy/scripts/refresh-element-properties.mjs` ve `node deploy/scripts/refresh-compound-properties.mjs --force` kullanılır. API çalışırken dış kaynağa bağımlı değildir.
 - Siparişe gram cinsinden sayısal `quantity` gönderilir (en fazla dört ondalık). `Idempotency-Key` olarak aynı UUID ile tekrar gönderilen aynı sipariş yalnız bir kez ücretlendirilir; farklı içerik `409` döner.
@@ -361,7 +361,7 @@ Durum 2 Ekim 2026 itibarıyla. Atlas, laboratuvar ve bilimsel API yerelde göste
 
 ### Zaten yeterince iyi (göstermek / beta)
 
-- 118 element, 214 bileşik, sürükle-bırak `/lab` (hit/almost/impossible), Formülü kur / Dedektif, 6 öğrenme rotası, misafir koleksiyonu.
+- 118 element, 214 bileşik kaydı, sürükle-bırak `/lab` (hit/almost/impossible), Formülü kur / Dedektif, 6 öğrenme rotası, misafir koleksiyonu.
 - Bilimsel v2 (`fields` / ETag / CORS), `/docs` playground, bağımsız atlas `:5080`.
 - Tam Docker ve public overlay (Caddy, dev/test/prod env dosyaları); sağlık uçları `/health` / `/info`.
 - Sipariş saga’sı event-driven (inventory, ardından wallet `PaymentRequested`, ardından shipment); KREDI simülasyon, gerçek para yok.

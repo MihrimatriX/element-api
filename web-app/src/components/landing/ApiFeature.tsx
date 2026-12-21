@@ -15,7 +15,7 @@ export function ApiFeature() {
   return (
     <FeatureSection
       mediaFirst
-      eyebrow="Açık API"
+      eyebrow="Ücretsiz API"
       title="Aynı kayıtlar, JSON olarak"
       media={
         <div className="grid gap-2">

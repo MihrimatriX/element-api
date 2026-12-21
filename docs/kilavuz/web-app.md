@@ -256,7 +256,7 @@ Türkçe metin araması için harf katlama ve kelime eşleştirme.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `foldTurkish(value)` | Metni Türkçe kurallarla küçültür, `ı` harfini `i` yapar, bütün aksanları atar ve kırpar ("çözelti" → "cozelti"). |
+| `foldTurkish(value)` | Metni Türkçe kurallarla küçültür, `ı` harfini `i` yapar, aksanları kaldırır ve alt simgeleri dönüştürür ("çözelti" → "cozelti", "H₂O" → "h2o"). |
 | `matchesSearch(query, ...fields)` | Sorgunun her kelimesi alanlardan herhangi birinde (katlanmış hâliyle) geçiyorsa true döner; boş sorgu her şeyle eşleşir. |
 
 ### `web-app/src/lib/utils.ts`
