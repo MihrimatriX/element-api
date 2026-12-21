@@ -46,7 +46,7 @@ function hintMessage(compound: KnownCompound): string {
 function progressHint(found: number): string {
   if (found === 0) return "Tezgâhta ilk molekülü dene";
   if (found === catalogSize) return "Katalog tamam";
-  return `${catalogSize - found} bileşik kaldı`;
+  return `${catalogSize - found} kayıt kaldı`;
 }
 
 /**

@@ -138,6 +138,43 @@ public class ScientificCatalogTests
     }
 
     [Fact]
+    public void SearchMatchesNameValuesButNotJsonKeysOrNulls()
+    {
+        var context = Context("?q=tr&fields=symbol");
+        var matches = Json(Elements.Read(context.Request, context.Response))["results"]!.AsArray();
+        Assert.Contains(matches, row => row!["symbol"]!.GetValue<string>() == "N"); // nitrogen
+        Assert.DoesNotContain(matches, row => row!["symbol"]!.GetValue<string>() == "H");
+
+        foreach (var query in new[] { "null", "\u0301" })
+        {
+            var empty = Context("?q=" + Uri.EscapeDataString(query));
+            Assert.Empty(Json(Elements.Read(empty.Request, empty.Response))["results"]!.AsArray());
+        }
+    }
+
+    [Theory]
+    [InlineData("H₂O", "h2o")]
+    [InlineData("HCHO", "hcho")]
+    [InlineData("XeF₂", "xef2")]
+    public void SearchIncludesDisplayFormulasAndSubscripts(string query, string expectedSlug)
+    {
+        var context = Context("?q=" + Uri.EscapeDataString(query) + "&fields=slug");
+        var rows = Json(Compounds.Read(context.Request, context.Response))["results"]!.AsArray();
+        Assert.Contains(rows, row => row!["slug"]!.GetValue<string>() == expectedSlug);
+    }
+
+    [Theory]
+    [InlineData("24547", "of2")]
+    [InlineData("83674", "xef2")]
+    public void FluoridesResolveToDifferentRecords(string cid, string slug)
+    {
+        var context = Context();
+        var result = Json(Compounds.Read(context.Request, context.Response, cid));
+        Assert.Equal(slug, result["slug"]!.GetValue<string>());
+        Assert.Equal("https://pubchem.ncbi.nlm.nih.gov/compound/" + cid, result["external_links"]!["pubchem"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void SearchCombinesWithFilters()
     {
         var context = Context("?q=demir&block=d");

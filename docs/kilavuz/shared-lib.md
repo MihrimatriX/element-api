@@ -163,7 +163,7 @@ Bilimsel element ve bileşik kayıtlarını salt okunur olarak sunan motor: aram
 | `MatchesIdentifier(record, identifier)` | Elementte id, sembol veya atom numarasını; bileşikte id, slug veya PubChem CID'yi büyük/küçük harf duyarsız eşleştirir. |
 | `EqualsIgnoreCase(node, value)` | Bir JSON değerinin metin halini verilen değerle büyük/küçük harf duyarsız karşılaştırır. |
 | `Fold(value)` | Metni küçük harfe çevirip aksanları ve Türkçe "ı"/"İ" farkını kaldırır; "bakır", "bakir" ve "BAKIR" aynı sayılır, "iyot" da "İyot"u bulur. |
-| `SearchText(record)` | Kaydın aranabilir metnini (id, sembol, atom numarası, tüm dillerdeki adlar, formül, PubChem CID) üretir; yalnızca kurucuda bir kez çağrılır. |
+| `SearchText(record)` | Kimlik, sembol, atom numarası, ad değerleri, gösterim ve molekül formülleri ile CID üzerinden arama metnini bir kez oluşturur. Dil anahtarlarını ve boş değerleri dizine katmaz. |
 | `ParsePositiveInt(value, fallback, max, name)` | Boş değerde varsayılanı döndürür; aksi halde 1 ile üst sınır arasında bir tam sayı bekler. |
 | `ParsePaths(value)` | Virgülle ayrılmış yol listesini okur; en fazla 2048 karakter, 32 yol ve 6 seviye derinliğe izin verir. |
 | `PathExists(record, path)` | Nokta yolunun her parçasının bir nesne alanı olarak var olup olmadığını söyler (dizilerin içine girilmez). |

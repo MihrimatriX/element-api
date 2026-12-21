@@ -128,6 +128,7 @@ public static class RateLimitPolicy
         };
 
         httpContext.Response.ContentType = "application/problem+json";
+        httpContext.Response.Headers.CacheControl = "no-store";
         await httpContext.Response.WriteAsync(
             JsonSerializer.Serialize(problemDetails, JsonSerializerOptions.Web), cancellationToken);
     }

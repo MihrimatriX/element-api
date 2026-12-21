@@ -326,13 +326,28 @@ function applyAtlasLayer(record, manifest, knownEditorial) {
   record.provenance.editorial_fields = [...new Set([...record.provenance.editorial_fields, ...atlasFields])];
 }
 
+/** Replace only refreshed slugs in place. The public atlas also includes non-store records.
+ * Stable order matters for pagination and the first result of a lookup by numeric CID. */
+export function mergeCompoundSnapshot(previous, refreshed, known) {
+  const bySlug = new Map(previous.map((row) => [row.slug, row]));
+  if (bySlug.size !== previous.length) throw Error('Duplicate snapshot slug');
+  for (const row of refreshed) bySlug.set(row.slug, row);
+  for (const { slug, cid } of known) {
+    const row = bySlug.get(slug);
+    if (!row) throw Error(`Missing ${slug}. Run apply-known-compounds.mjs before refreshing.`);
+    if (row.identifiers.pubchem_cid !== cid) throw Error(`CID mismatch for ${slug}`);
+  }
+  return [...bySlug.values()];
+}
+
 /**
  * Re-applies the atlas layer to both snapshots and, with fetchMedia, refreshes media first.
  * @param {boolean} fetchMedia      download Wikipedia links, photos and structures
  * @param {string[]} only           limit fetching to these symbols/slugs (empty = all)
  * @param {boolean} structuresOnly  skip Wikipedia/photos and only fetch missing structures
+ * @param {Array} refreshed         replacement records from the full PubChem importer
  */
-export async function refreshAtlas(fetchMedia = false, only = [], structuresOnly = false) {
+export async function refreshAtlas(fetchMedia = false, only = [], structuresOnly = false, refreshed = []) {
   const photoSelections = JSON.parse(await readFile(photoSelectionsPath, 'utf8'));
   const knownCompounds = JSON.parse(await readFile(new URL('web-app/src/data/known-compounds.json', root), 'utf8'));
   const knownEditorial = Object.fromEntries(
@@ -342,7 +357,8 @@ export async function refreshAtlas(fetchMedia = false, only = [], structuresOnly
     ]),
   );
   const elements = JSON.parse(await readFile(elementPath, 'utf8'));
-  const compounds = JSON.parse(await readFile(compoundPath, 'utf8'));
+  const previous = JSON.parse(await readFile(compoundPath, 'utf8'));
+  const compounds = mergeCompoundSnapshot(previous, refreshed, knownCompounds);
   let manifest = {};
   try {
     manifest = JSON.parse(await readFile(manifestPath, 'utf8'));

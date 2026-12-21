@@ -3259,13 +3259,13 @@
   "xef2": {
     "photo": null,
     "structure": {
-      "url": "/media/atlas/xef2-structure.png",
-      "caption": "Ksenon diflorür · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/24547",
-      "creator": "PubChem / NCBI",
-      "license": "PubChem generated structure depiction",
-      "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "url": "/media/atlas/xef2-structure.svg",
+      "caption": "Ksenon diflorür · doğrusal F–Xe–F yapısı",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/83674",
+      "creator": "ElementAPI",
+      "license": "MIT",
+      "license_url": "https://github.com/MihrimatriX/element-api/blob/main/LICENSE",
+      "retrieved_at": "2026-12-22"
     },
     "wikipedia": null
   },

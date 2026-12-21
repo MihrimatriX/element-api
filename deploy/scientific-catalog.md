@@ -7,7 +7,7 @@ Ana sayfa ve `/periodic` aynı periyodik tablo bileşenini kullanır. Tabloda 11
 ## Servis sorumlulukları
 
 - Catalog: sürümlenmiş 118 element ve 354 NIST izotop referans kaydı; `/api/v2/elements`.
-- Compound: 50 mevcut saf bileşik ve aspirin; `/api/v2/compounds`. Preparat, ticari ürün ve allotrop kayıtları bu bilimsel koleksiyona karıştırılmaz.
+- Compound: 214 kayıt, 212 farklı PubChem CID. HCHO ve CH₂O ile NaClO ve NaOCl aynı maddelerin alternatif yazımlarıdır. Tekil adresler korunur; `/api/v2/compounds`. Preparat, ticari ürün ve allotrop kayıtları bu bilimsel koleksiyona karıştırılmaz.
 - Shared: sorgu doğrulama, iç içe alan seçimi, arama, sayfalama, ETag ve önbellek sözleşmesi.
 - Gateway: herkese açık v2 GET/OPTIONS rotaları, ayrı CORS ilkesi, mevcut rate limit, gzip/Brotli.
 - Web: bilimsel özetleri yalnız ihtiyaç anında yükler. Bilimsel sayfalarda fiyat listesini her 30 saniyede çekmez veya fiyat SignalR bağlantısı açmaz.
@@ -52,5 +52,7 @@ node deploy/scripts/test-scientific-api.mjs
 npm --prefix web-app run build
 npm --prefix web-app run lint
 ```
+
+Yenileme yalnızca mağazadaki 50 bileşik ve aspirin için ayrıntılı PubChem verilerini değiştirir. Diğer eğitim kayıtlarını ve sayfa sırasını korur. Yeni bir bileşiği önce `known-compounds.json` dosyasına ekleyip `node deploy/scripts/apply-known-compounds.mjs` çalıştırın. Ardından `node deploy/scripts/refresh-atlas.mjs` ile kayıtları çevrimdışı doğrulayın.
 
 Kaynak HTTP hataları sessizce boş kayıt üretmez; yenileme başarısız olur. Snapshot dosyaları build/publish çıktısına kopyalanır; API okumaları dış kaynaklara istek atmaz. Yeni snapshot'ın etkinleşmesi için ilgili servisi yeniden derleyip başlatın. `Science` derleme yapılandırması, yerel Release çıktısını kilitleyen araçlardan bağımsız doğrulama sağlar. İnternetten erişim için mevcut Docker public profili bir sunucu üzerinde yayınlanmalıdır; localhost, internete yayın anlamına gelmez.

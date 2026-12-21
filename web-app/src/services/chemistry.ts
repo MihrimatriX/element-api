@@ -228,11 +228,28 @@ function writeFormula(counts: Counts): string {
 // Catalogue lookup
 // ---------------------------------------------------------------------------
 
-/** First catalogue compound for each composition (isomers share one key). */
+// Atom counts alone cannot distinguish isomers. Only records that also
+// share a PubChem identity are alternate spellings of the same discovery.
 const compoundByComposition = new Map<string, KnownCompound>();
+const spellings = new Map<string, KnownCompound[]>();
 for (const compound of knownCompounds) {
   const key = compositionKey(parseFormula(compound.formula));
   if (!compoundByComposition.has(key)) compoundByComposition.set(key, compound);
+  const identity = compound.cid ? `${compound.cid}/${key}` : compound.slug;
+  const group = spellings.get(identity) ?? [];
+  group.push(compound);
+  spellings.set(identity, group);
+}
+
+const recordsBySlug = new Map(
+  [...spellings.values()].flatMap((group) =>
+    group.map(({ slug }) => [slug, group] as const),
+  ),
+);
+
+/** All records unlocked together, including the selected spelling. */
+export function discoveryRecords(slug: string): readonly KnownCompound[] {
+  return recordsBySlug.get(slug) ?? [];
 }
 
 /** The catalogue compound with exactly these atom counts, if any. */
