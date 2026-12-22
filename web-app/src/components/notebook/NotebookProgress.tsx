@@ -42,7 +42,7 @@ export function NotebookProgress({
         <p className="text-[13px] leading-5 text-ink-3">
           {discovered === 0
             ? "İlk molekülü laboratuvarda kaydet; defter burada dolacak."
-            : `${compoundsLeft} bileşik ve ${routesLeft} rota kaldı.`}
+            : `${compoundsLeft} kayıt ve ${routesLeft} rota kaldı.`}
         </p>
       </div>
     </div>

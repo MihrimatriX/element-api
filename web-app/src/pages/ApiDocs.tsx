@@ -28,7 +28,7 @@ import {
   DisclosureTrigger,
 } from "@/components/ui/disclosure";
 import { PageHeader } from "@/components/ui/page-header";
-import { getPublicSiteUrl } from "@/config";
+import { ACCOUNTS_ENABLED, getPublicSiteUrl } from "@/config";
 import { safeDecode } from "@/lib/text";
 
 const OUTLINE: readonly OutlineGroup[] = [
@@ -55,7 +55,8 @@ const OUTLINE: readonly OutlineGroup[] = [
   },
 ];
 
-const SECTION_IDS = OUTLINE.flatMap((group) => group.items.map((item) => item.id));
+const visibleOutline = ACCOUNTS_ENABLED ? OUTLINE : OUTLINE.slice(0, 1);
+const SECTION_IDS = visibleOutline.flatMap((group) => group.items.map((item) => item.id));
 const SIMULATION_HASH = "#simulation";
 
 /**
@@ -97,13 +98,15 @@ export default function ApiDocs() {
         jsonLd={{
           "@type": "WebAPI",
           name: "ElementAPI",
+          isAccessibleForFree: true,
           url: `${origin}/docs`,
           documentation: `${origin}/docs`,
           description:
-            "118 element ve bileşikler için herkese açık bilimsel REST. Cüzdan ve sipariş ayrı v1 uçlardır; API anahtarı ister.",
+            "Element ve bileşik verilerine ücretsiz erişim sağlayan bilimsel REST API.",
           provider: {
             "@type": "Organization",
             name: "ElementAPI",
+          isAccessibleForFree: true,
             url: origin,
           },
         }}
@@ -114,7 +117,7 @@ export default function ApiDocs() {
         title="Deneme tezgâhı"
         lead={
           <>
-            Demiri veya suyu iste, JSON’u kopyala. Hesap yok, anahtar yok. Ürün
+            Bilimsel API ücretsiz. Hesap açmadan sorgu gönder ve JSON yanıtını kopyala. Ürün
             özeti için{" "}
             <Link to="/developers" className="text-link">
               API sayfası
@@ -139,7 +142,7 @@ export default function ApiDocs() {
       <div className="mt-10 grid gap-10 lg:mt-14 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-14">
         <aside className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100dvh-8rem)] overflow-y-auto pb-6">
-            <DocsToc groups={OUTLINE} activeId={activeId} onNavigate={handleNavigate} />
+            <DocsToc groups={visibleOutline} activeId={activeId} onNavigate={handleNavigate} />
           </div>
         </aside>
 
@@ -150,7 +153,7 @@ export default function ApiDocs() {
             <DisclosureTrigger>Bu sayfada</DisclosureTrigger>
             <DisclosureContent>
               <div className="pt-1 pb-5">
-                <DocsToc groups={OUTLINE} activeId={activeId} onNavigate={handleNavigate} />
+                <DocsToc groups={visibleOutline} activeId={activeId} onNavigate={handleNavigate} />
               </div>
             </DisclosureContent>
           </Disclosure>
@@ -164,9 +167,13 @@ export default function ApiDocs() {
             <SummarySection />
             <ErrorsSection />
             <EnglishSection />
-            <KeyedEndpointsSection />
-            <WebhooksSection />
-            <SimulationSection open={simulationOpen} onOpenChange={setSimulationOpen} />
+            {ACCOUNTS_ENABLED && (
+              <>
+                <KeyedEndpointsSection />
+                <WebhooksSection />
+                <SimulationSection open={simulationOpen} onOpenChange={setSimulationOpen} />
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@ Kısa tüketici metni; repo lisansının yerini tutmaz. Web özeti: `/developers
 
 ## Açık olan
 
-- `GET /api/v2/**` herkese açıktır; hesap ve anahtar istemez.
+- `GET /api/v2/**` ücretsiz ve herkese açıktır. Hesap ve API anahtarı gerekmez.
 - Ticari olmayan ve ticari istemcilerde kullanılabilir.
 
 ## Hız sınırları (ana bilgisayara göre)
@@ -16,7 +16,7 @@ Kısa tüketici metni; repo lisansının yerini tutmaz. Web özeti: `/developers
   - kalan istekler: IP başına 60 / 10 sn
 - Anahtarlı v1 uçları: anahtar başına saniyede 1 ile 10 arası (anahtar kaydındaki değer;
   yanıt başlıkları `X-RateLimit-Limit` / `X-RateLimit-Remaining`).
-- 429 alınca geri çekil; `Retry-After` varsa uy.
+- v2 isteklerinde 429 alınca `Retry-After` başlığındaki saniye kadar bekle. Tarayıcılar bu başlığı ve `ETag` değerini okuyabilir.
 - Stock Caddy imajında `rate_limit` eklentisi yok; kenar sınırı gateway'de uygulanır, Caddy security header'ları ekler.
 - Kayıt/giriş: isteğe bağlı Turnstile (`CAPTCHA_SECRET_KEY`); boşsa kapalı.
 
@@ -52,7 +52,7 @@ Kısa tüketici metni; repo lisansının yerini tutmaz. Web özeti: `/developers
 
 ## English summary
 
-v2 reads are open, no key. Respect per-host rate limits (300/min atlas `:5080`,
+v2 reads are free for commercial and non-commercial use. No key or registration required. Respect per-host rate limits (300/min atlas `:5080`,
 gateway: register 5/min, other auth POST 15/min, else 60/10s), page bulk pulls,
 honor ETag/304, cache one hour, attribute visibly ("Data: ElementAPI" + repo link),
 keep image licenses, never expose API keys, never present v1 KREDI simulation as

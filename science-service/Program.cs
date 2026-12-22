@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -19,7 +20,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .AllowAnyOrigin()
     .WithMethods("GET", "OPTIONS")
     .AllowAnyHeader()
-    .WithExposedHeaders("ETag")));
+    .WithExposedHeaders("ETag", "Retry-After")));
 // Behind a reverse proxy (host Caddy, a platform ingress) the TCP peer is the proxy, so the per-IP limiter
 // would put every visitor in one bucket. Take the client from X-Forwarded-For, but only when the peer is
 // loopback or on a private network: a caller that reaches this port directly cannot spoof its way past the limit.
@@ -33,11 +34,19 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ChooseRateLimitPartition);
-    options.OnRejected = (rejection, _) =>
+    options.OnRejected = async (rejection, _) =>
     {
-        if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-            rejection.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString("0");
-        return ValueTask.CompletedTask;
+        var context = rejection.HttpContext;
+        var seconds = rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? Math.Clamp((int)Math.Ceiling(retryAfter.TotalSeconds), 1, 60)
+            : 60;
+        context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        context.Response.Headers.CacheControl = "no-store";
+        await Results.Problem(
+            statusCode: StatusCodes.Status429TooManyRequests,
+            title: "Rate Limit Exceeded",
+            detail: "Too many requests. Wait for Retry-After before retrying.",
+            instance: context.Request.Path.Value).ExecuteAsync(context);
     };
 });
 

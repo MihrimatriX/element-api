@@ -68,7 +68,7 @@ Kapının kendi uçları ile YARP üzerinden yönlendirdiği yollar aşağıdad�
 Hata yanıtları:
 
 - İstek gövdesi 1 MB'ı aşarsa `413`.
-- Hız sınırı aşılınca `429` ve JSON problem gövdesi. Bir IP'nin 21. açık canlı fiyat akışı da `429` alır (bu durumda `Retry-After` yoktur; bir akış kapanınca yer açılır).
+- Hız sınırı aşılınca `429` ve önbelleğe alınmayan JSON problem gövdesi döner. Açık v2 rotalarında tarayıcılar hem `ETag` hem de `Retry-After` başlığını okuyabilir. Bir IP'nin 21. açık canlı fiyat akışı da `429` alır (bu durumda `Retry-After` yoktur; bir akış kapanınca yer açılır).
 - Başka siteden gelen ya da kaynağı belli olmayan çerezli bir değişiklik isteği `403` (`Cross-Origin Request Refused`).
 - Ne API anahtarı ne geçerli bir oturum çerezi varsa `401`; anahtarın biçimi bozuksa `400`, identity anahtarı tanımıyorsa ya da anahtar iptal edilmiş olarak işaretliyse `401`. Süresi dolmuş, imzası tutmayan ya da kapandı işaretli oturum çerezi de `401` alır (`Session expired. Sign in again.`).
 - identity'ye ulaşılamıyorsa ve anahtar son 30 saniyede doğrulanmamışsa `503`.

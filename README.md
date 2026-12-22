@@ -2,7 +2,32 @@
 
 ElementAPI, Türkçe bir kimya atlasıdır. Günlük maddelerin hangi elementlerden oluştuğunu gösterir ve kimyayı kısa öğrenme rotalarıyla anlatır.
 
-İçinde 118 element, 214 bileşik, altı öğrenme rotası ve kişisel keşif koleksiyonu var. İlk keşif için hesap gerekmez. Geliştiriciler aynı veriye açık API’den ulaşır. Sanal ticaret ayrı bir demodur; gerçek para veya kargo yoktur.
+İçinde 118 element, 214 bileşik kaydı, altı öğrenme rotası ve kişisel keşif koleksiyonu var. İlk keşif için hesap gerekmez. Geliştiriciler aynı veriye ücretsiz API’den ulaşır. Sanal ticaret ayrı bir demodur.
+
+## Ücretsiz API ile ilk istek
+
+Bilimsel v2 uçları hesap, kart veya anahtar istemez. Yalnızca atlası çalıştırmak için Docker yeterli.
+
+```sh
+docker compose -f docker-compose.science.yml up -d --build
+curl -fsS 'http://127.0.0.1:5080/api/v2/elements/fe?fields=symbol,names.tr,atomic_properties.atomic_mass'
+```
+
+```json
+{"symbol":"Fe","names":{"tr":"Demir"},"atomic_properties":{"atomic_mass":55.845}}
+```
+
+[Canlı sorgu alanında](http://127.0.0.1:5080/docs) alanları değiştirip curl, JavaScript veya Python kodunu kopyalayabilirsin. [OpenAPI belgesini](web-app/public/openapi.json) de bir istemciye aktarabilirsin. Yerel adresler kendi bilgisayarında çalışır.
+
+| İhtiyaç | GET yolu |
+|---|---|
+| Türkçe adla element bul | `/api/v2/elements?q=bakir&fields=symbol,names.tr` |
+| Suyun bileşimini al | `/api/v2/compounds/h2o?fields=display_formula,composition` |
+| Bileşikleri sayfala | `/api/v2/compounds?pageSize=10&page=1&fields=slug,names.tr` |
+
+Sonraki sayfa için `info.next` yolunu izle. Aynı yanıtı bir saat önbellekte tut. Yeniden doğrularken `ETag` değerini `If-None-Match` olarak gönder. `304` eski yanıtın hâlâ geçerli olduğunu gösterir. `429` alırsan `Retry-After` kadar saniye bekle. IP başına sınır bağımsız atlasta dakikada 300, ağ geçidinde 10 saniyede 60 istektir.
+
+Kullanırken [Veri: ElementAPI](https://github.com/MihrimatriX/element-api) bağlantısını göster. [Kullanım şartları](docs/API-TERMS.md) · [Bağımsız atlası yayımlama](docs/PUBLIC-HOST.md#standalone-science-api) · [Değişiklikler](docs/API-CHANGELOG.md)
 
 ![Periyodik tablo: seçili element paneli ve aile filtreleri](docs/screenshots/periodic-table.jpg)
 
@@ -10,7 +35,7 @@ ElementAPI, Türkçe bir kimya atlasıdır. Günlük maddelerin hangi elementler
 |---|---|
 | ![Altın kaydı: özet, özellikler ve kaynaklı fotoğraf](docs/screenshots/element-record.jpg) | ![Laboratuvar: elementleri sürükleyip bileşik keşfetme](docs/screenshots/laboratory.jpg) |
 
-> English: ElementAPI is a Turkish chemistry atlas (118 elements, 214 compounds, a drag-and-drop lab) with an open REST API. It runs as ten small services in .NET, Node.js and Java behind one gateway. The commerce part is a simulation that exists to exercise an event-driven order saga; no real money or shipping is involved. Start everything with Docker: `./deploy/scripts/present-platform.ps1`.
+> ElementAPI is a Turkish chemistry atlas with 118 elements, 214 compound records and a drag-and-drop lab. The scientific REST API is free and requires no registration or key. The optional full platform includes a simulated marketplace. Start everything with Docker using `./deploy/scripts/present-platform.ps1`.
 
 ## Mühendislik tarafında neler var
 
@@ -114,7 +139,7 @@ Kök kısayollar: `./scripts/present.ps1` · `./scripts/up.ps1` · `./scripts/te
 ### Bilimsel veri ve alışveriş sözleşmesi
 
 - Elementlerin kütle, yoğunluk, sıcaklık, elektron dizilimi ve elektronegatiflik verisi [PubChem periyodik tablosundan](https://pubchem.ncbi.nlm.nih.gov/periodic-table/) alınan sürümlenmiş dosyadan gelir. Yanıtlarda `sourceUrl`, `retrievedAt` ve `units` bulunur; kaynaktaki bilinmeyen değerler `null` kalır. Atom numarası 119 gibi varsayımsal kayıtlar yayımlanmaz.
-- 214 bileşiğin hepsinde formül, molar kütle, PubChem CID ve 2D yapı görseli bulunur. 51 kayıt tam PubChem anlık görüntüsüdür; kalan 163 kısa eğitim kaydıdır (fiziksel/GHS alanları boş, `null`). Allotrop ve preparatlar saf bir bileşik kaydı gibi sunulmaz. Mağaza SKU kataloğu ayrıdır.
+- 214 bileşik kaydının hepsinde formül, molar kütle, PubChem CID ve 2D yapı görseli bulunur. 51 kayıt tam PubChem anlık görüntüsüdür; kalan 163 kısa eğitim kaydıdır (fiziksel/GHS alanları boş, `null`). Allotrop ve preparatlar saf bir bileşik kaydı gibi sunulmaz. Mağaza SKU kataloğu ayrıdır.
 - Atlas katmanı (Türkçe anlatım, görseller, Wikipedia/PubChem linkleri) `node deploy/scripts/refresh-atlas.mjs` ile yeniden uygulanır; bilimsel yenilemeden sonra otomatik çalışır. Medya indirme: `node deploy/scripts/refresh-atlas.mjs --fetch`.
 - Veriyi bilinçli olarak yenilemek için `node deploy/scripts/refresh-element-properties.mjs` ve `node deploy/scripts/refresh-compound-properties.mjs --force` kullanılır. API çalışırken dış kaynağa bağımlı değildir.
 - Siparişe gram cinsinden sayısal `quantity` gönderilir (en fazla dört ondalık). `Idempotency-Key` olarak aynı UUID ile tekrar gönderilen aynı sipariş yalnız bir kez ücretlendirilir; farklı içerik `409` döner.
@@ -336,7 +361,7 @@ Durum 2 Ekim 2026 itibarıyla. Atlas, laboratuvar ve bilimsel API yerelde göste
 
 ### Zaten yeterince iyi (göstermek / beta)
 
-- 118 element, 214 bileşik, sürükle-bırak `/lab` (hit/almost/impossible), Formülü kur / Dedektif, 6 öğrenme rotası, misafir koleksiyonu.
+- 118 element, 214 bileşik kaydı, sürükle-bırak `/lab` (hit/almost/impossible), Formülü kur / Dedektif, 6 öğrenme rotası, misafir koleksiyonu.
 - Bilimsel v2 (`fields` / ETag / CORS), `/docs` playground, bağımsız atlas `:5080`.
 - Tam Docker ve public overlay (Caddy, dev/test/prod env dosyaları); sağlık uçları `/health` / `/info`.
 - Sipariş saga’sı event-driven (inventory, ardından wallet `PaymentRequested`, ardından shipment); KREDI simülasyon, gerçek para yok.

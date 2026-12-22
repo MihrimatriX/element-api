@@ -90,21 +90,29 @@ export function ResponsePanel({
             </Button>
           }
         >
-          {error} Gateway kapalıysa docker compose veya atlas ana bilgisayarını
-          aç; sonra yeniden dene.
+          {error} Bağlantını kontrol edip yeniden dene.
         </Notice>
         {fallback}
       </div>
     );
   } else if (response) {
     body = (
-      <CodeBlock
-        language="json"
-        title={<ResponseStatus response={response} />}
-        code={jsonSource(response.body)}
-        maxHeight={maxHeight}
-        className={cn("transition-opacity duration-200", pending && "opacity-60")}
-      />
+      <div className="grid min-w-0 grid-cols-1 gap-3">
+        {response.status === 429 && (
+          <Notice tone="warning" title="İstek sınırına ulaştın">
+            {response.retryAfter
+              ? `Yeni istek göndermeden önce ${response.retryAfter} saniye bekle.`
+              : "Biraz bekledikten sonra yeniden dene."}
+          </Notice>
+        )}
+        <CodeBlock
+          language="json"
+          title={<ResponseStatus response={response} />}
+          code={jsonSource(response.body)}
+          maxHeight={maxHeight}
+          className={cn("transition-opacity duration-200", pending && "opacity-60")}
+        />
+      </div>
     );
   } else {
     body = <ResponseSkeleton height={maxHeight} />;

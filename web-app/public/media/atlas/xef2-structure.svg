@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500" role="img" aria-labelledby="title">
+  <title id="title">Ksenon diflorür (XeF₂) · doğrusal F–Xe–F</title>
+  <rect width="500" height="500" fill="white"/>
+  <path d="M105 250H192 M308 250H395" stroke="#263442" stroke-width="6"/>
+  <g font-family="Arial, sans-serif" font-size="70" font-weight="600" text-anchor="middle" fill="#13734a">
+    <text x="74" y="274">F</text>
+    <text x="250" y="274" fill="#324b89">Xe</text>
+    <text x="426" y="274">F</text>
+  </g>
+</svg>

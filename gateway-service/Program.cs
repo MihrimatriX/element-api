@@ -69,7 +69,7 @@ builder.Services.AddCors(options =>
         .AllowAnyOrigin()
         .WithMethods("GET", "OPTIONS")
         .AllowAnyHeader()
-        .WithExposedHeaders("ETag"));
+        .WithExposedHeaders("ETag", "Retry-After"));
 
     options.AddPolicy(ElementCorsPolicy, policy => policy
         .WithOrigins(corsOrigins.ToArray())

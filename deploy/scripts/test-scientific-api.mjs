@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 
-const base = process.env.SCIENCE_API_BASE ?? 'http://localhost:5000';
+const base = (process.env.SCIENCE_API_BASE ?? 'http://localhost:5000').replace(/\/+$/, '');
 
 /** GETs `path` and asserts the HTTP status; returns the response for further checks. */
 const check = async (path, status = 200, headers = {}) => {
@@ -18,6 +18,8 @@ const check = async (path, status = 200, headers = {}) => {
 
 // Known facts for iron.
 const fullResponse = await check('/api/v2/elements/fe');
+assert.ok(fullResponse.headers.get('etag'), 'Element ETag');
+assert.match(fullResponse.headers.get('cache-control') ?? '', /max-age=3600/);
 const fullText = await fullResponse.text();
 const fe = JSON.parse(fullText);
 assert.equal(fe.symbol, 'Fe');
@@ -38,6 +40,17 @@ const next = await (await check(page.info.next)).json();
 assert.equal(next.info.page, 2);
 assert.deepEqual(Object.keys(next.results[0]), ['symbol']);
 
+const tr = await (await check('/api/v2/elements?q=tr&fields=symbol')).json();
+assert.ok(tr.info.count > 0 && tr.info.count < 118);
+assert.ok(tr.results.some(row => row.symbol === 'N'));
+assert.ok(!tr.results.some(row => row.symbol === 'H'));
+const xenon = await (await check('/api/v2/compounds?q=XeF₂&fields=slug,identifiers.pubchem_cid')).json();
+assert.ok(xenon.results.some(row => row.slug === 'xef2' && row.identifiers.pubchem_cid === 83674));
+for (const [cid, slug] of [[24547, 'of2'], [83674, 'xef2']]) {
+  const hit = await (await check(`/api/v2/compounds/${cid}?fields=slug`)).json();
+  assert.equal(hit.slug, slug);
+}
+
 // Validation and caching.
 for (const q of ['?view=bogus', '?fields=missing&q=no-match', '?pageSize=101', '?page=-2']) await check('/api/v2/elements' + q, 400);
 await check('/api/v2/elements/not-an-element', 404);
@@ -46,6 +59,8 @@ await check('/api/v2/elements/fe', 304, { 'If-None-Match': fullResponse.headers.
 // Public read API: open CORS for GET and preflight, gzip for large pages.
 const publicGet = await check('/api/v2/elements/fe', 200, { Origin: 'https://example.net' });
 assert.equal(publicGet.headers.get('access-control-allow-origin'), '*');
+const exposed = (publicGet.headers.get('access-control-expose-headers') ?? '').toLowerCase().split(/,\s*/);
+assert.ok(exposed.includes('etag') && exposed.includes('retry-after'));
 const preflight = await fetch(base + '/api/v2/elements', {
   method: 'OPTIONS',
   headers: { Origin: 'https://example.net', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'if-none-match' },
@@ -62,7 +77,7 @@ assert.equal(aspirin.molecular_properties.molecular_formula, 'C9H8O4');
 assert.ok(aspirin.safety.toxicology.reported_values.length);
 assert.equal(aspirin.safety.toxicology.ld50_oral_rat_mg_kg, null);
 const compounds = await (await check('/api/v2/compounds?pageSize=100')).json();
-assert.ok(compounds.info.count >= 167);
+assert.ok(compounds.info.count >= 214);
 
 // v1 and the private routes exist only behind the gateway; the standalone atlas answers /api/v1 with a JSON 404.
 const hasGateway = (await fetch(base + '/api/v1', { signal: AbortSignal.timeout(20000) })).status === 200;
@@ -86,6 +101,6 @@ console.log(JSON.stringify({
   fieldsBytes: Buffer.byteLength(fields),
   summaryReduction: `${(100 * (1 - summary.length / fullText.length)).toFixed(1)}%`,
   profile: hasGateway ? 'gateway' : 'standalone atlas',
-  checks: ['scientific facts', 'projection', 'pagination', '400/404', 'ETag 304', 'public CORS GET/preflight', 'gzip', 'aspirin',
+  checks: ['scientific facts', 'projection', 'pagination', 'name search', 'subscripts and CIDs', '400/404', 'ETag 304', 'public CORS GET/preflight', 'gzip', 'aspirin',
     ...(hasGateway ? ['v1 compatibility', 'private route isolation'] : ['v1 absent (JSON 404)'])],
 }, null, 2));

@@ -46,15 +46,15 @@ export default function Developers() {
     <main className="container-page pb-24 pt-10 lg:pt-14">
       <Seo
         title="API · ElementAPI"
-        description={`${coverage.elements} element + ${coverage.compounds} bileşik, anahtarsız bilimsel API. Alan seçimi, ETag, Türkçe kayıt. Deneme tezgâhı /docs.`}
+        description={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı için ücretsiz, anahtarsız bilimsel API. Alan seçimi, ETag, Türkçe kayıt. Deneme tezgâhı /docs.`}
         path="/developers"
       />
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center lg:gap-14">
         <PageHeader
           eyebrow="ElementAPI · v2"
-          title="Açık bilimsel API"
-          lead={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı JSON olarak. Sayılar PubChem, RSC ve NIST kaynaklı, anlatım Türkçe. Hesap yok, anahtar yok.`}
+          title="Ücretsiz bilimsel API"
+          lead={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı JSON olarak. Sayılar PubChem, RSC ve NIST kaynaklı, anlatım Türkçe. Kayıt olmadan tarayıcıdan veya sunucundan kullan.`}
           actions={
             <>
               <Button asChild size="lg">

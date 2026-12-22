@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Formula } from "@/components/ui/formula";
 import { Notice } from "@/components/ui/notice";
 import type { Tone } from "@/components/ui/classes";
-import { parseFormula, type Counts } from "@/services/chemistry";
+import { discoveryRecords, formulaText, parseFormula, type Counts } from "@/services/chemistry";
 import { catalogSize, type KnownCompound, type MissTone } from "@/services/lab";
 import { ResultCard } from "./ResultCard";
 
@@ -86,10 +86,16 @@ function OutcomeMessage({
   onLoad: (counts: Counts) => void;
 }) {
   if (outcome.kind === "tip") return outcome.message;
-  if (outcome.kind === "hit")
+  if (outcome.kind === "hit") {
+    const records = discoveryRecords(outcome.compound.slug);
+    if (records.length > 1) {
+      const formulas = records.map((record) => formulaText(record.formula)).join(" ve ");
+      return `${formulas} aynı bileşiğin farklı yazımları. ${outcome.fresh ? "İki kayıt da açıldı." : "İki kayıt da defterinde."} ${discovered} / ${catalogSize}`;
+    }
     return outcome.fresh
       ? `${outcome.compound.nameTr} deftere işlendi. ${discovered} / ${catalogSize}`
-      : `Tekrar: ${outcome.compound.nameTr}. Oran tuttu; defterde zaten var.`;
+      : `${outcome.compound.nameTr} zaten defterinde.`;
+  }
   return (
     <>
       <p>{outcome.message}</p>

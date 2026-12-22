@@ -27,7 +27,9 @@ Liste uçlarının kabul ettiği sorgu parametreleri:
 - `page`, `pageSize`: sayfa boyutu 1 ile 100 arası, varsayılan 30.
 - Yalnız elementlerde `category`, `block`, `group`, `period`.
 
-Her başarılı yanıt zayıf bir ETag ve `Cache-Control: public, max-age=3600` taşır. Aynı ETag ile gelen istek 304 alır. Sayfa bağlantıları (`next`/`prev`), istemci `Page=` gibi farklı harf büyüklüğü kullansa bile geçerli kalır.
+Sınır aşılınca sunucu önbelleğe alınmayan bir `429` problem gövdesi döndürür. Tarayıcılar `Retry-After` başlığından bekleme süresini saniye cinsinden okuyabilir.
+
+Başarılı element ve bileşik yanıtları zayıf bir ETag ve `Cache-Control: public, max-age=3600` taşır. Aynı ETag ile gelen istek 304 alır. Sayfa bağlantıları (`next`/`prev`), istemci `Page=` gibi farklı harf büyüklüğü kullansa bile geçerli kalır.
 
 Statik dosyalar web-app'in `nginx.conf` dosyasıyla aynı önbellek kuralını alır. `/assets` altındaki karma adlı dosyalar 1 yıl ve `immutable`, `/media` ile `/brand` 1 hafta önbellekte kalır. Geri kalan her şey (özellikle `index.html`) `no-cache` alır. Böylece yeniden dağıtımdan sonra `index.html` silinmiş dosyalara işaret etmez.
 

@@ -6,6 +6,8 @@ services:
     build:
       context: .
       dockerfile: science-service/Dockerfile
+      args:
+        VITE_PUBLIC_SITE_URL: "${VITE_PUBLIC_SITE_URL:-http://127.0.0.1:5080}"
     ports:
       - "127.0.0.1:5080:8080"
     restart: unless-stopped

@@ -7,7 +7,7 @@ export function foldTurkish(value: string): string {
   return value
     .toLocaleLowerCase("tr-TR")
     .replace(/ı/g, "i")
-    .normalize("NFD")
+    .normalize("NFKD") // Match the API when a pasted formula contains subscript digits.
     .replace(/\p{Diacritic}/gu, "")
     .trim();
 }

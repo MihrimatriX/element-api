@@ -1,5 +1,22 @@
 import type { CodeSample } from "../components/ui/code-block";
 
+/** Only list queries can be customized. Keep user input in parameter values,
+ * even when it contains quotes, a URL, or another query string. */
+export function catalogQuery(
+  resource: "elements" | "compounds",
+  search: string,
+  fields: string,
+  pageSize: number,
+  page: number,
+): string {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set("q", search.trim());
+  if (fields.trim()) params.set("fields", fields.trim());
+  params.set("pageSize", String(pageSize));
+  params.set("page", String(page));
+  return `/api/v2/${resource}?${params}`;
+}
+
 /** Playground display: 304 has no JSON body. */
 export function playgroundView(
   status: number,
@@ -26,18 +43,29 @@ export const API_KEY_ENV = "ELEMENTAPI_KEY";
 export function requestSnippets(url: string, keyed = false): CodeSample[] {
   const curl = keyed
     ? `curl -s "${url}" \\\n  -H "X-API-Key: $${API_KEY_ENV}"`
-    : `curl -s "${url}"`;
+    : `curl -sS -i "${url}"`;
   const fetchOptions = keyed
     ? `, {\n  headers: { "X-API-Key": process.env.${API_KEY_ENV} },\n}`
     : "";
   const python = keyed
     ? `import os\nimport requests\n\nresponse = requests.get(\n    "${url}",\n    headers={"X-API-Key": os.environ["${API_KEY_ENV}"]},\n)\nprint(response.json())`
-    : `import requests\n\nprint(requests.get("${url}").json())`;
+    : `import requests
+
+response = requests.get("${url}", timeout=10)
+if response.status_code == 429:
+    print("Retry-After:", response.headers.get("Retry-After"))
+response.raise_for_status()
+print(response.json())`;
   return [
     { label: "curl", code: curl },
     {
       label: "JavaScript",
-      code: `const response = await fetch("${url}"${fetchOptions});\nconsole.log(await response.json());`,
+      code: `const response = await fetch("${url}"${fetchOptions});
+if (response.status === 429) {
+  console.warn("Retry-After", response.headers.get("Retry-After"));
+}
+if (!response.ok) throw new Error("HTTP " + response.status);
+console.log(await response.json());`,
     },
     { label: "Python", code: python },
   ];

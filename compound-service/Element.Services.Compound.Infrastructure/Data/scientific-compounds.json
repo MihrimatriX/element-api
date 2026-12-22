@@ -24363,7 +24363,7 @@
       "iupac": "Xenon difluoride"
     },
     "identifiers": {
-      "pubchem_cid": 24547,
+      "pubchem_cid": 83674,
       "cas": [],
       "inchi": "",
       "inchi_key": "",
@@ -24427,14 +24427,14 @@
     },
     "provenance": {
       "schema_version": "2.0",
-      "retrieved_at": "2026-09-17",
+      "retrieved_at": "2026-12-22",
       "null_meaning": "Not ingested in this compact record; not zero.",
       "sources": [
         {
           "id": "pubchem",
           "name": "PubChem / NCBI",
-          "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24547",
-          "retrieved_at": "2026-09-17",
+          "url": "https://pubchem.ncbi.nlm.nih.gov/compound/83674",
+          "retrieved_at": "2026-12-22",
           "fields": [
             "identifiers.pubchem_cid",
             "molecular_properties.molecular_formula"
@@ -24462,25 +24462,25 @@
       "sources": [
         {
           "name": "PubChem / NCBI",
-          "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24547"
+          "url": "https://pubchem.ncbi.nlm.nih.gov/compound/83674"
         }
       ]
     },
     "media": {
       "photo": null,
       "structure": {
-        "url": "/media/atlas/xef2-structure.png",
-        "caption": "Ksenon diflorür · PubChem 2D yapı gösterimi",
-        "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/24547",
-        "creator": "PubChem / NCBI",
-        "license": "PubChem generated structure depiction",
-        "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-        "retrieved_at": "2026-09-20"
+        "url": "/media/atlas/xef2-structure.svg",
+        "caption": "Ksenon diflorür · doğrusal F–Xe–F yapısı",
+        "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/83674",
+        "creator": "ElementAPI",
+        "license": "MIT",
+        "license_url": "https://github.com/MihrimatriX/element-api/blob/main/LICENSE",
+        "retrieved_at": "2026-12-22"
       }
     },
     "external_links": {
       "wikipedia": null,
-      "pubchem": "https://pubchem.ncbi.nlm.nih.gov/compound/24547"
+      "pubchem": "https://pubchem.ncbi.nlm.nih.gov/compound/83674"
     },
     "display_formula": "XeF2",
     "composition": [

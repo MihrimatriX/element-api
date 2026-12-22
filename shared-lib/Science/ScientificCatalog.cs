@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -58,12 +56,6 @@ public sealed class ScientificCatalog
 
     // Element-only list filters, matched against record.classification.<filter>.
     private static readonly string[] ClassificationFilters = ["category", "block", "group", "period"];
-
-    // Keeps Turkish letters readable in the search text instead of \u escapes.
-    private static readonly JsonSerializerOptions RelaxedJsonOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
 
     private readonly JsonObject[] _records;
     private readonly string[] _searchText; // folded once (same index as _records): the snapshot is immutable, q requests are anonymous
@@ -247,7 +239,8 @@ public sealed class ScientificCatalog
         if (search.Length > 0)
         {
             var foldedSearch = Fold(search);
-            records = _records.Where((_, index) => _searchText[index].Contains(foldedSearch, StringComparison.Ordinal));
+            records = _records.Where((_, index) => foldedSearch.Length > 0 &&
+                _searchText[index].Contains(foldedSearch, StringComparison.Ordinal));
         }
 
         foreach (var filter in ClassificationFilters)
@@ -331,7 +324,8 @@ public sealed class ScientificCatalog
             .Replace('İ', 'i')
             .ToLowerInvariant()
             .Replace('ı', 'i')
-            .Normalize(NormalizationForm.FormD);
+            // Compatibility decomposition also maps formula subscripts (H₂O) to digits.
+            .Normalize(NormalizationForm.FormKD);
 
         return string.Concat(decomposed.Where(character =>
             CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark));
@@ -340,12 +334,18 @@ public sealed class ScientificCatalog
     // The searchable text of a record: ids, symbol, names in every language, formula and PubChem CID.
     private static string SearchText(JsonObject record)
     {
+        // Search only actual names. Serializing the object indexed "tr", "en" and
+        // "null" on almost every row, drowning out genuine substring matches.
+        var names = record["names"] is JsonObject translations
+            ? string.Join(" ", translations.Select(pair => pair.Value?.GetValue<string>()))
+            : string.Empty;
         var searchable = string.Join(
             " ",
             record["id"],
             record["symbol"],
             record["atomic_number"],
-            record["names"]?.ToJsonString(RelaxedJsonOptions),
+            names,
+            record["display_formula"],
             record["molecular_properties"]?["molecular_formula"],
             record["identifiers"]?["pubchem_cid"]);
 

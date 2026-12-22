@@ -106,9 +106,17 @@ public sealed class ScienceHostTests : IClassFixture<ScienceHostTests.ScienceFac
             (await client.GetAsync("/api/v2/coverage")).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        var limited = await client.GetAsync("/api/v2/coverage");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/coverage");
+        request.Headers.Add("Origin", "https://any-site.example");
+        using var limited = await client.SendAsync(request);
         limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         limited.Headers.RetryAfter!.Delta!.Value.TotalSeconds.Should().BeInRange(1, 60);
+        limited.Headers.CacheControl!.NoStore.Should().BeTrue();
+        limited.Headers.GetValues("Access-Control-Expose-Headers").Should().Contain(value => value.Contains("Retry-After"));
+        limited.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        using var problem = JsonDocument.Parse(await limited.Content.ReadAsStringAsync());
+        problem.RootElement.GetProperty("status").GetInt32().Should().Be(429);
+        problem.RootElement.GetProperty("title").GetString().Should().Be("Rate Limit Exceeded");
         (await client.GetAsync("/index.html")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

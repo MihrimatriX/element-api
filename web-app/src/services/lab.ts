@@ -2,6 +2,7 @@ import { STATIC_ELEMENTS } from "./elementData.ts";
 import {
   bagFormula,
   compoundBySlug,
+  discoveryRecords,
   formCompound,
   formulaText,
   geometryOf,
@@ -59,7 +60,7 @@ const LAB_VERSION = 1;
 /** Storage key of the pre-notebook discovery store; useLearning still reads it once for guests. */
 export const LAB_STORAGE_KEY = "elementapi:lab:v1";
 
-/** Number of compounds the lab can discover. */
+/** Number of catalogue records, including alternate spellings. */
 export const catalogSize = knownCompounds.length;
 
 /** A palette element or a catalogue compound, addressable by one id (symbol or slug). */
@@ -105,16 +106,15 @@ export function findLabElement(value: string | null): string | undefined {
   return elementMaterials.find((material) => material.id.toLowerCase() === wanted)?.id;
 }
 
-/** Unique, known compound slugs; anything else is dropped. */
+/** Expand equivalent spellings on reads too, so older notebooks and backups converge. */
 export function normalizeDiscoveries(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
-  return [
-    ...new Set(
-      input.filter(
-        (id): id is string => typeof id === "string" && id in compoundBySlug,
-      ),
-    ),
-  ];
+  const found = new Set<string>();
+  for (const id of input) {
+    if (typeof id !== "string") continue;
+    for (const record of discoveryRecords(id)) found.add(record.slug);
+  }
+  return [...found];
 }
 
 /** Discoveries with `slug` added. */

@@ -3,6 +3,13 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
+## Yayıma hazırlık · Ücretsiz bilimsel API
+
+- `q` araması ad değerlerini kullanır. Dil etiketleri ve boş alanlar sonuç üretmez. Gösterim formülleri ile alt simgeler desteklenir. Örneğin `XeF₂` ve `XeF2` aynı kaydı bulur.
+- `/api/v2/compounds/24547` artık OF₂ döndürür. XeF₂ için `83674` veya `xef2` kullanın. Eski sayısal eşleşmeyi önbelleğinizden silin.
+- 214 kayıt 212 farklı PubChem kimliğine karşılık gelir. `hcho` ve `formaldehyde` ile `naclo` ve `naocl` çiftlerinin tüm adresleri korunur. Tekil CID sorgusu sırasıyla `hcho` ve `naclo` getirir. Laboratuvar aynı maddenin iki yazımını birlikte açar.
+- Atlas ve ağ geçidi `429` yanıtında JSON problem gövdesi verir. `Retry-After` tarayıcılardan okunabilir. OpenAPI belgesi ağ geçidinin mevcut IP sınırını 10 saniyede 60 istek olarak gösterir.
+
 ## 2026-12-04 — park edilen mesajların sayısı: `GET /api/v1/status/messages`
 
 Kırıcı değişiklik yok; yeni, herkese açık bir durum ucu.

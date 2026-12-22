@@ -42,6 +42,7 @@ describe("compound catalogue filter", () => {
     assert.deepEqual(slugs("sulfurik"), ["h2so4"]);
     assert.deepEqual(slugs("chloride"), ["nacl"]);
     assert.deepEqual(slugs("h2o"), ["h2o"]);
+    assert.deepEqual(slugs("H₂SO₄"), ["h2so4"]);
   });
 
   it("finds a record by its PubChem CID", () => {
