@@ -1,17 +1,16 @@
 using Element.Services.Compound.API.Controllers;
 using Element.Services.Compound.API.DTOs;
+using Element.Services.Compound.Infrastructure.Catalogue;
 using Element.Services.Compound.Infrastructure.Entities;
-using Element.Services.Compound.Infrastructure.Persistence;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace Element.Compound.Tests;
 
 /// <summary>
-/// v1 compound reads on the in-memory provider: filters, ordering, search bound, page normalisation,
+/// v1 compound reads on a fixed product list: filters, ordering, search bound, page normalisation,
 /// next/prev links that keep the filters, slug lookup and the sourced-properties join.
 /// </summary>
 public class CompoundsControllerTests
@@ -130,22 +129,17 @@ public class CompoundsControllerTests
 
     private static CompoundsController CreateController()
     {
-        var options = new DbContextOptionsBuilder<CompoundDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-        var db = new CompoundDbContext(options);
-        db.Compounds.AddRange(
+        var products = new FixedProducts(
             Compound("aucl3", "AuCl3", "Gold(III) chloride", "Altın(III) klorür", "compound", "Au"),
             Compound("elemental-au", "Au", "Gold (elemental gram)", "Altın (saf gram)", "preparation", "Au"),
             Compound("au2o3", "Au2O3", "Gold(III) oxide", "Altın(III) oksit", "compound", "Au"),
             Compound("h2o", "H2O", "Water", "Su", "compound", "H"),
             Compound("fe2o3", "Fe2O3", "Iron(III) oxide", "Demir(III) oksit", "compound", "Fe"));
-        db.SaveChanges();
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["PUBLIC_API_BASE"] = BaseUrl + "/" })
             .Build();
-        return new CompoundsController(new EfCompoundRepository(db), configuration)
+        return new CompoundsController(products, configuration)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -161,4 +155,10 @@ public class CompoundsControllerTests
         Kind = kind,
         ElementSymbol = symbol,
     };
+
+    private sealed class FixedProducts(params ChemicalCompound[] products) : ICompoundReader
+    {
+        public Task<IReadOnlyList<ChemicalCompound>> AllAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<ChemicalCompound>>(products);
+    }
 }

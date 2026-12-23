@@ -1,36 +1,42 @@
 # Mimari
 
-Sade anlatımlı tur: [servis kılavuzu](../SERVIS-KILAVUZU.md). Her servisin içi (uçlar, mesajlar, kod haritası): [sistem kılavuzu](../kilavuz/README.md), uygulamada `/kilavuz`. Her servisin kendi `README.md` dosyası var.
+Kısa tur: [servis kılavuzu](../SERVIS-KILAVUZU.md). Her servisin içi: [sistem kılavuzu](../kilavuz/README.md), uygulamada `/kilavuz`. Gerekçeler: [mimari kararlar](../README.md#mimari-kararlar).
 
 ## Çalışma profilleri
 
-| Profil | Giriş | Bağımlılık |
+| Profil | Giriş | Nasıl açılır |
 |---|---|---|
-| Tam platform (varsayılan yerel) | http://localhost:6241 | `docker compose` / `present-platform.ps1` |
-| Public host | yerel :8080/:8081/:8082 veya https://elements-api.ahmetfuzunkaya.com | `present-public.ps1 -Environment Dev|Test|Prod` (`-All` yan yana); [PUBLIC-HOST.md](../PUBLIC-HOST.md) |
-| Bağımsız atlas | http://127.0.0.1:5080 | `docker-compose.science.yml`; tek science imajı, DB/broker yok |
-| Ön yüz geliştirme | http://localhost:5173 | Vite host; çalışan gateway'e bağlanır |
+| Tam platform (varsayılan yerel) | http://localhost:6241 | `present-platform.ps1` ya da `docker compose` |
+| Bağımsız atlas | http://127.0.0.1:5080 | `present-local.ps1` (`docker-compose.science.yml`); tek imaj, veritabanı ve broker yok |
+| Public host | yerelde 8080 / 8081 / 8082, sunucuda 443 | `present-public.ps1 -Environment Dev|Test|Prod` ya da `server-up.sh`; [PUBLIC-HOST.md](../PUBLIC-HOST.md) |
+| Ön yüz geliştirme | http://localhost:5173 | Vite; çalışan gateway'e bağlanır |
 
-Tam platformda tarayıcı web :6241 ve gateway :5000 ile konuşur; gateway istekleri identity :5001, catalog :5002, order :5003, wallet :5005, shipment :5004, notification :5006, compound :5007, inventory :5008 servislerine iletir. Sipariş saga'sında önce Inventory stok ayırır, sonra Wallet KREDI çeker (tavan 50.000), en son Shipment çalışır. Servis veritabanları ayrıdır. Katalog Redis kullanmaz; Redis yalnız gateway'de kullanılır.
+## İstekler
 
-Bu makinede ElementAPI PostgreSQL 5432 (veya `POSTGRES_HOST_PORT`), Redis 6380 kullanıyor. 3000, 5433 ve 6379 başka uygulamaya ait olabilir; sahiplik kontrolü yapmadan durdurma.
+Tarayıcı web'i (6241) ve gateway'i (5000) görür. Gateway istekleri dağıtır:
 
-## Ön yüz
+- `/api/v2/**` → science 5009 (bilim API'si, [ADR 0010](../adr/0010-science-service-owns-v2.md))
+- `/api/v1/**` → identity 5001, catalog 5002, order 5003, shipment 5004, wallet 5005, notification 5006, compound 5007, inventory 5008
 
-React 19, TypeScript, Vite, Tailwind 4, Radix (shadcn kalıbı). Tasarım sistemi Mineral: jetonlar `src/styles.css`, bileşenler `src/components/ui/`, vitrin `/_ui` (yalnız dev). ProductShell (`components/shell/`) tüm rotalarda yapışkan üst başlık ve alt bilgi verir; `lg` altında gezinme soldan açılan Sheet, hesap menüsü DropdownMenu, element önizlemesi Dialog, açılır kayıt bölümleri Disclosure. Açılış ve tablo dışındaki sayfalar rota başına tembel yüklenir.
+Servis portları yalnız `127.0.0.1`'e açıktır.
 
-Tema ve bileşen sözleşmesi: [design-system.md](design-system.md). Rotalar ve dosya dosya kod haritası: [kilavuz/web-app.md](../kilavuz/web-app.md). Bilimsel grafikler ve periyodik yerleşim özel alan bileşenleri olarak korunur.
+## Kim neyin sahibi?
 
-## Öğrenme verisi
+- **Bilimsel kayıtlar:** science-service. İki JSON dosyasını açılışta belleğe alır; veritabanı ve sır istemez.
+- **Fiyat:** catalog-service. **Stok:** inventory-service; catalog kopyasını tutar ([ADR 0004](../adr/0004-stock-single-source.md)).
+- **KREDI ve varlıklar:** wallet-service. **Sipariş ve saga:** order-service.
+- **Hesap, oturum, anahtar, öğrenme ilerlemesi:** identity-service.
 
-Lab kuralları tarayıcıda çalışır (`chemistry.ts` + `known-compounds.json`), cüzdanı değiştirmez. Formülü kur / Element dedektifi skorları ayrı `elementapi:games:v1` anahtarındadır. Mağaza SKU listesi (`compounds.json`) bilimsel katalogdan ayrıdır; 214 eğitim bileşiği otomatik ürün olmaz. useLearning + lessons modülü misafir kaydını, kullanıcı başına yerel kopyayı ve sunucu birleştirmesini yönetir. Hesaplı kayıt identity /auth/learning üzerinden PostgreSQL'e gider. Misafir kayıtları kullanıcı aktarımı seçmeden hesaba eklenmez. Şifre değişimi ve hesap silme oturum/anahtar erişimini iptal eder.
+Her servisin kendi veritabanı ve kullanıcısı vardır. Redis'i yalnız gateway okur; identity de biten oturum ve iptal edilen anahtarı orada işaretler.
 
-## Bilimsel veri ve medya
+Satın alma: stok ayır → KREDI çek (tavan 50.000) → kargola. Hata olursa stok bırakılır, ödeme bir kez iade edilir. Olaylar outbox ile yazılır ([ADR 0003](../adr/0003-service-layering-outbox-tdd.md)).
 
-GET /api/v2/elements/{symbol}, /compounds/{slug}; fields, view, include, filtre/sayfalama ve ETag sözleşmeleri korunur. Özelliklerde birim, belirsizlik ve kaynak koşulları vardır. Eksik alan null kalır, sıfır yapılmaz.
+## Ön yüz ve öğrenme
 
-Atlas: editöryel manifest + lisanslı Commons örnek fotoğrafları + PubChem yapıları. refresh-atlas.mjs çevrimdışı yeniden uygular; --fetch çevrimiçi günceller. Veri değişiminden sonra Release çıktısını yeniden üret.
+React 19, TypeScript, Vite, Tailwind 4, Radix. Atlas verisini gateway'den ya da atlas sunucusundan alır; API'ye ulaşamazsa siteyle yayımlanan JSON kopyasını gösterir. Laboratuvar kuralları tarayıcıda çalışır (`chemistry.ts` ve `known-compounds.json`), cüzdanı değiştirmez. Misafir ilerlemesi kullanıcı seçmeden hesaba eklenmez.
 
-## İşletim
+Mağaza ürün listesi bilim kataloğundan ayrıdır: yeni bir bileşik kaydı kendiliğinden satılık ürün olmaz.
 
-/info, /health, /health/live, /health/ready mevcut. Eski observability yığını, GraphQL ve catalog gRPC kaldırıldı. Bütün platformu Docker ile yeniden derlemek günlük doğrulama yöntemi değildir.
+## Bu makinede
+
+Postgres 5432 (ya da `POSTGRES_HOST_PORT`), Redis 6380. 3000, 5433 ve 6379 başka uygulamalara ait olabilir; sahibini kontrol etmeden durdurma.

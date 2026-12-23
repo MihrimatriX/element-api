@@ -12,15 +12,14 @@
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { elementEditorial, compoundEditorial } from '../data/atlas-editorial.mjs';
+import { USER_AGENT, root } from './science-sources.mjs';
 
-const root = new URL('../../', import.meta.url);
-const elementPath = new URL('catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json', root);
-const compoundPath = new URL('compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json', root);
+const elementPath = new URL('science-service/Data/scientific-elements.json', root);
+const compoundPath = new URL('science-service/Data/scientific-compounds.json', root);
 const manifestPath = new URL('deploy/data/atlas-media.json', root);
 const photoSelectionsPath = new URL('deploy/data/atlas-photo-selections.json', root);
 const publicDir = new URL('web-app/public/media/atlas/', root);
 
-const USER_AGENT = 'ElementAPI/1.0 (educational atlas)';
 const REQUEST_TIMEOUT_MS = 20000;
 const FETCH_ATTEMPTS = 3;
 const SNAPSHOT_RENAME_ATTEMPTS = 5;
@@ -43,6 +42,9 @@ const emptyManifestEntry = () => ({ photo: null, structure: null, wikipedia: nul
 
 /** Strips HTML tags and the &amp; entity from Wikimedia metadata values. */
 export const cleanMetadataText = (value) => String(value ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim();
+
+/** Author of a Commons file; null when Commons names nobody (it then writes "Unknown author", twice). */
+export const photoCreator = (metadata) => cleanMetadataText(metadata?.Artist?.value).replace(/^(unknown author\s*)+$/i, '') || null;
 
 /** Maps an allowed image MIME type to the file extension used on disk. */
 export function imageExtension(mime) {
@@ -190,7 +192,7 @@ async function downloadSpecimenPhoto(key, record, sample, selection) {
     url: `/media/atlas/${filename}`,
     caption: selection?.caption ?? `${record.names.tr} · madde fotoğrafı`,
     source_url: selection?.attribution_url ?? info.descriptionurl,
-    creator: selection?.creator ?? cleanMetadataText(metadata.Artist?.value),
+    creator: selection?.creator ?? photoCreator(metadata),
     license: cleanMetadataText(metadata.LicenseShortName?.value),
     license_url: cleanMetadataText(metadata.LicenseUrl?.value) || null,
     retrieved_at: today(),
@@ -261,20 +263,27 @@ async function refreshWikipediaAndPhotos(records, manifest, photoSelections) {
   }
 }
 
-/** Downloads the PubChem 2D structure PNG for every compound that does not have one yet. */
+/** Downloads the PubChem 2D structure PNG for every compound that has none, or has the one of another CID. */
 async function refreshStructures(compounds, manifest) {
   for (const compound of compounds) {
     const entry = (manifest[compound.slug] ??= emptyManifestEntry());
-    if (entry.structure) continue;
-
+    if (compound.identifiers.smiles === null) {
+      // pubchem-review.json rejects the structure PubChem draws (diborane as two BH3 units), so its picture is wrong too.
+      entry.structure = null;
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      continue;
+    }
     const cid = compound.identifiers.pubchem_cid;
+    const sourceUrl = `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`;
+    if (entry.structure?.source_url === sourceUrl) continue;
+
     const image = await fetchWithRetry(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/PNG?image_size=500x500`);
     if (!image.headers.get('content-type')?.startsWith('image/png')) throw Error(`Invalid structure ${compound.slug}`);
     await writeFile(new URL(`${compound.slug}-structure.png`, publicDir), Buffer.from(await image.arrayBuffer()));
     entry.structure = {
       url: `/media/atlas/${compound.slug}-structure.png`,
       caption: `${compound.names.tr} · PubChem 2D yapı gösterimi`,
-      source_url: `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`,
+      source_url: sourceUrl,
       creator: 'PubChem / NCBI',
       license: 'PubChem generated structure depiction',
       license_url: 'https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines',
@@ -334,7 +343,7 @@ export function mergeCompoundSnapshot(previous, refreshed, known) {
   for (const row of refreshed) bySlug.set(row.slug, row);
   for (const { slug, cid } of known) {
     const row = bySlug.get(slug);
-    if (!row) throw Error(`Missing ${slug}. Run apply-known-compounds.mjs before refreshing.`);
+    if (!row) throw Error(`Missing ${slug}. Run refresh-scientific-catalog.mjs --compounds to add it.`);
     if (row.identifiers.pubchem_cid !== cid) throw Error(`CID mismatch for ${slug}`);
   }
   return [...bySlug.values()];
@@ -345,7 +354,7 @@ export function mergeCompoundSnapshot(previous, refreshed, known) {
  * @param {boolean} fetchMedia      download Wikipedia links, photos and structures
  * @param {string[]} only           limit fetching to these symbols/slugs (empty = all)
  * @param {boolean} structuresOnly  skip Wikipedia/photos and only fetch missing structures
- * @param {Array} refreshed         replacement records from the full PubChem importer
+ * @param {Array} refreshed         new records from pubchem-compounds.mjs; they replace those with the same slug
  */
 export async function refreshAtlas(fetchMedia = false, only = [], structuresOnly = false, refreshed = []) {
   const photoSelections = JSON.parse(await readFile(photoSelectionsPath, 'utf8'));

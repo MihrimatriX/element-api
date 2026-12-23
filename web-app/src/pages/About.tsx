@@ -72,6 +72,8 @@ const SOURCE_FACTS: KeyValueItem[] = [
   },
 ];
 
+const emptySections = coverage.unavailableElementSections.length;
+
 const LIMITS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: FlaskConical,
@@ -86,7 +88,11 @@ const LIMITS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: SearchSlash,
     title: "Eksik veri boş kalır",
-    text: `Doğrulanmış değer yoksa alan null döner; sıfır yazılmaz, tahmin edilmez. Bu sürümde ${coverage.unavailableElementSections.length} element bölümü tamamen boş.`,
+    text: `Doğrulanmış değer yoksa alan null döner; sıfır yazılmaz, tahmin edilmez. ${
+      emptySections
+        ? `Bu sürümde ${emptySections} element bölümü tamamen boş.`
+        : "En çok boşluk, atom numarası 100 ve üstündeki yapay elementlerdedir."
+    }`,
   },
   {
     icon: HardDrive,
@@ -100,13 +106,13 @@ const STACK: KeyValueItem[] = [
   { label: "API kapısı", value: ".NET 10 ve YARP", hint: "Yönlendirme, API anahtarı, hız sınırı" },
   {
     label: "Bilimsel katalog",
-    value: ".NET 10 catalog ve compound servisleri",
-    hint: "Yalnız atlas sürümünde tek bir science-service, veritabanı olmadan",
+    value: ".NET 10 science-service, veritabanı olmadan",
+    hint: "Tek başına da kapının arkasında da aynı uçları verir",
   },
   { label: "Hesap ve defter", value: ".NET 10 identity-service, PostgreSQL" },
   {
     label: "Kredi simülasyonu",
-    value: "Sipariş Node.js 22, cüzdan ve stok Java 21 Spring, kargo ve bildirim .NET 10",
+    value: "Fiyat, mağaza, kargo ve bildirim .NET 10; sipariş Node.js 22; cüzdan ve stok Java 21 Spring",
     hint: "Servisler olayları RabbitMQ üzerinden paylaşır",
   },
   { label: "Veri", value: "Servis başına ayrı PostgreSQL veritabanı; Redis yalnız kapıda" },
@@ -204,8 +210,9 @@ export default function About() {
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
           <div className="max-w-prose space-y-4 text-[15px] leading-7 text-ink-2">
             <p>
-              Sayılar PubChem, RSC ve NIST’ten gelir; birimi, belirsizliği ve
-              ölçüm koşulu kayıtta durur. Türkçe anlatım editöryeldir.
+              Sayılar PubChem, RSC, NIST ve açık lisanslı derlemelerden gelir;
+              birimi, belirsizliği ve bilinen ölçüm koşulu kayıtta durur. Türkçe
+              anlatım editöryeldir.
             </p>
             <p>
               Element fotoğrafları Wikimedia Commons’taki lisanslı örneklerden,

@@ -13,18 +13,25 @@ import { useApiRequest } from "./useApiRequest";
 // Keep the offline preview and the landing page on the same tested projection.
 const OFFLINE_SAMPLE = jsonSource(API_SAMPLE_RESPONSE);
 
+interface LiveRequestProps {
+  /** Request to show; without it the iron sample, which also loads on mount and has an offline answer. */
+  path?: string;
+  /** Accessible name of the console. */
+  label?: string;
+}
+
 /**
- * Hero console of /developers: the iron request as curl, JavaScript and
- * Python, and its live response (status, ETag, JSON). Loads once on mount;
- * "Çalıştır" sends it again.
+ * Request console: one GET as curl, JavaScript and Python, and its live response
+ * (status, ETag, body). "Çalıştır" sends it. Used as the hero of /developers and
+ * for every runnable example.
  */
-export function LiveRequest() {
-  const { response, error, pending, send } = useApiRequest(SAMPLE_PATH);
-  const url = publicApiUrl(SAMPLE_PATH);
+export function LiveRequest({ path = SAMPLE_PATH, label = "Canlı örnek" }: LiveRequestProps) {
+  const isHero = path === SAMPLE_PATH;
+  const { response, error, pending, send, sentPath } = useApiRequest(isHero ? path : null);
 
   function run() {
     track("api_example_run");
-    send(SAMPLE_PATH);
+    send(path);
   }
 
   let caption = "";
@@ -32,11 +39,11 @@ export function LiveRequest() {
   else if (response?.status === 200) caption = "Canlı API yanıtı.";
 
   return (
-    <section aria-label="Canlı örnek" className="grid min-w-0 grid-cols-1 gap-3">
+    <section aria-label={label} className="grid min-w-0 grid-cols-1 gap-3">
       <div className="flex items-center gap-3 rounded-lg border border-line-strong bg-surface py-1.5 pr-1.5 pl-3 shadow-sm">
         <MethodBadge method="GET" />
         <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">
-          {SAMPLE_PATH}
+          {path}
         </code>
         <Button size="sm" onClick={run} disabled={pending}>
           {pending ? (
@@ -47,18 +54,22 @@ export function LiveRequest() {
           Çalıştır
         </Button>
       </div>
-      <CodeBlock samples={requestSnippets(url)} />
-      <ResponsePanel
-        response={response}
-        error={error}
-        pending={pending}
-        onRetry={run}
-        maxHeight={300}
-        fallback={
-          <CodeBlock title="Örnek yanıt · çevrimdışı" language="json" code={OFFLINE_SAMPLE} />
-        }
-      />
-      <p className="min-h-5 text-[13px] text-ink-3">{caption}</p>
+      <CodeBlock samples={requestSnippets(publicApiUrl(path))} />
+      {sentPath !== null && (
+        <ResponsePanel
+          response={response}
+          error={error}
+          pending={pending}
+          onRetry={run}
+          maxHeight={300}
+          fallback={
+            isHero && (
+              <CodeBlock title="Örnek yanıt · çevrimdışı" language="json" code={OFFLINE_SAMPLE} />
+            )
+          }
+        />
+      )}
+      {isHero && <p className="min-h-5 text-[13px] text-ink-3">{caption}</p>}
     </section>
   );
 }

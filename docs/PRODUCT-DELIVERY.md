@@ -1,6 +1,6 @@
 # Ürün dönüşümü — uygulama kaydı
 
-15 Eylül 2026. Başlangıç değerlendirmesi: `PRODUCT-ROADMAP.md`. Son kapsam kararı: yerelde sunuma hazırla. Public beta, alan adı ve SMTP yayını bu teslimin dışında bırakıldı.
+15 Eylül 2026. Güncel yol haritası: [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md). Son kapsam kararı: yerelde sunuma hazırla. Public beta, alan adı ve SMTP yayını bu teslimin dışında bırakıldı.
 
 ## Uygulanan değişiklikler
 
@@ -46,7 +46,7 @@ Son kontrollerin sonuçları bu bölümde tutulur. Tarihsel başlangıç hatalar
 
 Tam yerel kurulumda ayrıca 18/18 HTTP ticaret kontrolü, 11/11 platform kontrolü (sekiz servisin readiness/liveness/info uçları, web, REST ve gerçek SignalR olayı) ve 6/6 PostgreSQL saga kontrolü geçti. Bilimsel API'nin veri, projection, ETag, CORS ve hata yanıtları doğrulandı. Gerçek tarayıcı testi şu akışı geçti: kayıt, keşif, ikinci mobil oturumda eşitleme, sanal satın alma, teslimat ve ilk cihazın anahtarının geçerli kalması. Bu test kontrollü HTTP taklidi kullanmaz.
 
-Tam sunum adresi `http://localhost:3000` (`docker compose` / `present-platform.ps1`); bağımsız atlas `http://127.0.0.1:5080`. Durdurmak için `stop-local.ps1` kullan.
+Tam sunum adresi `http://localhost:6241` (`docker compose` / `present-platform.ps1`); bağımsız atlas `http://127.0.0.1:5080`. Durdurmak için `stop-local.ps1` kullan.
 
 ## Sonraki iş
 
@@ -54,13 +54,13 @@ Sıradaki öncelik yeni özellik eklemek yerine gerçek kullanıcı denemesi: be
 
 ## Görseller
 
-Gerçek yerel sunum paketinden alınan ekranlar:
+Güncel ekranlar:
 
-![Atlas](screenshots/atlas-desktop.png)
+![Periyodik tablo](screenshots/periodic-table.jpg)
 
-![Koleksiyon](screenshots/collection-desktop.png)
+![Laboratuvar](screenshots/laboratory.jpg)
 
-![Mobil laboratuvar](screenshots/lab-mobile.png)
+![Element kaydı](screenshots/element-record.jpg)
 
 ## Ön yüz teslimi — 15 Eylül 2026
 

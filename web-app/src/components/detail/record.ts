@@ -35,22 +35,31 @@ export function downloadRecord(record: ScientificRecord): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** One cited source. */
+/** One cited source with its licence. A quoted source has no `url`: every quote links to its own page. */
 export interface SourceLink {
   name: string;
-  url: string;
+  url?: string;
+  license?: string;
+  license_url?: string;
 }
 
-/** Data sources from provenance plus editorial sources, without duplicate URLs. */
+/** Data sources, quoted sources and editorial sources of a record, each address once. */
 export function recordSources(record: ScientificRecord, atlas: AtlasFields): SourceLink[] {
-  const provenance = record.provenance as { sources?: SourceLink[] } | null;
-  const all = [...(provenance?.sources ?? []), ...(atlas.editorial?.sources ?? [])];
+  const provenance = record.provenance as {
+    sources?: SourceLink[];
+    quoted_sources?: SourceLink[];
+  } | null;
+  const all: SourceLink[] = [
+    ...(provenance?.sources ?? []),
+    ...(provenance?.quoted_sources ?? []),
+    ...(atlas.editorial?.sources ?? []),
+  ];
   return all
     .filter(
       (source, index) =>
-        source.url && all.findIndex((other) => other.url === source.url) === index,
+        !source.url || all.findIndex((other) => other.url === source.url) === index,
     )
-    .map(({ name, url }) => ({ name, url }));
+    .map(({ name, url, license, license_url }) => ({ name, url, license, license_url }));
 }
 
 /** "5 Eylül 2026" for an ISO date; null for anything else (the offline catalogue says "catalog"). */

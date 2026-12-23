@@ -7,18 +7,23 @@ namespace Element.Services.UnitTests.Identity;
 public class WebhookSubscriptionTests
 {
     private static readonly DateTime Now = new(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly WebhookUrl Url = WebhookUrl.From("https://hooks.example.com/element")!;
 
     [Fact]
-    public void SupportedEventsIn_normalises_and_drops_unknown_names()
+    public void Events_are_normalised_and_unknown_names_dropped()
     {
-        var events = WebhookSubscription.SupportedEventsIn([" PRICE.updated ", "price.updated", "order.updated", "stock.updated", null, ""]);
+        var events = WebhookEvents.From([" PRICE.updated ", "price.updated", "order.updated", "stock.updated", null, ""]);
 
-        events.Should().Equal("price.updated", "order.updated");
+        events!.Names.Should().Equal("price.updated", "order.updated");
     }
 
     [Fact]
-    public void SupportedEventsIn_returns_empty_for_missing_list() =>
-        WebhookSubscription.SupportedEventsIn(null).Should().BeEmpty();
+    public void Without_a_supported_event_there_is_nothing_to_subscribe_to()
+    {
+        WebhookEvents.From(null).Should().BeNull();
+        WebhookEvents.From([]).Should().BeNull();
+        WebhookEvents.From(["stock.updated", "order"]).Should().BeNull();
+    }
 
     [Theory]
     [InlineData(0, true)]
@@ -28,29 +33,29 @@ public class WebhookSubscriptionTests
         WebhookSubscription.CanAddAnother(active).Should().Be(allowed);
 
     [Fact]
-    public void Create_trims_the_url_and_stores_normalised_events()
+    public void Create_stores_an_active_subscription_in_the_form_notification_service_reads()
     {
         var userId = Guid.NewGuid();
 
         var subscription = WebhookSubscription.Create(
-            userId, "  https://hooks.example.com/element  ", "s3cret", ["Order.Updated", "price.updated", "order.updated"], Now);
+            userId, Url, "s3cret", WebhookEvents.From(["Order.Updated", "price.updated", "order.updated"])!, Now);
 
         subscription.Id.Should().NotBeEmpty();
         subscription.UserId.Should().Be(userId);
         subscription.Url.Should().Be("https://hooks.example.com/element");
         subscription.Secret.Should().Be("s3cret");
         subscription.Events.Should().Be("order.updated,price.updated");
+        subscription.EventNames.Should().Equal("order.updated", "price.updated");
         subscription.CreatedAt.Should().Be(Now);
         subscription.IsActive.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData("https://127.0.0.1/hook", "s", "order.updated")]
-    [InlineData("https://hooks.example.com/hook", " ", "order.updated")]
-    [InlineData("https://hooks.example.com/hook", "s", "stock.updated")]
-    public void Create_refuses_an_invalid_subscription(string url, string secret, string eventName)
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Create_refuses_a_subscription_nobody_could_verify(string secret)
     {
-        var create = () => WebhookSubscription.Create(Guid.NewGuid(), url, secret, [eventName], Now);
+        var create = () => WebhookSubscription.Create(Guid.NewGuid(), Url, secret, WebhookEvents.From(["order.updated"])!, Now);
 
         create.Should().Throw<ArgumentException>();
     }

@@ -31,7 +31,7 @@ atlas.example.org {
 ```
 
 4. Check the public origin after DNS and TLS are ready. Verify that the profile
-   in the test report is `standalone atlas`. Open `/docs` in a browser and try
+   in the test report is `science-service alone`. Open `/docs` in a browser and try
    a search without signing in. Confirm the canonical URL in the page head.
 
 ```sh
@@ -65,14 +65,14 @@ Side-by-side local stacks use different `ELEMENT_ENV` container name prefixes an
 | `/`, `/lab`, `/element/*`, `/compound/*`, … | web-app | SPA `try_files` falls back to `index.html` |
 | `/media/atlas/*`, `/assets/*`, `og.jpg` | web-app | Static; science JSON uses root-relative `/media/…` |
 | `/api/v1/**` | gateway | Auth, market, orders, shipments track |
-| `/api/v2/elements/**`, `/api/v2/compounds/**` | gateway | Public science CORS |
+| `/api/v2/**` | gateway, routed to science-service | Public scientific API, open to every origin |
 | `/swagger/**` | gateway, routed to catalog | OpenAPI UI (product docs stay at `/docs`) |
 | `/health` (HTML host) | web nginx | Gateway `/health` is internal only |
 | `/metrics`, `/health-ui` | — | Gone; expect 404 |
 
-Internal only (no host ports; public overlay `ports: !override []`): postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway, web-app. Do not publish those on a public server. Public ports: Caddy `CADDY_HTTP_PORT` / `CADDY_HTTPS_PORT` only.
+Internal only (no host ports; public overlay `ports: !override []`): postgres, redis, rabbitmq, identity, catalog, compound, science, order, wallet, inventory, shipment, notification, gateway, web-app. Do not publish those on a public server. Public ports: Caddy `CADDY_HTTP_PORT` / `CADDY_HTTPS_PORT` only.
 
-Abuse protection at the edge: Caddy security headers (nosniff, frame deny, referrer, permissions, production CSP for SPA + Turnstile + Google Fonts) and `request_body` 1MB. Stock Caddy has no `rate_limit` plugin, so the gateway enforces the limits: register 5/min, other auth POST 15/min, everything else 60/10s. The public wallet welcome grant defaults to 1000 (`WALLET_WELCOME_GRANT`).
+Abuse protection at the edge: Caddy security headers (nosniff, frame deny, referrer, permissions, production CSP for SPA + Turnstile + Google Fonts) and `request_body` 1MB. A client that stalls is dropped (10 s for the headers, 30 s without progress on an answer), and a connection holds at most about 400 KB: `docker-compose.public.yml` limits the socket buffers of the `caddy` container and its memory (`CADDY_MEM_LIMIT`, 512m). Measured over TLS: 700 clients that never read a 1.6 MB answer take 297 MB, 12,000 unfinished headers 396 MB, and other visitors are served meanwhile. About 1,000 such answers at once still fill 512 MB; Caddy then restarts. That takes at least six addresses, because the gateway gives each one 60 requests per 10 seconds. Against more, use Cloudflare (below). Stock Caddy has no `rate_limit` plugin, so the gateway enforces the limits: register and mail requests 5/min, other auth POST 15/min, everything else 60/10s. The public wallet welcome grant defaults to 1000 (`WALLET_WELCOME_GRANT`).
 
 ### Captcha (Cloudflare Turnstile)
 
@@ -89,7 +89,30 @@ Create a widget in the [Cloudflare Turnstile dashboard](https://dash.cloudflare.
 
 ### Optional Cloudflare proxy (real WAF)
 
-After DNS A/AAAA points here, you can orange-cloud the hostname in Cloudflare DNS. This puts Cloudflare's WAF/DDoS protection in front of Caddy. The stack works without it. Do not switch it on as-is: Caddy ignores `X-Forwarded-For` from peers it does not trust, so behind Cloudflare every visitor would reach the gateway with a Cloudflare edge address and share one rate-limit bucket. First add Cloudflare's ranges as `trusted_proxies` (with `client_ip_headers CF-Connecting-IP`) to the Caddyfile's global options. ACME still needs port 80 reachable (HTTP-01); the alternative is Cloudflare Full (strict) + an origin cert later. The default path here is direct Let's Encrypt on Caddy.
+After DNS A/AAAA points here, you can orange-cloud the hostname in Cloudflare DNS. This puts Cloudflare's WAF/DDoS protection in front of Caddy. The stack works without it. Do not switch it on as-is: every visitor would share one rate-limit bucket. Cloudflare's ranges (<https://www.cloudflare.com/ips/>) must first go into **two** places, the same list in both:
+
+1. `deploy/Caddyfile.elements-api`, as one more line in the `servers` block that is already at the top of the file (Caddy accepts only one global block). Without it Caddy throws away the visitor address Cloudflare reports and sends the gateway Cloudflare's own.
+
+   ```caddy
+   {
+   	servers {
+   		trusted_proxies static <Cloudflare range> <Cloudflare range> …
+   		timeouts {
+   			…
+   		}
+   	}
+   }
+   ```
+
+2. `TRUSTED_PROXY_CIDRS` in the env file, **in addition to** the private ranges that are already there. The gateway walks `visitor, Cloudflare` from the right and stops at the first address that is not a trusted proxy: without the private ranges that is Caddy, without Cloudflare's it is Cloudflare.
+
+   ```bash
+   TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,<Cloudflare range>,<Cloudflare range>,…
+   ```
+
+Restart `caddy` (its file is mounted) and recreate `gateway-service` (`up -d`) afterwards. A visitor cannot use this to pick an address: whatever they put into `X-Forwarded-For` stands left of the address Cloudflare adds, and a request that does not come through Cloudflare still counts under its own address. This was run with Caddy 2.9 and the gateway, with a stand-in for Cloudflare: with either setting missing, 60 requests of one visitor locked out the next one; with both, only that visitor.
+
+ACME still needs port 80 reachable (HTTP-01); the alternative is Cloudflare Full (strict) + an origin cert later. The default path here is direct Let's Encrypt on Caddy.
 
 ## 1. Env
 
@@ -116,7 +139,7 @@ Leave `SMTP_*` empty for the e-postasız beta (password recovery stays off and `
 
 Leave `CAPTCHA_SECRET_KEY` / `VITE_CAPTCHA_SITE_KEY` empty until you want Turnstile on register/login (see Captcha section above).
 
-`TRUSTED_PROXY_CIDRS` defaults to Docker private ranges in public examples so gateway `ClientIp` / rate limit trust Caddy's `X-Forwarded-For`. Empty falls back to the same RFC1918 heuristic in code.
+`TRUSTED_PROXY_CIDRS` defaults to Docker private ranges in public examples so gateway `ClientIp` / rate limit trust Caddy's `X-Forwarded-For`. Empty trusts every private network. A value that is not a list of CIDRs stops the gateway at startup.
 
 ### Linux server: one command
 
@@ -130,7 +153,7 @@ git clone <repo-url> element-api && cd element-api
 
 The first run writes `docker/.env.public.prod` with fresh secrets (copy that file somewhere safe: it is the only place they exist). Every run refuses placeholder secrets, builds the images one at a time (the default parallel build exhausts a small VPS) and returns only when every container is healthy. To redeploy: `git pull && ./deploy/scripts/server-up.sh`.
 
-Size: the whole stack (14 containers) idles at about 1.2 GB of RAM, measured with `docker stats` in Production mode. A 4 GB / 2 vCPU VPS runs it; the image build is the heavy part, which is why the script builds one image at a time. Expect the first build to take 20 to 40 minutes on a small machine.
+Size: the stack idles at about 1.2 GB of RAM, measured with `docker stats` in Production mode before science-service became its own container. A 4 GB / 2 vCPU VPS runs it; the image build is the heavy part, which is why the script builds one image at a time. Expect the first build to take 20 to 40 minutes on a small machine.
 
 After it returns, check the public edge from any machine (read-only, creates no account):
 
@@ -200,7 +223,7 @@ Caddyfile: `deploy/Caddyfile.elements-api` (`{$CADDY_SITE}`). Compose refuses an
 
 ### Optional: TLS on the host instead
 
-If you prefer host Caddy and loopback binds, use `deploy/Caddyfile.elements-api.example` and keep web/gateway on `127.0.0.1`. The default is Caddy inside compose.
+If you prefer host Caddy and loopback binds, use `deploy/Caddyfile.elements-api.example` with `docker-compose.yml` alone. That file binds every port, the gateway (5000) and the web app (6241) included, to `127.0.0.1`, so only a program on the host can reach them. It also carries the development defaults for passwords: set every secret first. The default is Caddy inside compose.
 
 ## Verify
 

@@ -77,6 +77,12 @@ describe("record page contracts", () => {
     assert.match(source("components/detail/CompoundStructure.tsx"), /id="geometry"/);
   });
 
+  it("shows the licence of every source, linked, where the values are read", () => {
+    assert.match(source("components/detail/RecordSources.tsx"), /<SourceList\b/);
+    const list = source("components/detail/SourceList.tsx");
+    assert.match(list, /<ExternalLink href=\{source\.license_url\}>\s*\{licenseLabel\(source\.license\)\}/);
+  });
+
   it("marks the not-found and error views noindex", () => {
     const states = source("components/detail/RecordStates.tsx");
     assert.equal(states.match(/\bnoIndex\b/g)?.length, 2);

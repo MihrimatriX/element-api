@@ -74,6 +74,7 @@ export const GUIDE_ROOT = "/kilavuz";
 
 /** Sidebar groups in reading order; slugs without a page (e.g. web-app not written yet) are skipped. */
 export const GUIDE_GROUPS: readonly { label: string; slugs: readonly string[] }[] = [
+  { label: "Başlangıç", slugs: ["kullanim", "mimari", "teknoloji"] },
   { label: "Kapı ve ortak", slugs: ["gateway", "shared-lib"] },
   { label: "Bilim", slugs: ["science", "catalog", "compound"] },
   { label: "Hesap", slugs: ["identity"] },

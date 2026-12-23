@@ -37,7 +37,7 @@ export function PasswordSettings() {
   return (
     <SettingsSection
       title="Şifre"
-      description="Değişiklikten sonra tüm cihazlarda yeniden giriş gerekir; API anahtarların da kapanır."
+      description="Değişiklikten sonra tüm cihazlarda yeniden giriş gerekir; API anahtarların kapanır, webhook'ların silinir."
     >
       <form className="panel grid gap-5 p-5 sm:p-6" onSubmit={submit}>
         <Field label="Mevcut şifre">

@@ -1,13 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Domain and use cases. No package or framework reference on purpose: what this project needs from the
+       outside it declares as a port (Application/Ports) and the Infrastructure project implements. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="10.0.8" />
-  </ItemGroup>
 
 </Project>

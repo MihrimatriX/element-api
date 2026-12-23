@@ -1,12 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Element.Services.Notification.API.Consumers;
-using Element.Services.Notification.API.Webhooks;
+using Element.Services.Notification.API.Contracts;
 using Element.Shared.Events;
 using MassTransit;
 using MassTransit.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -60,61 +58,83 @@ public class PriceUpdatesTests
     public async Task Consumer_DeliversEventsThatArriveTogetherAsOneWebhook_AndNothingForOldPrices()
     {
         var bodies = new List<string>();
-        var eventNames = new List<string>();
+        var headers = new List<(string Event, string Delivery)>();
         var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(f => f.CreateClient(WebhookFanout.InternalClientName)).Returns(() => new HttpClient(new StubHandler(_ =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        using var webhooks = new WebhookPipeline(
+            new StubHandler(new PagedIdentity(WebhookPipeline.Subscriptions(1)).Handle),
+            new StubHandler(async (request, ct) =>
             {
-                Content = JsonContent.Create(new[] { new { id = Guid.NewGuid(), url = "https://8.8.8.8/hook", secret = "s", events = "price.updated" } }),
-            }))));
-        factory.Setup(f => f.CreateClient(WebhookFanout.PublicClientName)).Returns(() => new HttpClient(new StubHandler(async request =>
-        {
-            var body = await request.Content!.ReadAsStringAsync();
-            lock (bodies)
-            {
-                bodies.Add(body);
-                eventNames.Add(request.Headers.GetValues("X-Element-Event").Single());
-            }
+                var body = await request.Content!.ReadAsStringAsync(ct);
+                lock (bodies)
+                {
+                    bodies.Add(body);
+                    headers.Add((request.Headers.GetValues("X-Element-Event").Single(), request.Headers.GetValues("X-Element-Delivery").Single()));
+                }
 
-            delivered.TrySetResult();
-            return new HttpResponseMessage(HttpStatusCode.NoContent);
-        })));
+                delivered.TrySetResult();
+                return WebhookPipeline.Status(HttpStatusCode.NoContent);
+            }));
 
-        await using var provider = new ServiceCollection()
-            .AddSingleton(new WebhookFanout(factory.Object, new ConfigurationBuilder().Build(), NullLogger<WebhookFanout>.Instance))
+        var provider = new ServiceCollection()
+            .AddSingleton(webhooks.Broadcast)
             .AddSingleton(TimeProvider.System)
             .AddLogging()
-            .AddMassTransitTestHarness(bus => bus.AddConsumer<PriceUpdatesConsumer>(consumer => consumer.Options<BatchOptions>(batch => batch
-                .SetMessageLimit(PriceUpdatesConsumer.BatchMessageLimit)
-                .SetTimeLimit(PriceUpdatesConsumer.BatchTimeLimit)
-                .SetConcurrencyLimit(1))))
+            .AddMassTransitTestHarness(bus =>
+            {
+                bus.AddConsumer<PriceUpdatesConsumer>(consumer => consumer.Options<BatchOptions>(batch => batch
+                    .SetMessageLimit(PriceUpdatesConsumer.BatchMessageLimit)
+                    .SetTimeLimit(PriceUpdatesConsumer.BatchTimeLimit)
+                    .SetConcurrencyLimit(1)));
+                // A wait ends at once when its message is seen; the short default gives up too soon on a busy build machine.
+                bus.SetTestTimeouts(testTimeout: WebhookPipeline.Limit, testInactivityTimeout: WebhookPipeline.Limit);
+            })
             .BuildServiceProvider(true);
+        await using var stop = new LimitedStop(provider);
         var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await harness.Start().WaitAsync(WebhookPipeline.Limit);
 
         // Prices from an hour ago (the queue after an outage): consumed, not announced.
         await harness.Bus.Publish(new ElementPricesChangedEvent(DateTime.UtcNow.AddHours(-1), [new("Au", 1m)]));
-        Assert.True(await harness.Consumed.Any<ElementPricesChangedEvent>());
+        Assert.True(await harness.Consumed.Any<ElementPricesChangedEvent>().WaitAsync(WebhookPipeline.Limit));
         await Task.Delay(PriceUpdatesConsumer.BatchTimeLimit * 2);
         Assert.Empty(bodies);
 
         // A tick and a sale right after it.
         var now = DateTime.UtcNow;
+        var saleId = Guid.NewGuid();
         await harness.Bus.Publish(new ElementPricesChangedEvent(now.AddMilliseconds(-200), [new("Au", 75.1m), new("Fe", 0.4m)]));
-        await harness.Bus.Publish(new ElementPricesChangedEvent(now, [new("Au", 75.6m)]));
-        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await harness.Bus.Publish(new ElementPricesChangedEvent(now, [new("Au", 75.6m)]), context => context.MessageId = saleId);
+        await delivered.Task.WaitAsync(WebhookPipeline.Limit);
         await Task.Delay(PriceUpdatesConsumer.BatchTimeLimit * 2);
 
         var body = JsonDocument.Parse(Assert.Single(bodies)).RootElement;
-        Assert.Equal(["price.updated"], eventNames);
+        // Named after the newest event, so the same batch handed over again carries the same id.
+        Assert.Equal([("price.updated", saleId.ToString())], headers);
         var prices = body.GetProperty("Prices").EnumerateArray()
             .ToDictionary(price => price.GetProperty("Symbol").GetString()!, price => price.GetProperty("Price").GetDecimal());
         Assert.Equal(new Dictionary<string, decimal> { ["Au"] = 75.6m, ["Fe"] = 0.4m }, prices);
     }
 
-    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    [Fact]
+    public async Task Consumer_CutOffByAShutdown_Throws_SoTheBrokerKeepsThePrices()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request);
+        using var stopping = new CancellationTokenSource();
+        using var webhooks = new WebhookPipeline(
+            new StubHandler(new PagedIdentity(WebhookPipeline.Subscriptions(1)).Handle),
+            new StubHandler(async (_, ct) =>
+            {
+                await stopping.CancelAsync();
+                ct.ThrowIfCancellationRequested();
+                return WebhookPipeline.Status(HttpStatusCode.NoContent);
+            }));
+        var price = Mock.Of<ConsumeContext<ElementPricesChangedEvent>>(context =>
+            context.Message == new ElementPricesChangedEvent(DateTime.UtcNow, new List<ElementPriceItem> { new("Au", 75.6m) }));
+        var batch = new Mock<Batch<ElementPricesChangedEvent>>();
+        batch.Setup(prices => prices.GetEnumerator()).Returns(() => new[] { price }.AsEnumerable().GetEnumerator());
+        var delivery = Mock.Of<ConsumeContext<Batch<ElementPricesChangedEvent>>>(context =>
+            context.Message == batch.Object && context.CancellationToken == stopping.Token);
+        var consumer = new PriceUpdatesConsumer(webhooks.Broadcast, TimeProvider.System, NullLogger<PriceUpdatesConsumer>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => consumer.Consume(delivery).WaitAsync(WebhookPipeline.Limit));
     }
 }

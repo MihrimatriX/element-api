@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import compoundSnapshotUrl from "../../../science-service/Data/scientific-compounds.json?url";
+import elementSnapshotUrl from "../../../science-service/Data/scientific-elements.json?url";
 import { SCIENCE_BASE_URL } from "../config";
 
 /**
  * Client for the public scientific API (`/api/v2`) with an offline fallback:
- * when the service is unreachable, records come from the JSON snapshot bundled
- * in `scienceCatalog.ts`.
+ * when a request fails, the record or list comes from the snapshot file the
+ * API itself serves from, published next to the site.
  */
 
 /** Any JSON value, as returned by the scientific API. */
@@ -24,7 +26,7 @@ export interface AtlasMedia {
   url: string;
   caption: string;
   source_url: string;
-  creator: string;
+  creator: string | null;
   license: string;
   license_url: string | null;
   retrieved_at: string;
@@ -77,7 +79,7 @@ export interface ScientificElement extends AtlasFields {
 export interface ScientificCompound extends AtlasFields {
   id: string;
   slug: string;
-  names: { tr: string; en: string; iupac: string };
+  names: { tr: string; en: string; iupac: string | null };
   identifiers: { pubchem_cid: number };
   molecular_properties: {
     molecular_formula: string;
@@ -90,17 +92,13 @@ export interface ScientificCompound extends AtlasFields {
 type ScienceKind = "elements" | "compounds";
 
 const REQUEST_TIMEOUT_MS = 15_000;
-const PAGE_QUERY = "pageSize=100&view=summary";
-
-// The ~1.4 MB offline snapshot is its own chunk, fetched on the first science view instead of with every page.
-let catalogModule: typeof import("./scienceCatalog.ts") | undefined;
-const loadCatalog = () =>
-  import("./scienceCatalog.ts").then((module) => (catalogModule = module));
+/** The API's largest page: 118 elements and 214 compounds each fit in one request. */
+const LIST_QUERY = "pageSize=250&view=summary";
 
 /** Absolute API URL for a path such as `elements/fe`. */
 export const scienceUrl = (path: string) => `${SCIENCE_BASE_URL}/${path}`;
 
-/** In-flight and settled responses by path; a failed request is evicted so it can be retried. */
+/** In-flight and settled responses by URL; a failed request is evicted so it can be retried. */
 const responseCache = new Map<string, Promise<unknown>>();
 
 const UNREACHABLE_MESSAGE = "Bilimsel veri servisine ulaşılamadı.";
@@ -108,9 +106,9 @@ const UNREACHABLE_MESSAGE = "Bilimsel veri servisine ulaşılamadı.";
 /** The API answered 404: the record does not exist, which is not the same as the service being down. */
 class ScienceNotFoundError extends Error {}
 
-async function fetchJson(path: string): Promise<unknown> {
+async function fetchJson(url: string): Promise<unknown> {
   // A network failure or timeout rejects with a browser message; the UI shows ours instead.
-  const response = await fetch(scienceUrl(path), {
+  const response = await fetch(url, {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     credentials: "omit",
   }).catch(() => {
@@ -121,48 +119,38 @@ async function fetchJson(path: string): Promise<unknown> {
   return response.json();
 }
 
-function getCached<T>(path: string): Promise<T> {
-  let pending = responseCache.get(path);
+function getCached<T>(url: string): Promise<T> {
+  let pending = responseCache.get(url);
   if (!pending) {
-    pending = fetchJson(path).catch((error) => {
-      responseCache.delete(path);
+    pending = fetchJson(url).catch((error) => {
+      responseCache.delete(url);
       throw error;
     });
-    responseCache.set(path, pending);
+    responseCache.set(url, pending);
   }
   return pending as Promise<T>;
 }
 
-/**
- * Every record of a kind (summary view, all pages in parallel), merged over
- * the local snapshot. Falls back to the snapshot alone when the API fails.
- */
-async function listScience<T>(kind: ScienceKind): Promise<T[]> {
-  const local = loadCatalog().catch(() => undefined);
-  try {
-    const first = await getCached<{ info: { pages: number }; results: T[] }>(
-      `${kind}?${PAGE_QUERY}`,
-    );
-    const later = await Promise.all(
-      Array.from({ length: first.info.pages - 1 }, (_, index) =>
-        getCached<{ results: T[] }>(`${kind}?${PAGE_QUERY}&page=${index + 2}`),
-      ),
-    );
-    const rows = [first, ...later].flatMap((page) => page.results);
-    return (await local)?.mergeRemote(kind, rows) ?? rows;
-  } catch (error) {
-    const fallback = await local;
-    if (!fallback) throw error;
-    return fallback.localScience(kind) as T[];
-  }
+/** One full record from the API, or every record of a kind in the summary view. */
+async function requestScience<T>(kind: ScienceKind, id?: string): Promise<T> {
+  if (id) return getCached<T>(scienceUrl(`${kind}/${encodeURIComponent(id)}`));
+  return (await getCached<{ results: T }>(scienceUrl(`${kind}?${LIST_QUERY}`))).results;
 }
 
-/** The local snapshot's record (or list), or `undefined` when the chunk failed to load. */
-function localFallback<T>(kind: ScienceKind, id?: string): Promise<T | undefined> {
-  return loadCatalog().then(
-    (module) => module.localScience(kind, id) as T | undefined,
-    () => undefined,
-  );
+/**
+ * The snapshot's record or list; `undefined` when it has none or cannot be fetched. Each file is
+ * about 1 MB and is requested only here, so a visitor with a working API never pays for it.
+ * Fetched, not imported: a failed import reloads the page (main.tsx), and offline that leaves the app.
+ */
+async function localFallback<T>(kind: ScienceKind, id?: string): Promise<T | undefined> {
+  const [url, idField] =
+    kind === "elements" ? [elementSnapshotUrl, "symbol"] : [compoundSnapshotUrl, "slug"];
+  const records = await getCached<ScientificRecord[]>(url).catch(() => undefined);
+  const wanted = id?.toLowerCase();
+  const found = wanted
+    ? records?.find((record) => String(record[idField]).toLowerCase() === wanted)
+    : records;
+  return found as T | undefined;
 }
 
 interface RemoteResult<T> {
@@ -173,42 +161,30 @@ interface RemoteResult<T> {
 }
 
 /**
- * One record (`id` given) or the whole list of a kind. The local snapshot
- * paints first once its chunk loads; the API response replaces it. `error`
- * is set only when neither source has the record; `notFound` then tells a
- * record the API does not know (404) from an unreachable service.
+ * One record (`id` given) or the whole list of a kind. `data` stays undefined
+ * while the API answers; a failed request falls back to the local snapshot.
+ * `error` is set when there is nothing to show; `notFound` then tells a record
+ * the API does not know (404, no fallback) from an unreachable service.
  */
 export function useScience<T>(kind: ScienceKind, id?: string) {
   const key = `${kind}/${id ?? ""}`;
-  // Re-render once the snapshot chunk has loaded so `local` picks it up.
-  const [, setCatalogReady] = useState(Boolean(catalogModule));
-  const local = catalogModule?.localScience(kind, id) as T | undefined;
   const [remote, setRemote] = useState<RemoteResult<T> | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (!catalogModule)
-      loadCatalog().then(
-        () => active && setCatalogReady(true),
-        () => undefined,
-      );
-    const request = id
-      ? getCached<T>(`${kind}/${encodeURIComponent(id)}`)
-      : (listScience(kind) as Promise<T>);
-    request
-      .then((data) => {
-        if (active) setRemote({ key, data });
-      })
-      .catch(async (error: Error) => {
-        const fallback = await localFallback<T>(kind, id);
-        if (active)
-          setRemote({
-            key,
-            data: fallback,
-            error: fallback ? undefined : error.message,
-            notFound: !fallback && error instanceof ScienceNotFoundError,
-          });
+    requestScience<T>(kind, id)
+      .then(
+        (data): RemoteResult<T> => ({ key, data }),
+        async (error: Error): Promise<RemoteResult<T>> => {
+          if (error instanceof ScienceNotFoundError)
+            return { key, error: error.message, notFound: true };
+          const data = await localFallback<T>(kind, id);
+          return { key, data, error: data ? undefined : error.message };
+        },
+      )
+      .then((result) => {
+        if (active) setRemote(result);
       });
     return () => {
       active = false;
@@ -217,7 +193,7 @@ export function useScience<T>(kind: ScienceKind, id?: string) {
 
   const current = remote?.key === key ? remote : null;
   return {
-    data: current ? current.data : local,
+    data: current?.data,
     error: current?.error,
     notFound: current?.notFound ?? false,
     retry: () => {

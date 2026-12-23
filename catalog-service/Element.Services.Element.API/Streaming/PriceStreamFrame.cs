@@ -17,14 +17,14 @@ public sealed record PriceStreamFrame(DateTime ChangedAt, IReadOnlyList<PriceStr
     public static PriceStreamFrame From(
         ElementPricesChangedEvent message,
         IReadOnlyDictionary<string, decimal> openPrices,
-        decimal spreadPct)
+        Spread spread)
     {
         var quotes = (message.Prices ?? [])
             .Where(item => !string.IsNullOrWhiteSpace(item.Symbol))
             .Select(item =>
             {
                 decimal? openPrice = openPrices.TryGetValue(item.Symbol, out var price) ? price : null;
-                var (bid, ask) = MarketMaker.Quotes(item.Price, spreadPct);
+                var (bid, ask) = MarketMaker.Quotes(item.Price, spread);
                 return new PriceStreamQuote(item.Symbol, item.Price, MarketMaker.ChangePct(item.Price, openPrice), bid, ask);
             })
             .ToList();

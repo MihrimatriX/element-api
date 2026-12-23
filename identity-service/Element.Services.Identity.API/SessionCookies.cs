@@ -1,4 +1,4 @@
-using Element.Services.Identity.Infrastructure.Services;
+using Element.Services.Identity.Core.Application;
 using Element.Shared.Sessions;
 
 namespace Element.Services.Identity.API;

@@ -5,7 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,10 +31,10 @@ public class OutboxRelay {
     private record PendingEvent(UUID id, String eventType, String payload) {}
 
     private final JdbcTemplate jdbc;
-    private final TransactionTemplate tx;
+    private final TransactionOperations tx;
     private final Publisher publisher;
 
-    public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate tx, Publisher publisher) {
+    public OutboxRelay(JdbcTemplate jdbc, TransactionOperations tx, Publisher publisher) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.publisher = publisher;

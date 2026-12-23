@@ -60,6 +60,18 @@ public class RateLimitPolicyTests
         get.PartitionKey.Should().StartWith("public:");
     }
 
+    [Theory]
+    [InlineData("/api/v1/auth/register")]
+    [InlineData("/api/v1/auth/login")]
+    [InlineData("/api/v2/elements/fe")]
+    public void Resolve_CountsAnIpv6Network_NotEachOfItsAddresses(string path)
+    {
+        string BucketOf(string client) => RateLimitPolicy.Resolve(Request(HttpMethods.Post, path, client)).PartitionKey;
+
+        BucketOf("2001:db8:1:2::1").Should().Be(BucketOf("2001:db8:1:2:ffff::99"));
+        BucketOf("2001:db8:1:2::1").Should().NotBe(BucketOf("2001:db8:1:3::1"));
+    }
+
     [Fact]
     public void LiveStream_IsCountedWhileOpen_TwentyPerIp_AndAClosedStreamFreesItsPlace()
     {
@@ -88,12 +100,39 @@ public class RateLimitPolicyTests
     }
 
     [Fact]
+    public void ScienceAnswers_AreCountedWhileOpen_PerNetwork_ApartFromEverythingElse()
+    {
+        RateLimitPolicy.ScienceAnswersPerIp.Should().Be(40, "gateway.md and science-service name the same number");
+        using var limiter = RateLimitPolicy.CreateLimiter();
+        string[] requests = ["/api/v2", "/api/v2/elements", "/API/V2/Compounds"];
+        var open = Enumerable.Range(0, RateLimitPolicy.ScienceAnswersPerIp)
+            .Select(i => limiter.AttemptAcquire(Request(i % 2 == 0 ? HttpMethods.Get : HttpMethods.Head, requests[i % 3], $"2001:db8:1:2::{i + 1}")))
+            .ToList();
+        open.Should().OnlyContain(lease => lease.IsAcquired);
+
+        bool Passes(string path, string client)
+        {
+            using var lease = limiter.AttemptAcquire(Request(HttpMethods.Get, path, client));
+            return lease.IsAcquired;
+        }
+
+        Passes("/api/v2/elements/fe", "2001:db8:1:2:ffff::99").Should().BeFalse("it is the same /64 network");
+        Passes("/api/v2/elements/fe", "2001:db8:1:3::1").Should().BeTrue("another network has places of its own");
+        Passes("/api/v1/market/board", "2001:db8:1:2::1").Should().BeTrue("only the scientific API is meant");
+        Passes(RateLimitPolicy.StreamPath, "2001:db8:1:2::1").Should().BeTrue("live streams have places of their own");
+
+        open[0].Dispose();
+        Passes("/api/v2/elements/fe", "2001:db8:1:2::1").Should().BeTrue("an answer that was read frees its place");
+        open.ForEach(lease => lease.Dispose());
+    }
+
+    [Fact]
     public void OrdinaryRequests_HaveNoOpenConnectionLimit()
     {
         using var limiter = RateLimitPolicy.CreateLimiter();
 
-        // More than the stream limit, all held at once: only the window (60 / 10 s) applies to them.
-        var held = Enumerable.Range(0, RateLimitPolicy.StreamConnectionsPerIp + 5)
+        // More than either limit for open answers, all held at once: only the window (60 / 10 s) applies to them.
+        var held = Enumerable.Range(0, RateLimitPolicy.ScienceAnswersPerIp + 5)
             .Select(_ => limiter.AttemptAcquire(Request(HttpMethods.Get, "/api/v1/market/board")))
             .ToList();
 
@@ -141,6 +180,9 @@ public class RateLimitPolicyTests
         rejected.IsAcquired.Should().BeFalse();
         int.Parse(context.Response.Headers.RetryAfter.ToString()).Should().BeInRange(1, 10);
         context.Response.ContentType.Should().Be("application/problem+json");
+        context.Response.Body.Position = 0;
+        (await new StreamReader(context.Response.Body).ReadToEndAsync()).Should().NotContain(
+            "still open", "closing answers does not help against a full window");
     }
 
     private static DefaultHttpContext Request(string method, string path, string clientIp = "203.0.113.50")

@@ -7,10 +7,8 @@ namespace Element.Shared.Health;
 public static class HealthCheckResponseWriter
 {
     /// <summary>Writes <c>{ status, checks: [{ name, ok, ms }] }</c> so dashboards and scripts can parse every service the same way.</summary>
-    public static Task WriteJsonResponse(HttpContext context, HealthReport report)
-    {
-        context.Response.ContentType = "application/json";
-        return context.Response.WriteAsJsonAsync(new
+    public static Task WriteJsonResponse(HttpContext context, HealthReport report) =>
+        context.Response.WriteAsJsonAsync(new
         {
             status = report.Status.ToString(),
             checks = report.Entries.Select(entry => new
@@ -20,5 +18,4 @@ public static class HealthCheckResponseWriter
                 ms = Math.Round(entry.Value.Duration.TotalMilliseconds, 2),
             }),
         });
-    }
 }

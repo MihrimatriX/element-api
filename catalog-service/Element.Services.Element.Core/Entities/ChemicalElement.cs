@@ -3,59 +3,141 @@ using Element.Services.Element.Core.Domain;
 namespace Element.Services.Element.Core.Entities;
 
 /// <summary>
-/// One periodic-table element as stored in the market database: reference data,
-/// Turkish display texts, simulated commerce metadata, the simulated price and a copy of the stock.
-/// It is the aggregate for the price: every price move goes through <see cref="RecordTrade"/> or <see cref="Tick"/>.
-/// The stock belongs to inventory-service; the copy here changes only through <see cref="ApplyStockLevel"/>.
+/// One periodic-table element as stored in the market database: reference data, Turkish display texts, simulated
+/// commerce metadata, the simulated price and a copy of the stock.
+/// It is the aggregate for the price: the price changes only through <see cref="RecordTrade"/> and
+/// <see cref="Drift"/>, and each change is a <see cref="PriceChanged"/> event. The stock belongs to
+/// inventory-service; the copy here changes only through <see cref="ApplyStockLevel"/>. Reference data is set once,
+/// when the element is created, and the shop's texts only through <see cref="Describe"/>.
 /// </summary>
-public class ChemicalElement
+public sealed class ChemicalElement
 {
-    public Guid Id { get; set; }
-    public string Symbol { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public string NameTr { get; set; } = string.Empty;
-    public int AtomicNumber { get; set; }
-    public decimal AtomicMass { get; set; }
-    public string Category { get; set; } = string.Empty;
-    public string Phase { get; set; } = string.Empty;
-    public string? Color { get; set; }
-    public decimal? Density { get; set; }
-    public decimal? MeltingPoint { get; set; }
-    public decimal? BoilingPoint { get; set; }
-    public string? DiscoveredBy { get; set; }
-    public int? YearDiscovered { get; set; }
-    public string? ElectronConfiguration { get; set; }
-    public int Period { get; set; }
-    public int Group { get; set; }
-    public string Block { get; set; } = "s";
-    public decimal? Electronegativity { get; set; }
-    public string? Appearance { get; set; }
-    public string? Uses { get; set; }
-    public string Summary { get; set; } = string.Empty;
-    public string ImageUrl { get; set; } = string.Empty;
-    public string SellerName { get; set; } = "Elemental Resmi";
-    public decimal Rating { get; set; } = 4.5m;
-    public int ReviewCount { get; set; }
-    public string? Badge { get; set; }
-    public decimal PricePerGram { get; set; }
+    private decimal _pricePerGram;
+    private decimal _stockWeightGrams;
+    private decimal _reservedWeightGrams;
+    private long _stockVersion;
+    private readonly decimal _marketDepthGrams;
+    private string _block = "s";
+
+    public Guid Id { get; init; }
+    public string Symbol { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public int AtomicNumber { get; init; }
+    public decimal AtomicMass { get; init; }
+    public string Category { get; init; } = string.Empty;
+    public string Phase { get; init; } = string.Empty;
+    public string? Color { get; init; }
+    public decimal? Density { get; init; }
+    public decimal? MeltingPoint { get; init; }
+    public decimal? BoilingPoint { get; init; }
+    public string? DiscoveredBy { get; init; }
+    public int? YearDiscovered { get; init; }
+    public string? ElectronConfiguration { get; init; }
+    public int Period { get; init; }
+    public int Group { get; init; }
+
+    public string NameTr { get; private set; } = string.Empty;
+    public string? Appearance { get; private set; }
+    public string? Uses { get; private set; }
+    public string Summary { get; private set; } = string.Empty;
+    public string ImageUrl { get; private set; } = string.Empty;
+    public decimal? Electronegativity { get; private set; }
+    public string SellerName { get; private set; } = "Elemental Resmi";
+    public decimal Rating { get; private set; } = 4.5m;
+    public int ReviewCount { get; private set; }
+    public string? Badge { get; private set; }
+
+    /// <summary>The stored block; "s" until <see cref="Describe"/> stores the one <see cref="ResolveBlock"/> gives.</summary>
+    public string Block
+    {
+        get => _block;
+        init => _block = value;
+    }
+
+    /// <summary>The last price of the simulated market, in KREDI. Never zero or less.</summary>
+    public decimal PricePerGram
+    {
+        get => _pricePerGram;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _pricePerGram = value;
+        }
+    }
+
     /// <summary>Grams on the shelf, copied from inventory-service (the seed value until the first copy).</summary>
-    public decimal StockWeightGrams { get; set; }
+    public decimal StockWeightGrams
+    {
+        get => _stockWeightGrams;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _stockWeightGrams = value;
+        }
+    }
 
     /// <summary>Grams held for open orders, copied from inventory-service.</summary>
-    public decimal ReservedWeightGrams { get; set; }
+    public decimal ReservedWeightGrams
+    {
+        get => _reservedWeightGrams;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _reservedWeightGrams = value;
+        }
+    }
 
     /// <summary>Version of the inventory-service stock row the copy above was taken from; 0 before the first copy.</summary>
-    public long StockVersion { get; set; }
+    public long StockVersion => _stockVersion;
 
     /// <summary>
     /// How deep the simulated market is, in grams: a trade of this size moves the price by the full impact.
     /// It is a property of the price model and belongs to this service. It started as the seeded stock and
     /// does not follow the real shelf, so copying stock from inventory-service does not change how prices move.
     /// </summary>
-    public decimal MarketDepthGrams { get; set; }
+    public decimal MarketDepthGrams
+    {
+        get => _marketDepthGrams;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _marketDepthGrams = value;
+        }
+    }
 
     /// <summary>Grams that can still be sold: total stock minus grams held for open orders.</summary>
     public decimal AvailableStock => StockWeightGrams - ReservedWeightGrams;
+
+    /// <summary>True when <paramref name="symbol"/> names this element.</summary>
+    public bool Is(ElementSymbol symbol) => string.Equals(Symbol, symbol.Key, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Moves the last price after a trade with the house: a purchase pushes it up, a sale down, the more the larger
+    /// the trade is against <see cref="MarketDepthGrams"/>, but never by more than <see cref="MarketMaker.ImpactCap"/>.
+    /// </summary>
+    public PriceChanged RecordTrade(HouseTrade trade, DateTime now)
+    {
+        ThrowIfOtherElement(trade.Symbol);
+
+        return MoveTo(MarketMaker.NextLast(PricePerGram, trade.Grams, MarketDepthGrams, trade.Side), now);
+    }
+
+    /// <summary>
+    /// One simulator tick: moves the price by <paramref name="noise"/> (-1 to 1) times
+    /// <see cref="MarketMaker.MaxJitter"/>, plus a pull back towards <paramref name="anchorPrice"/>.
+    /// Returns null and leaves the price alone when the move would reach the <see cref="MarketMaker.MinimumPrice"/> floor.
+    /// </summary>
+    public PriceChanged? Drift(decimal? anchorPrice, double noise, DateTime now)
+    {
+        if (noise is not (>= -1 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(noise), noise, "Noise must be between -1 and 1.");
+        }
+
+        var fraction = (decimal)noise * MarketMaker.MaxJitter + PullTowards(anchorPrice);
+        var next = MarketMaker.RoundPrice(PricePerGram + PricePerGram * fraction);
+        return next > MarketMaker.MinimumPrice ? MoveTo(next, now) : null;
+    }
 
     /// <summary>
     /// Takes a stock level announced by inventory-service and returns true when it changed the copy.
@@ -63,72 +145,92 @@ public class ChemicalElement
     /// The same version is taken again: it carries the same grams, and version 0 is how a row that never
     /// changed (or the default stock of a symbol without a row) replaces the seed value.
     /// </summary>
-    public bool ApplyStockLevel(decimal stockGrams, decimal reservedGrams, long version)
+    public bool ApplyStockLevel(StockLevel level)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(stockGrams);
-        ArgumentOutOfRangeException.ThrowIfNegative(reservedGrams);
+        ThrowIfOtherElement(level.Symbol);
 
-        if (version < StockVersion)
+        if (level.Version < _stockVersion)
         {
             return false;
         }
 
-        var changed = StockWeightGrams != stockGrams || ReservedWeightGrams != reservedGrams || StockVersion != version;
-        StockWeightGrams = stockGrams;
-        ReservedWeightGrams = reservedGrams;
-        StockVersion = version;
+        var changed = (_stockWeightGrams, _reservedWeightGrams, _stockVersion) != (level.StockGrams, level.ReservedGrams, level.Version);
+        (_stockWeightGrams, _reservedWeightGrams, _stockVersion) = (level.StockGrams, level.ReservedGrams, level.Version);
         return changed;
     }
 
-    /// <summary>
-    /// Moves the last price after a house trade of <paramref name="grams"/> (a buy pushes it up, a sell down)
-    /// and returns the new history point. The depth is <see cref="MarketDepthGrams"/>, or the trade itself when it is larger.
-    /// </summary>
-    public ElementPriceHistory RecordTrade(decimal grams, bool buy, DateTime now)
+    /// <summary>Gives the element its texts and shop metadata, and stores the block its position gives.</summary>
+    public void Describe(ElementDescription description)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(grams);
-
-        var depth = Math.Max(MarketDepthGrams, grams);
-        PricePerGram = MarketMaker.NextLast(PricePerGram, grams, depth, buy);
-        return PricePoint(now);
+        _block = ResolveBlock();
+        NameTr = description.NameTr;
+        Summary = description.Summary;
+        Appearance = description.Appearance;
+        Uses = description.Uses;
+        ImageUrl = description.ImageUrl;
+        Electronegativity = description.Electronegativity;
+        SellerName = description.SellerName;
+        Rating = description.Rating;
+        ReviewCount = description.ReviewCount;
+        Badge = description.Badge;
     }
 
     /// <summary>
-    /// Simulator tick: moves the price by <paramref name="fraction"/> (0.004 = +0.4%), rounded to 4 decimals.
-    /// Returns null and leaves the price alone when the move would reach the <see cref="MarketMaker.MinimumPrice"/> floor.
+    /// The periodic-table block (s, p, d or f) that follows from group, atomic number and category.
+    /// Hydrogen and helium are s-block even though helium sits in group 18.
     /// </summary>
-    public ElementPriceHistory? Tick(decimal fraction, DateTime now)
+    public string ResolveBlock()
     {
-        var next = Math.Round(PricePerGram + PricePerGram * fraction, 4);
-        if (next <= MarketMaker.MinimumPrice)
+        if (AtomicNumber <= 2 || Group <= 2)
         {
-            return null;
+            return "s";
         }
 
-        PricePerGram = next;
-        return PricePoint(now);
+        var isLanthanideOrActinide =
+            Category.Contains("lanthanide", StringComparison.OrdinalIgnoreCase) ||
+            Category.Contains("actinide", StringComparison.OrdinalIgnoreCase);
+        if (isLanthanideOrActinide)
+        {
+            return "f";
+        }
+
+        return Group >= 13 ? "p" : "d";
     }
 
     /// <summary>
-    /// Fraction that pulls the price back toward <paramref name="anchorPrice"/>: <paramref name="strength"/> times the
-    /// logarithmic gap, so being 2x too high and 2x too low pull equally hard. Zero when either price is not positive.
-    /// Added to the simulator's random jitter, it turns an unbounded random walk into one that stays around the anchor.
+    /// Fraction that pulls the price back towards the anchor. It grows with the logarithm of the gap, so twice too
+    /// high and twice too low pull equally hard; without an anchor there is no pull. Added to the random jitter, it
+    /// turns an unbounded random walk into one that stays around the anchor.
     /// </summary>
-    public decimal PullToward(decimal anchorPrice, decimal strength)
-    {
-        if (anchorPrice <= 0 || PricePerGram <= 0)
-        {
-            return 0m;
-        }
+    private decimal PullTowards(decimal? anchorPrice) =>
+        anchorPrice is > 0 && PricePerGram > 0
+            ? MarketMaker.ReversionPerTick * (decimal)Math.Log((double)(anchorPrice.Value / PricePerGram))
+            : 0m;
 
-        return strength * (decimal)Math.Log((double)(anchorPrice / PricePerGram));
+    private PriceChanged MoveTo(decimal price, DateTime now)
+    {
+        _pricePerGram = price;
+        return new PriceChanged(Symbol, price, now);
     }
 
-    private ElementPriceHistory PricePoint(DateTime now) => new()
+    private void ThrowIfOtherElement(ElementSymbol symbol)
     {
-        Id = Guid.NewGuid(),
-        ElementSymbol = Symbol,
-        Price = PricePerGram,
-        Timestamp = now,
-    };
+        if (!Is(symbol))
+        {
+            throw new ArgumentException($"'{symbol}' was meant for another element than {Symbol}.", nameof(symbol));
+        }
+    }
 }
+
+/// <summary>The texts and simulated shop metadata of one element, given to it by <see cref="ChemicalElement.Describe"/>.</summary>
+public sealed record ElementDescription(
+    string NameTr,
+    string Summary,
+    string? Appearance,
+    string? Uses,
+    string ImageUrl,
+    decimal? Electronegativity,
+    string SellerName,
+    decimal Rating,
+    int ReviewCount,
+    string? Badge);

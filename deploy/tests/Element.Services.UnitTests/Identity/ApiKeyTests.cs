@@ -22,7 +22,7 @@ public class ApiKeyTests
         key.CreatedAt.Should().Be(Now);
         key.IsActive.Should().BeTrue();
         key.RateLimitTps.Should().Be(5);
-        key.KeyHash.Should().Be(ApiKey.Hash(rawKey)).And.NotContain(rawKey);
+        key.KeyHash.Should().Be(SecretHash.Of(rawKey));
         key.MaskedKey.Should().Be($"{rawKey[..13]}...{rawKey[^4..]}");
     }
 
@@ -44,16 +44,6 @@ public class ApiKeyTests
     [InlineData(50, 10)]
     public void Issue_clamps_the_rate_limit_to_the_platform_bounds(int requested, int stored) =>
         ApiKey.Issue(Guid.NewGuid(), "tps", requested, Now).Key.RateLimitTps.Should().Be(stored);
-
-    [Fact]
-    public void Hash_is_lowercase_sha256_hex_and_deterministic()
-    {
-        var hash = ApiKey.Hash("ele_live_00000000000000000000000000000000");
-
-        hash.Should().MatchRegex("^[0-9a-f]{64}$");
-        ApiKey.Hash("ele_live_00000000000000000000000000000000").Should().Be(hash);
-        ApiKey.Hash("ele_live_00000000000000000000000000000001").Should().NotBe(hash);
-    }
 
     [Fact]
     public void Revoke_deactivates_the_key_and_is_idempotent()

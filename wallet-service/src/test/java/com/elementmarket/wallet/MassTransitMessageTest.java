@@ -1,7 +1,10 @@
 package com.elementmarket.wallet;
 
+import com.elementmarket.wallet.messaging.MalformedMessageException;
 import com.elementmarket.wallet.messaging.MassTransitMessage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -10,13 +13,14 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MassTransitMessageTest {
 
     private final ObjectMapper mapper = new JsonMapper();
 
     @Test
-    void readsPaymentRequestedCamelAndPascal() throws Exception {
+    void readsPaymentRequestedCamelAndPascal() {
         byte[] body = """
                 {"messageType":["urn:message:Element.Shared.Events:PaymentRequestedEvent"],
                  "messageId":"00000000-0000-0000-0000-000000000099",
@@ -33,7 +37,7 @@ class MassTransitMessageTest {
     }
 
     @Test
-    void nullCamelFieldFallsBackToPascalAndMissingFieldsGiveDefaults() throws Exception {
+    void nullCamelFieldFallsBackToPascalAndMissingFieldsGiveDefaults() {
         byte[] body = """
                 {"messageType":[],
                  "messageId":null,
@@ -49,7 +53,20 @@ class MassTransitMessageTest {
     }
 
     @Test
-    void publishBodyRoundTripsThroughTheReaders() throws Exception {
+    void aNumberWrittenAsTextIsReadDigitForDigitBecauseMassTransitWritesDecimalsThatWay() {
+        var message = mapper.readTree("{\"grams\":\"12.3456\"}");
+        assertEquals(new BigDecimal("12.3456"), MassTransitMessage.decimal(message, "grams", "Grams"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"12,5\"", "\"lots\"", "\"\"", "true", "{\"value\":5}", "[5]"})
+    void aFieldThatHoldsNoNumberIsUnreadableAndNeverZero(String json) {
+        var message = mapper.readTree("{\"grams\":" + json + "}");
+        assertThrows(MalformedMessageException.class, () -> MassTransitMessage.decimal(message, "grams", "Grams"));
+    }
+
+    @Test
+    void publishBodyRoundTripsThroughTheReaders() {
         var payload = mapper.createObjectNode().put("orderId", "00000000-0000-0000-0000-000000000004");
 
         UUID messageId = UUID.randomUUID();

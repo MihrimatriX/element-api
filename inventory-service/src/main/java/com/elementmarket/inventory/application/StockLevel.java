@@ -9,7 +9,8 @@ import com.elementmarket.inventory.domain.Grams;
  */
 public record StockLevel(String symbol, Grams stock, Grams reserved, long version) {
 
+    /** Nothing when more is reserved than there is, so that one broken row cannot hide the whole shelf. */
     public Grams available() {
-        return stock.minus(reserved);
+        return reserved.compareTo(stock) > 0 ? Grams.ZERO : stock.minus(reserved);
     }
 }

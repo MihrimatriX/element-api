@@ -62,6 +62,8 @@ await check('scientific API is open, cacheable and readable from any origin', as
   assert.equal((await response.json()).symbol, 'Fe');
   assert.ok(response.headers.get('etag'));
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
+  // Uptime monitors ask with HEAD.
+  assert.equal((await get('/api/v2/elements/fe', { method: 'HEAD' })).status, 200);
 });
 
 await check('search finds a Turkish name that starts with dotted İ', async () => {

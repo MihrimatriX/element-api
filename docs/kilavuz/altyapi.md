@@ -1,28 +1,28 @@
 # Altyapı ve operasyon (deploy, docker, scripts)
 
-> Platformu yerelde, üç ortamlı public yığında, GitHub Actions'ta ve Jenkins'te başlatan, durduran ve test eden dosya ve script'ler. Bilimsel veri snapshot'larını yenileyen script'ler de burada.
+> Platformu yerelde, sunucuda, GitHub Actions'ta ve Jenkins'te derleyen, başlatan ve test eden dosyalar. Bilimsel veriyi yenileyen script'ler de burada.
 
 | Özellik | Değer |
 |---|---|
-| Teknoloji | PowerShell 7 (pwsh) script'leri, Node.js ESM (`.mjs`) script'leri, Docker Compose, Caddy 2.9, GitHub Actions, Jenkins (Groovy pipeline), .NET 10 + xUnit + Testcontainers |
-| Port | gateway 5000 · identity 5001 · catalog 5002 · order 5003 · shipment 5004 · wallet 5005 · notification 5006 · compound 5007 · inventory 5008 · web 6241 (`WEB_HOST_PORT`) · atlas 5080 · public Dev/Test/Prod 8080/8081/8082 · Jenkins 8085 · Postgres 5432 · Redis 6380 · RabbitMQ 5672/15672 (gateway ve web dışındakiler yalnız 127.0.0.1'e bağlı) |
+| Teknoloji | PowerShell 7 (pwsh) script'leri, Node.js ESM (`.mjs`) script'leri, Docker Compose, Caddy 2.11, GitHub Actions, Jenkins (Groovy pipeline), .NET 10 + xUnit + Testcontainers |
+| Port | gateway 5000 · identity 5001 · catalog 5002 · order 5003 · shipment 5004 · wallet 5005 · notification 5006 · compound 5007 · inventory 5008 · science 5009 · web 6241 (`WEB_HOST_PORT`) · atlas 5080 · public Dev/Test/Prod 8080/8081/8082 · Jenkins 8085 · Postgres 5432 · Redis 6380 · RabbitMQ 5672/15672 (gateway ve web dışındakiler yalnız 127.0.0.1'e bağlı) |
 | Klasör | `deploy/scripts/`, `scripts/`, `docker/`, `deploy/tests/`, `.github/`, kökte `docker-compose*.yml`, `Jenkinsfile`, `deploy/Caddyfile*` |
 | Veri | Postgres 16 (tek sunucu, servis başına veritabanı), Redis 7, RabbitMQ 4.4; Docker volume'ları; script'lerin yazdığı JSON snapshot'lar ve `artifacts/local/` raporları |
-| Mesajlaşma | yok (RabbitMQ'yu yalnız ayağa kaldırır) · yalnız entegrasyon testi yayınlar: PaymentProcessedEvent |
+| Mesajlaşma | yok; RabbitMQ'yu yalnız ayağa kaldırır |
 
 ## Ne işe yarar?
 
-Bu bölüm ürünü değil, ürünü çalıştıran altyapıyı anlatır. `docker-compose.yml` bütün platformu (Postgres, Redis, RabbitMQ, altı .NET servisi, Node sipariş servisi, iki Java servisi ve web uygulaması) tek komutla kurar. `docker-compose.public.yml` aynı yığını Caddy arkasına alır. Dışarıya yalnız Caddy açılır, diğer bütün portlar kapanır. `docker-compose.science.yml` veritabanı ve broker olmadan yalnız bilim atlasını açar.
+Bu bölüm ürünü değil, ürünü çalıştıran altyapıyı anlatır. `docker-compose.yml` bütün platformu (Postgres, Redis, RabbitMQ, yedi .NET servisi, Node sipariş servisi, iki Java servisi ve web uygulaması) tek komutla kurar. `docker-compose.public.yml` aynı yığını Caddy arkasına alır. Dışarıya yalnız Caddy açılır, diğer bütün portlar kapanır. `docker-compose.science.yml` veritabanı ve broker olmadan yalnız bilim atlasını açar.
 
-Günlük işler `deploy/scripts/` altındaki PowerShell script'leriyle yapılır: `present-*.ps1` başlatır, `stop-local.ps1` durdurur (verileri silmez), `test-*.ps1` ve `test-*.mjs` çalışan sistemi kontrol eder. Kökteki `scripts/` klasörü bunların kısa yollarıdır. Jenkins, `Jenkinsfile` ile hangi klasörün değiştiğine bakar ve yalnız etkilenen kısımları derler ve test eder.
+Günlük işler `deploy/scripts/` altındaki PowerShell script'leriyle yapılır: `present-*.ps1` başlatır, `stop-local.ps1` durdurur (verileri silmez), `test-*.ps1` ve `test-*.mjs` çalışan sistemi kontrol eder. Kökteki `scripts/` klasörü bunların kısa yollarıdır. Birleştirme kapısı GitHub Actions'tır; `Jenkinsfile` aynı kontrollerin kendi makinende çalışan sürümüdür. İkisi de değişen yollara bakar ve yalnız etkilenen işleri çalıştırır.
 
-Bilimsel veri (118 element, bileşikler, fotoğraflar) API çalışırken internetten çekilmez. `refresh-*.mjs` script'leri PubChem, RSC, NIST, Wikipedia ve Wikimedia Commons'tan veriyi bir kez indirip depoya JSON olarak yazar. Servisler yalnız bu dosyaları okur. Böylece canlı sistem dış kaynak kesintisinden etkilenmez.
+Bilimsel veri (118 element, bileşikler, fotoğraflar) API çalışırken internetten çekilmez. `refresh-*.mjs` script'leri kaynaklardan indirdiğini `science-service/Data/` içindeki iki JSON dosyasına yazar; servis yalnız bu dosyaları okur. Dış kaynak kesilse de canlı sistem çalışır. Kaynakların listesi ve alanların anlamı: `deploy/scientific-catalog.md`.
 
 Burada iş kuralı yoktur; fiyat, sipariş ve cüzdan mantığı servislerdedir. Script'ler sırları ekrana yazmaz. Gerçek sunucu modunda (`-Server`) yer tutucu sırlarla açılmayı reddeder. Hiçbir komut volume silmez; bunu yalnız sen `down -v` ile yaparsın.
 
-Makine yeniden başlayınca (reboot) servisler kendiliğinden kalkar. Compose'taki her servis `restart: unless-stopped` ile çalışır ve log'ları `json-file` ile 3×10 MB olarak döner. Uygulama servisleri `init: true` (tini) sayesinde SIGTERM'i düzgün alır. Docker açılışta `depends_on` sırasını uygulamaz. Bu yüzden uygulama servisleri altyapının (Postgres, Redis, RabbitMQ) "healthy" olmasını, birbirlerinin ise yalnız "başladı" olmasını bekler. Gateway arka servis açılana kadar 502 döner, sonra kendiliğinden bağlanır. `stop-local.ps1` / `docker compose stop` ile durdurulan servis reboot'ta kalkmaz; bu bilerek böyledir.
+Makine yeniden başlayınca (reboot) servisler kendiliğinden kalkar. Compose'taki her servis `restart: unless-stopped` ile çalışır ve log'ları `json-file` ile 3×10 MB olarak döner. Uygulama servisleri `init: true` (tini) sayesinde SIGTERM'i düzgün alır ve elindeki işi bitirip kapanır: boştayken iki saniyenin altında, en çok on saniyede. Docker onları 15 saniyeden (`stop_grace_period`), PostgreSQL ile RabbitMQ'yu 30 saniyeden önce öldürmez. Docker açılışta `depends_on` sırasını uygulamaz. Bu yüzden uygulama servisleri altyapının (Postgres, Redis, RabbitMQ) "healthy" olmasını, birbirlerinin ise yalnız "başladı" olmasını bekler. Gateway arka servis açılana kadar 502 döner, sonra kendiliğinden bağlanır. `stop-local.ps1` / `docker compose stop` ile durdurulan servis reboot'ta kalkmaz; bu bilerek böyledir.
 
-Web portu `WEB_HOST_PORT` ile değişir (varsayılan 6241). Compose'taki CORS listesi ve `PUBLIC_WEB_ORIGIN` / `VITE_PUBLIC_SITE_URL` varsayılanları bu değeri izler. `present-platform.ps1` mesajı ile `test-all.ps1` / `test-platform.mjs` varsayılanları 6241'dir. `docker/.env` içindeki iki origin'i portla aynı tut. Yalnız konteynersiz eski yol (`start-local.ps1 -WebOrigin`) ve `Caddyfile.elements-api.example` hâlâ 3000 varsayar.
+Web portu `WEB_HOST_PORT` ile değişir (varsayılan 6241). Compose'taki CORS listesi ve `PUBLIC_WEB_ORIGIN` / `VITE_PUBLIC_SITE_URL` varsayılanları bu değeri izler. `docker/.env` içindeki iki origin'i portla aynı tut. Konteynersiz eski yolun (`start-local.ps1 -WebOrigin`) varsayılanı ise 3000'dir; web'i başka portta açıyorsan parametreyi ver.
 
 ## Uç noktalar
 
@@ -30,12 +30,7 @@ Bu bölümün kendi HTTP uç noktası yoktur. Script'lerin çağırdığı adres
 
 ## Mesajlar
 
-| Yön | Olay | Ne zaman | Ne yapar |
-|---|---|---|---|
-| Yayınlar | StockReservedEvent | Yalnız `SagaFlowIntegrationTests` içinde, sipariş Submitted durumundayken | Testte çalışmayan inventory servisinin yerine geçer; saga StockReserved'a ilerleyebilsin diye MassTransit zarfıyla RabbitMQ'ya yazar |
-| Yayınlar | PaymentProcessedEvent | Yalnız `SagaFlowIntegrationTests` içinde, sipariş StockReserved durumundayken | Testte çalışmayan wallet servisinin yerine geçer; satın alma saga'sı Completed'a ilerleyebilsin diye MassTransit zarfıyla RabbitMQ'ya yazar |
-| Yayınlar | PaymentRequestedEvent | Yalnız `WalletServiceIntegrationTests` içinde, aynı sipariş için iki kez | Çalışmayan sipariş saga'sının yerine geçer; gerçek wallet servisinin aynı siparişi tek kez borçlandırdığını doğrulamak için |
-| Yayınlar | PaymentRefundRequestedEvent | Yalnız `WalletServiceIntegrationTests` içinde, defter testinde | Çalışmayan sipariş saga'sının yerine geçer; iadenin deftere yazıldığını ve hiç ödenmemiş siparişin 0 tutarlı kaydının listelenmediğini doğrulamak için |
+Altyapının kendi olayı yoktur; olayların listesi README sayfasındadır. Yalnız entegrasyon testleri, o testte çalışmayan bir servisin yerine olay yayınlar (`SagaEventPublisher`, `BrokerSpy`).
 
 ## Komutlar
 
@@ -54,26 +49,28 @@ Bu bölümün kendi HTTP uç noktası yoktur. Script'lerin çağırdığı adres
 | `./deploy/scripts/stop-local.ps1 -Public` | Yalnız public projeleri durdurur (`-Environment Prod` ile tek ortam) |
 | `docker compose --env-file docker/.env down -v` | Yerel platformu verileriyle birlikte siler (sıfırdan başlamak için) |
 | `./deploy/scripts/start-local.ps1` | Eski yol: .NET servislerini ve sipariş servisini konteynersiz, doğrudan makinede başlatır |
-| `./deploy/scripts/build-all.ps1` | Bütün .NET projelerini ve test projelerini derler |
+| `./deploy/scripts/build-all.ps1` | Bütün .NET servislerini ve test projelerini derler |
 | `./deploy/scripts/test-unit.ps1` | .NET birim testlerini çalıştırır (Docker gerekmez) |
 | `./scripts/test.ps1` | Tam kalite kapısı (`test-all.ps1 -Configuration Review`); `-Integration`, `-Live`, `-Browser` eklenebilir |
 | `./deploy/scripts/test-all.ps1 -Recovery` | Kalite kapısına yedekten geri yükleme provasını da ekler |
-| `./scripts/lint.ps1` | Web ESLint + sipariş servisi TypeScript derlemesi |
-| `./deploy/scripts/test-smoke.ps1 -WebBase http://localhost:6241` | Çalışan sisteme hızlı duman testi (katalog, yetki, satın alma, satış) |
+| `./scripts/lint.ps1` | Web ESLint + sipariş servisinin tür denetimi (`npm run check`) |
+| `./deploy/scripts/test-smoke.ps1 -WebBase http://localhost:6241` | Çalışan sisteme hızlı duman testi (katalog, bilim API'si, yetki, satın alma, satış) |
 | `node deploy/scripts/test-e2e.mjs` | Uçtan uca regresyon: idempotent sipariş, saga, holding, eşzamanlı satış, sipariş iptali, cüzdan defteri, çerezli web oturumu |
-| `node deploy/scripts/test-platform.mjs` | Her servisin health/info uçları, SPA sayfaları ve gateway üzerinden iki rota |
+| `node deploy/scripts/test-platform.mjs` | Her servisin health/info uçları, SPA sayfaları ve gateway üzerinden üç rota (bilim API'si, ticker, stok) |
 | `node deploy/scripts/test-public.mjs https://<alan-adı>` | Yayındaki siteye salt-okunur duman testi (hesap açmaz): güvenlik başlıkları, açık bilimsel API, özel ve iç rotaların kapalı olması; `--rate-limit` ile 429 + `Retry-After` |
-| `node deploy/scripts/test-scientific-api.mjs` | Açık bilim API'si (v2) sözleşme kontrolü |
+| `node deploy/scripts/test-scientific-api.mjs` | Açık bilim API'sinin (v2) canlı sözleşme kontrolü; varsayılan adres gateway, atlas için `SCIENCE_API_BASE=http://127.0.0.1:5080` |
 | `./deploy/scripts/test-saga.ps1` | Sipariş servisinin saga regresyon kontrolü (yerel Postgres ile) |
 | `node deploy/scripts/test-backup-restore.mjs` | Her veritabanını yedekleyip geçici veritabanına geri yükler ve içerik eşitliğini doğrular |
 | `node deploy/scripts/test-db-roles.mjs` | Her servis rolünün yalnız kendi veritabanına girebildiğini sınar: kendi şifresiyle girer, yanlış şifre ve diğer altı veritabanı reddedilir |
 | `node --test deploy/tests/public-env-matrix.test.mjs` | Public ortam şablonlarının port/sır kurallarını kontrol eder |
 | `dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=Integration"` | Docker'da gerçek Postgres/Redis/RabbitMQ ve Dockerfile'dan derlenen wallet-service konteyneriyle entegrasyon testleri |
+| `dotnet test deploy/tests/Element.Compound.Tests --filter "Category=Integration"` | compound-service'in gerçek Postgres'e karşı testleri |
 | `node deploy/scripts/secret-scan.mjs` | Çalışma ağacında sızmış anahtar/demo şifre arar |
 | `./deploy/scripts/fill-public-prod-env.ps1` | `docker/.env.public.prod` dosyasını yeni rastgele sırlarla üretir (`-ServerTemplate` gerçek host için) |
 | `./deploy/scripts/probe-dns.ps1` | Alan adının DNS kayıtlarını ve HTTPS cevabını gösterir |
 | `./deploy/scripts/jenkins-up.ps1` | Yerel Jenkins'i http://127.0.0.1:8085 adresinde başlatır (`-Down` durdurur) |
-| `node deploy/scripts/refresh-scientific-catalog.mjs` | Element ve bileşik bilim snapshot'larını kaynaklardan yeniden üretir |
+| `node deploy/scripts/refresh-scientific-catalog.mjs` | İki bilim dosyasını kaynaklardan yeniden üretir; `--compounds` elementlere dokunmaz, `--force` önbelleği yok sayar |
+| `node deploy/scripts/apply-element-reference-data.mjs` | Element dosyasındaki boşlukları `deploy/data/element-reference-data.json` ile doldurur, listelenen düzeltmeleri uygular (internet gerekmez) |
 | `node deploy/scripts/refresh-atlas.mjs` | Editoryal metin, fotoğraf ve linkleri snapshot'lara yeniden uygular (`--fetch` ile indirir) |
 | `node deploy/scripts/write-media-inventory.mjs` | `docs/ELEMENT-MEDIA-INVENTORY.md` raporunu yeniden yazar |
 | `./deploy/scripts/migrate-all.ps1` | Migration klasörü olmayan servislere ilk EF Core migration'ını ekler |
@@ -86,7 +83,7 @@ Depoda `.sln` olmadığı için bütün .NET projelerini tek tek derleyen liste.
 | Fonksiyon | Ne yapar |
 |---|---|
 | `-Configuration` | Parametre: derleme yapılandırması (varsayılan `Release`). |
-| (ana akış) | 11 projeyi sırayla `dotnet build` eder; biri hata verirse proje adıyla durur. |
+| (ana akış) | Listedeki projeleri sırayla `dotnet build` eder; biri hata verirse proje adıyla durur. |
 
 ### `deploy/scripts/fill-public-prod-env.ps1`
 `docker/.env.public.prod` dosyasını örnekten, sırları yeni üreterek oluşturur; sırları asla ekrana yazmaz.
@@ -98,14 +95,14 @@ Depoda `.sln` olmadığı için bütün .NET projelerini tek tek derleyen liste.
 | `-DeployHostIp` | Parametre: dosyanın sonuna beklenen DNS A kaydı IP'sini not olarak ekler. |
 | `New-HexSecret(byteCount)` | Kriptografik rastgele bayt üretip küçük harfli hex metne çevirir (32 bayt = 64 karakter). |
 | `Get-ReplacementLine(Line, Values)` | Satır verilen anahtarlardan birini atıyorsa `ANAHTAR=yeni değer` döndürür, değilse boş döner. |
-| (ana akış) | Örneği satır satır kopyalar, dört sırrı (ve istenirse sunucu ayarlarını) değiştirir, operatöre kalan işleri dipnot olarak ekler. |
+| (ana akış) | Örneği satır satır kopyalar, bütün sırları (ve istenirse sunucu ayarlarını) değiştirir, operatöre kalan işleri dipnot olarak ekler. |
 
 ### `deploy/scripts/jenkins-compose-smoke.ps1`
-Jenkins'te isteğe bağlı (RUN_COMPOSE_SMOKE=1) gateway sağlık kontrolü.
+Jenkins'te isteğe bağlı (`RUN_COMPOSE_SMOKE=1`) kontrol: gateway ve arkasındaki bilim API'si cevap veriyor mu.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| (ana akış) | Gateway `/health` cevap vermiyorsa platformu `-NoBuild` ile başlatır, sonra `/health`, `/health/live`, `/health/ready` uçlarının 200 döndüğünü doğrular. |
+| (ana akış) | Gateway `/health` cevap vermiyorsa platformu `-NoBuild` ile başlatır, sonra `/health`, `/health/live`, `/health/ready` ve `/api/v2/elements/fe` adreslerinin 200 döndüğünü doğrular. |
 
 ### `deploy/scripts/jenkins-up.ps1`
 Yerel Jenkins kontrolcüsünü `docker-compose.jenkins.yml` ile başlatır veya durdurur.
@@ -180,7 +177,7 @@ Eski yöntem: .NET servislerini ve Node sipariş servisini konteyner kullanmadan
 | `Stop-LocalProcess(processName, path, port)` | Bu projenin sürecini durdurur ve port boşalana kadar bekler. |
 | `Wait-LocalService(process, port, name)` | Yeni başlayan servis portu dinleyene kadar bekler (en çok 90 sn); süreç ölürse log yolunu söyleyerek durur. |
 | `Save-LocalProcesses()` | Başlatılan/benimsenen süreçleri `artifacts/local/processes.json` dosyasına yazar. |
-| (ana akış) | `.env` okur, ortak ortam değişkenlerini ayarlar, her servisi sırayla derler/başlatır, en son sipariş servisini `npm run build` + `node dist/index.js` ile açar. |
+| (ana akış) | `.env` okur, ortak ortam değişkenlerini ayarlar, her servisi sırayla derler/başlatır (science-service'in istek sınırı platformdaki gibi kapalıdır), en son sipariş servisini `npm run build` + `node dist/index.js` ile açar. |
 
 ### `deploy/scripts/stop-local.ps1`
 `present-*.ps1` ile açılan Docker yığınlarını durdurur; volume'lar (veriler) korunur.
@@ -198,7 +195,7 @@ Tam kalite kapısı: her zaman çalışan kontroller + isteğe bağlı ağır te
 | Fonksiyon | Ne yapar |
 |---|---|
 | `-Configuration` | Parametre: .NET yapılandırması (varsayılan `Review`). |
-| `-Integration` / `-Live` / `-Browser` / `-Recovery` | Parametreler: Docker entegrasyon testleri, çalışan sisteme karşı canlı testler, Playwright tarayıcı testleri, yedekten geri yükleme provası. |
+| `-Integration` / `-Live` / `-Browser` / `-Recovery` | Parametreler: Docker entegrasyon testleri (`Element.Services.IntegrationTests` ve `Element.Compound.Tests`), çalışan sisteme karşı canlı testler, Playwright tarayıcı testleri, yedekten geri yükleme provası. |
 | `-WebBase` | Parametre: canlı testlerde web adresi (varsayılan http://localhost:6241). |
 | `Invoke-Checked(Command, Arguments)` | Harici komutu çalıştırır, sıfır olmayan çıkış kodunda hata fırlatır. |
 | (ana akış) | Git'te izlenen bin/obj/.env dosyası olmadığını kontrol eder; web lint/test/build, sipariş build/check/test, .NET build + birim test, yayına giden bağımlılıklar için `npm audit --omit=dev` ve seçilen ek grupları çalıştırır; değiştirdiği ortam değişkenlerini geri yükler. |
@@ -222,7 +219,7 @@ Sipariş servisinin saga regresyon kontrolünü (`src/saga.integration.check.ts`
 | `Wait-OrderStatus(OrderId, ApiKey, TargetStatuses, TimeoutSec)` | Sipariş hedef durumlardan birine gelene kadar 2 sn arayla sorar, son görülen durumu döndürür. |
 | `Wait-GoldHolding(ApiKey)` | Saga bittikten sonra Au holding satırı görünene kadar (en çok 30 deneme) bekler. |
 | `Test-OrderLifecycle(ApiKey)` | 1 g altın alır, saga'nın tamamlandığını, holding'in geldiğini ve masada 1 g satışın gelir getirdiğini kontrol eder. |
-| (ana akış) | Açık katalog uçlarını, yetkisiz erişim reddini, kayıt → giriş → API anahtarı, 10000 Kredi hoş geldin bakiyesini ve sipariş yaşam döngüsünü sırayla dener. |
+| (ana akış) | Açık katalog uçlarını ve `/api/v2/elements/fe`'yi, yetkisiz erişim reddini, kayıt → giriş → API anahtarı, 10000 Kredi hoş geldin bakiyesini ve sipariş yaşam döngüsünü sırayla dener. |
 
 ### `deploy/scripts/test-unit.ps1`
 Docker gerektirmeyen .NET birim test projelerini çalıştırır (Integration kategorisi hariç).
@@ -231,15 +228,6 @@ Docker gerektirmeyen .NET birim test projelerini çalıştırır (Integration ka
 |---|---|
 | `-Configuration` | Parametre: yapılandırma (varsayılan `Debug`). |
 | (ana akış) | `artifacts/dotnet` varsa onu DOTNET_ROOT yapar, Gateway, Compound, Science ve Services birim testlerini `dotnet test` ile çalıştırır. |
-
-### `deploy/scripts/apply-known-compounds.mjs`
-`web-app/src/data/known-compounds.json` içinde olup bileşik snapshot'ında olmayan her bileşik için kompakt bilim kaydı ekler.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `molecularWeight(parts)` | Atom kütleleri tablosundan molekül ağırlığını 3 ondalığa yuvarlar; bilinmeyen sembolde hata verir. |
-| `compactRecord(compound)` | Ad, formül, ağırlık ve PubChem linkiyle şema 2.0 kaydı kurar; bilinmeyen alanları null bırakır. |
-| (ana akış) | Eksik slug'ları snapshot'a ekler, dosyayı yazar ve kaç kayıt eklendiğini söyler. |
 
 ### `deploy/scripts/fix-element-photos.mjs`
 Yanıltıcı element fotoğraflarını küratörlü Commons dosyalarıyla değiştirir veya bilerek boşaltır.
@@ -262,10 +250,11 @@ Editoryal metin, medya ve dış linklerden oluşan "atlas katmanını" element v
 | `pause(ms)` | Verilen milisaniye kadar bekler. |
 | `emptyManifestEntry()` | Boş manifest kaydı (photo, structure, wikipedia = null) üretir. |
 | `cleanMetadataText(value)` | Wikimedia meta verisinden HTML etiketlerini ve `&amp;` kodunu temizler (dışa açık). |
+| `photoCreator(metadata)` | Commons dosyasının yazarını verir; Commons kimseyi adlandırmıyorsa null döner (dışa açık). |
 | `imageExtension(mime)` | MIME türünü dosya uzantısına çevirir: png, webp, aksi halde jpg (dışa açık). |
 | `writeSnapshot(path, records)` | JSON'u yalnız içerik değiştiyse geçici dosya + yeniden adlandırma ile yazar; Windows kilidine karşı 5 kez dener. |
 | `retryDelayMs(response)` | Başarısız HTTP cevabında bekleme süresini hesaplar (429'da Retry-After, en az 10 sn). |
-| `fetchWithRetry(url)` | User-Agent ve zaman aşımıyla istek atar, en çok 3 kez dener. |
+| `fetchWithRetry(url)` | User-Agent ve zaman aşımıyla istek atar, başarısızlıkta yeniden dener. |
 | `fetchJson(url)` | `fetchWithRetry` cevabını JSON olarak döndürür. |
 | `composition(formula)` | `Ca(OH)2` gibi formülü `[{symbol, count}]` listesine çevirir; iç içe parantezi destekler (dışa açık). |
 | `escapeRegExp(text)` | Metni düzenli ifadede güvenle kullanılacak hale getirir. |
@@ -274,10 +263,11 @@ Editoryal metin, medya ve dış linklerden oluşan "atlas katmanını" element v
 | `wikipediaBatchUrl(titles)` | En çok 5 başlık için Wikipedia sorgu adresini (yönlendirme, sayfa görseli, Türkçe link) kurar. |
 | `resolvedTitle(query, requestedTitle)` | Wikipedia'nın bildirdiği normalleştirme/yönlendirme adımlarını izleyip son başlığı bulur. |
 | `refreshWikipediaAndPhotos(records, manifest, photoSelections)` | Kayıtlar için Wikipedia linklerini ve element fotoğraflarını 5'erli gruplar halinde çeker, her grupta manifesti kaydeder. |
-| `refreshStructures(compounds, manifest)` | Yapı görseli olmayan bileşikler için PubChem 2D PNG'sini indirir. |
+| `refreshStructures(compounds, manifest)` | Yapı görseli olmayan ya da CID'i değişmiş bileşiklerin PubChem 2D PNG'sini indirir. |
 | `bySymbol(left, right)` | Atom listelerini sembole göre sıralamak için karşılaştırıcı. |
 | `applyAtlasLayer(record, manifest, knownEditorial)` | Bir kayda editoryal metin, medya ve linkleri yazar; bileşikte gösterim formülünün PubChem formülüyle aynı atomları içerdiğini doğrular. |
-| `refreshAtlas(fetchMedia, only, structuresOnly)` | Ana iş: verileri okur, istenirse medyayı indirir, atlas katmanını uygular ve iki snapshot'ı yazar (dışa açık; bilim kataloğu script'i de çağırır). |
+| `mergeCompoundSnapshot(previous, refreshed, known)` | Yeni kayıtları aynı slug'lı eskilerin yerine koyar, sırayı bozmaz; atlastaki bir bileşik eksikse ya da CID'i farklıysa durur (dışa açık). |
+| `refreshAtlas(fetchMedia, only, structuresOnly, refreshed)` | Ana iş: verileri okur, istenirse medyayı indirir, atlas katmanını uygular ve iki dosyayı yazar (dışa açık; `refresh-scientific-catalog.mjs` de çağırır). |
 
 ### `deploy/scripts/refresh-compound-properties.mjs`
 `compound-properties.json` dosyasını (formül, ağırlık, IUPAC adı, InChIKey, CID) PubChem'den yeniler.
@@ -296,25 +286,51 @@ Editoryal metin, medya ve dış linklerden oluşan "atlas katmanını" element v
 | (ana akış) | Tabloyu indirir, sütunları satırlarla eşler, her element için sayısal alanları, elektron dizilimini ve keşif yılını yazar. |
 
 ### `deploy/scripts/refresh-scientific-catalog.mjs`
-Açık bilim API'sinin sunduğu `scientific-elements.json` ve `scientific-compounds.json` snapshot'larını PubChem, RSC, NIST ve UniProt'tan yeniden kurar, sonra atlas katmanını uygular.
+`science-service/Data/` içindeki iki dosyayı baştan kurar: elementler PubChem, RSC ve NIST'ten gelir, sonra `apply-element-reference-data.mjs` boşlukları doldurur; bileşikleri `pubchem-compounds.mjs` kurar. En sonda atlas katmanını uygular.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `--force` | CLI bayrağı: `artifacts/science-cache/` önbelleğini yok sayıp her şeyi yeniden indirir. |
-| `download(url, name, json)` | Önbellekte varsa oradan, yoksa 3 denemeyle internetten okur; edinme tarihini kaynak bilgisi için saklar. |
-| `number(value)` | Sonlu sayıya çevirir; boş/geçersizse null döner. |
-| `rounded(n)` | Birim dönüşümündeki kayan nokta gürültüsünü 10 anlamlı basamağa yuvarlayarak temizler. |
+| `--compounds` | CLI bayrağı: yalnız bileşikleri yeniler, elementlere dokunmaz. |
+| `--force` | CLI bayrağı: indirme önbelleğini yok sayıp her şeyi yeniden indirir. |
+| `rounded(n)` | Birim dönüşümündeki kayan nokta gürültüsünü temizler. |
 | `evToKj(value)` | eV/parçacık değerini kJ/mol'e çevirir. |
 | `temperature(value)` | Kelvin değerinden `{k, c}` çifti üretir. |
 | `clean(s)` | HTML tablo hücresini düz metne çevirir. |
-| `source(id, name, url, fields)` | Kaynak kaydı kurar; tarih olarak gerçekten indirilen adresin edinme tarihini kullanır. |
 | `expandConfiguration(config, seen)` | `[Ne] 3s2` gibi soy gaz çekirdeklerini açarak tam elektron dizilimini üretir. |
 | `fact(label)` / `strictFact(label)` | RSC sayfasındaki etiketin yanındaki hücreyi metin / sayı olarak verir. |
-| `walk(items)` | PubChem kayıt ağacını düz bölüm listesine çevirir. |
-| `info(heading)` / `strings(value)` | Başlığa göre bilgi bloklarını ve içlerindeki metinleri toplar. |
-| `evidence(heading)` | Bir bölümden en çok 4 kısa ölçümü kaynak linkiyle alır. |
-| `links(heading)` | Bir bölümün en çok 4 farklı kaynağını (URL'ye göre tekilleştirerek) listeler. |
-| (ana akış) | 118 elementi ve tüm bileşikleri kurar, aspirin örneğine editoryal özet ve UniProt hedeflerini ekler, dosyaları yazar ve `refreshAtlas()` çağırır. |
+| `quote(label)` | Hücrenin metnini olduğu gibi verir; RSC `not_quoted` listesindeyse `null`. |
+| (ana akış) | 118 elementi kurup yazar, kullanılmayan referans değerlerini ekrana bildirir, bileşikleri kurdurur ve `refreshAtlas()` çağırır. |
+
+### `deploy/scripts/pubchem-compounds.mjs`
+`web-app/src/data/known-compounds.json` içindeki her bileşik için PubChem'den bir bilim kaydı kurar. PubChem aynı numara altında başka maddelere ait ifadeleri de tutar; bu yüzden bir ifade yalnız kaynağı bizim bileşiğin adını taşıyorsa alınır. Hiçbir kuralın tanımadığı bir ad script'i durdurur ve `deploy/data/pubchem-review.json` içinde elle karara bağlanır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `isCasNumber(text)` | CAS numarasının biçimini ve denetim basamağını sınar (dışa açık). |
+| `PubChemRecord` | Bir PubChem kaydını başlıklarına göre okur; yalnız kaynağı bizim bileşiği anlatan ifadeleri verir (dışa açık). |
+| `compoundRecord(compound, descriptors, view, masses, casView)` | Tek bir bileşik kaydını kurar; PubChem'deki formül bizimkiyle aynı atomları içermiyorsa durur (dışa açık). |
+| `buildCompounds()` | Gerekenleri indirir ya da önbellekten okur, bütün kayıtları döndürür; dosya yazmaz (dışa açık). |
+
+### `deploy/scripts/science-sources.mjs`
+Veri yenileyen script'lerin ortak parçası: önbellekli ve yavaş indirme, sayı çevirme, kaynak kaydı ve kaynakların lisansı. Lisanslar `deploy/data/source-licenses.json` dosyasındadır; `not_quoted` listesindeki kaynağın ifadesi kayıtlara girmez, `ghs_codes_from` listesindekinin yalnız GHS kodları girer.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `download(url, name, options)` | Önbellekte varsa oradan, yoksa internetten okur; başarısız isteği artan aralıklarla yineler. |
+| `number(value)` | Sonlu sayıya çevirir; boş/geçersizse null döner. |
+| `source(id, name, url, fields)` | Kaynak kaydını lisansıyla kurar; tarih olarak gerçekten indirilen adresin edinme tarihini kullanır. |
+| `mayQuote(name)` | Kaynağın ifadesi alınabilir mi; `not_quoted` listesindeyse hayır. |
+| `mayTakeGhsCodes(name)` | Kaynağın GHS kodları alınabilir mi; `ghs_codes_from` listesi `not_quoted` listesinden önce gelir. |
+| `nonCommercial(name)` | Kaynağın lisansı ticari kullanımı yasaklıyor mu. |
+| `credit(name)` | Alıntılanan kaynağın adı, lisansı, lisans bağlantısı ve ticari kullanım yanıtı. Lisansı dosyada olmayan kaynakta durur. |
+| `licensed(source)` | Kaynak kaydına lisansını ekler. |
+
+### `deploy/scripts/apply-element-reference-data.mjs`
+Element dosyasındaki boş alanları `deploy/data/element-reference-data.json` içindeki açık lisanslı değerlerle doldurur ve listelenen düzeltmeleri uygular. Dolu bir alanın üstüne yazmaz; farklı değeri ekrana bildirir. İki kez çalıştırmak sonucu değiştirmez.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `applyReferenceData(elements)` | Verilen element listesini yerinde tamamlar; kullanılmayan değerleri `kept` olarak döndürür (dışa açık). |
 
 ### `deploy/scripts/secret-scan.mjs`
 Çalışma ağacında sızmış anahtar ve demo şifre arayan hafif tarayıcı; JSON rapor basar.
@@ -354,22 +370,23 @@ Yerel PostgreSQL kurtarma provası: her veritabanını yedekler, geçici veritab
 | (ana akış) | Katalog, geçersiz girdi, idempotent ödeme, saga, hesaplar arası yalıtım, bileşik siparişi, satış ve eşzamanlı satış kontrollerini sırayla yapar. Sonra iptali dener: teslim edilmiş sipariş 409 (`ORDER_NOT_CANCELLABLE`), başka hesabın siparişi 404, anahtarsız istek 401 alır; ardından bir sipariş verip hemen iptal eder. Bu istek saga ile yarışır ve iki sonuç da geçerlidir: iptal kazanırsa sipariş Failed kalır, bakiye eski değerine oturur ve varlık eklenmez; saga kazanırsa yanıt 409'dur, sipariş tamamlanır, gram varlıklara eklenir ve tutar bir kez çekilir. En sonda defteri ikişer satırlık sayfalarla okur: her hareket bir kez ve en yeniden eskiye gelir, tuz siparişinin alışı ve satışı listededir, satırların toplamı bakiyeye eşittir ve uydurma imleç 400 alır. Son olarak web oturumunu dener (ADR 0009): giriş `HttpOnly`, `SameSite=Strict` iki çerez kurar ve yenileme çerezinin yolu `/api/v1/auth/session`'dır; erişim çereziyle cüzdan anahtarsız açılır; çerezle başka siteden ya da kaynağı belirsiz gelen POST 403 alır; yenileme iki çerezi de değiştirir; çıkış 204 döner ve sonrasında erişim çerezi gateway'de, yenileme çerezi identity'de 401 alır. |
 
 ### `deploy/scripts/test-platform.mjs`
-Her servisin health/info uçlarını, derlenmiş SPA sayfalarını ve gateway üzerinden iki rotayı kontrol eder.
+Her servisin health/info uçlarını, derlenmiş SPA sayfalarını ve gateway üzerinden üç rotayı kontrol eder.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `check(name, run)` | Bir kontrolü çalıştırır, sonucu kaydeder; hata fırlatmaz, bütün kontroller çalışır. |
 | `request(url, options)` | 15 sn içinde HTTP 200 dönmesini şart koşan istek atar. |
 | `json(url, options)` | `request` cevabını JSON olarak döndürür. |
-| (ana akış) | 9 servis portunu, 7 web sayfasını ve varlık dosyalarını, ticker ve stok rotalarını dener; JSON özet basar. |
+| (ana akış) | Servis portlarını, web sayfalarını ve varlık dosyalarını, sonra bilim API'si, ticker ve stok rotalarını dener; JSON özet basar. |
 
 ### `deploy/scripts/test-scientific-api.mjs`
-Açık bilim API'si (v2) için sözleşme kontrolü.
+Açık bilim API'sinin (v2) canlı sözleşme kontrolü; gateway'e, atlasa ya da tek başına science-service'e karşı çalışır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
+| `send(path, options)` | İstek atar; 429 gelirse `Retry-After` kadar bekleyip yeniden dener. |
 | `check(path, status, headers)` | GET atar ve HTTP kodunu doğrular. |
-| (ana akış) | Demir verisi, alan seçimi, sayfalama, 400/404, ETag 304, açık CORS, gzip, aspirin kaydı, v1 uyumu ve özel rotaların yalıtımını kontrol eder. |
+| (ana akış) | Bilinen değerleri, alan seçimini, listeleri (filtre, sıralama, aralık, sayfa, CSV), karşılaştırma ve arama uçlarını, formül ve denklem araçlarını, hataları, ETag/304, HEAD, CORS ve gzip'i dener. Gateway önündeyse v1 uyumunu ve özel rotaların kapalı olduğunu da dener. |
 
 ### `deploy/scripts/write-media-inventory.mjs`
 `docs/ELEMENT-MEDIA-INVENTORY.md` raporunu (element başına fotoğraf/şema, lisans, inceleme durumu) yeniden üretir.
@@ -380,11 +397,11 @@ Açık bilim API'si (v2) için sözleşme kontrolü.
 | (ana akış) | Fotoğraf yolunun güvenli ve dosyanın dolu olduğunu kontrol eder, tabloyu ve özet satırını yazar. |
 
 ### `scripts/lint.ps1`
-Hızlı statik kapı: web ESLint + sipariş servisi TypeScript derlemesi.
+Hızlı statik kapı: web ESLint + sipariş servisinin tür denetimi (testler dahil).
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| (ana akış) | `npm --prefix web-app run lint` ve `npm --prefix order-service run build` çalıştırır; hata varsa aynı kodla çıkar. |
+| (ana akış) | `npm --prefix web-app run lint` ve `npm --prefix order-service run check` çalıştırır; hata varsa aynı kodla çıkar. |
 
 ### `scripts/present.ps1`
 `deploy/scripts/present-platform.ps1` kısa yolu; bütün argümanları aynen geçirir.
@@ -416,7 +433,7 @@ Değişen yollara göre çalışan Multibranch pipeline (Windows ajan, `bat`).
 | `changedFiles()` | PR hedef dalına (yoksa HEAD~1'e) göre değişen dosyaları bulur; bulamazsa `FORCE_ALL` döndürür. |
 | `touchesAny(files, prefixes...)` | Değişen bir dosya verilen öneklerden biriyle başlıyor mu söyler (`FORCE_ALL`'da hep evet). |
 | `isDocsOnly(files)` | Değişiklik yalnız belge mi (docs/, .md, TODO, LICENSE) söyler. |
-| (aşamalar) | Detect paths → RUN_* bayraklarını kurar; order-service, web-app, dotnet unit, wallet-service, inventory-service, Playwright smoke ve isteğe bağlı compose sağlık kontrolü aşamaları bu bayraklarla açılır. |
+| (aşamalar) | `Detect paths` değişen yollardan `RUN_*` bayraklarını kurar (`science-service/Data/` web'i, `science-service/` .NET ve Playwright aşamalarını da açar); order-service, web-app, dotnet unit, wallet-service, inventory-service, Playwright smoke ve isteğe bağlı compose sağlık kontrolü aşamaları bu bayraklarla açılır. |
 
 ### `.github/workflows/ci.yml`
 PR'larda ve `main` push'larında çalışan GitHub Actions hattı; birleştirme kapısı. Her iş yalnız okuduğu yollar değişince çalışır.
@@ -426,8 +443,9 @@ PR'larda ve `main` push'larında çalışan GitHub Actions hattı; birleştirme 
 | `changes` | Değişen yolları bulur (PR'da hedef dala, push'ta önceki commit'e göre; bulamazsa `FORCE_ALL`) ve `changed-paths.sh` çıktısını diğer işlere verir. |
 | `web`, `order` | web-app için lint + test + build; order-service için check + test + build. |
 | `dotnet`, `java` | `test-unit.ps1`'deki dört .NET test projesi; değişen Java servisi için `mvn -B -q test`. |
-| `integration`, `e2e` | Testcontainers entegrasyon testleri; science-service'e karşı Playwright `test:e2e`. |
-| `images` | Girdisi değişen her servis için `docker compose build <servis>` (sunucuda `server-up.sh`'in yaptığı derleme). |
+| `integration` | order-service'i derler, sonra `Element.Services.IntegrationTests` ve `Element.Compound.Tests`'in Docker isteyen testleri. |
+| `e2e` | science-service'e karşı Playwright `test:e2e`. |
+| `images` | Girdisi değişen her servis için `docker compose build <servis>` (sunucuda `server-up.sh`'in yaptığı derleme). science-service imajını ayrıca başlatır ve `test-scientific-api.mjs` ile dener. |
 | `result` | `CI result` kontrolü: çalışan işlerden biri kırmızıysa kırmızı olur; `main` için zorunlu tutulacak tek kontrol. |
 
 ### `.github/scripts/changed-paths.sh`
@@ -438,25 +456,35 @@ Değişen yollardan hangi CI işlerinin gerektiğini çıkarır.
 | `touches(prefixes...)` | Değişen bir yol verilen öneklerden biriyle başlıyor mu söyler (`FORCE_ALL`'da hep evet). |
 | `flag(command...)` | Komut başarılıysa `true`, değilse `false` yazar. |
 | `add_image(service, compose, prefixes...)` | Girdileri değişen imajı `images` listesine ekler. |
-| (ana akış) | `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
+| (ana akış) | Yolları işlerin gerçekten okuduğu dosyalara göre eşler (ör. `docs/kilavuz/` ve iki bilim dosyası web'i, `web-app/public/openapi.json` .NET testlerini açar); `web`, `order`, `dotnet`, `integration`, `e2e` bayraklarını ve `java`, `images` JSON listelerini `GITHUB_OUTPUT` biçiminde yazar. |
 
 ### `docker-compose.yml`
-Tam yerel platform: postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, gateway ve web-app servisleri; volume'lar identity_keys, postgres_data, redis_data, rabbitmq4_data (RabbitMQ 3'ten 4.4'e geçişte yeni adla açıldı; eski `rabbitmq_data` geri dönüş için yerinde kalır, bkz. `docs/runbooks/RABBITMQ-4.md`). Ortak ayarlar iki YAML çapasında: `x-base` (`restart: unless-stopped`, `element-network`, 3×10 MB log döndürme) ve uygulama servisleri için `x-app` (`x-base` + `init: true`). Altyapı ve iç servis portları `127.0.0.1`'e bağlı; gateway `5000` ve web `WEB_HOST_PORT` dışarıya açık. Postgres ve RabbitMQ'ya temiz kapanış için 30 sn `stop_grace_period` verilir; Postgres sağlık kontrolü `pg_isready -h 127.0.0.1` (ilk init'teki geçici sunucuyu hazır saymaz), RabbitMQ'nunki `check_port_connectivity` (AMQP dinleyicisi açık mı) kullanır. RabbitMQ sabit `hostname: rabbitmq` ile çalışır ki yeniden oluşturmada kalıcı kuyruklar kaybolmasın. `ASPNETCORE_ENVIRONMENT` / `NODE_ENV` env dosyasından ezilebilir. Shipment servisine `INTERNAL_API_KEY` verilir (takip/arama/getir uçları ister); order artık Redis kullanmaz. Identity'ye, iptal edilen API anahtarını gateway'in kaydında işaretlemesi için `RedisConnection` verilir ve Redis'e `service_started` koşuluyla bağlanır (Redis yokken de açılır, bkz. ADR 0007). Identity'ye hesap silme duyurusu için `RabbitMQ__*` ayarları verilir ve RabbitMQ'ya `service_started` koşuluyla bağlanır (`service_healthy` değil): broker açılırken ya da kapalıyken de identity ayağa kalkmalıdır, duyurular outbox'ta bekler.
+Tam yerel platform. Ortak ayarlar iki YAML çapasındadır: `x-base` (`restart: unless-stopped`, ağ, 3×10 MB log) ve uygulama servisleri için `x-app` (`x-base` + `init: true` + bellek ve işlemci sınırı).
+
+| Konu | Nasıl |
+|---|---|
+| Portlar | Gateway ve web dahil hepsi yalnız `127.0.0.1`'e bağlıdır; ağdaki başka bir makine bağlanamaz. Dışarıya açmak public yığının işidir. |
+| Postgres bağlantıları | Sunucuda servislere 97 bağlantı kalır. Paylaşım: catalog 30, identity 20, shipment 10, compound 5; order, wallet ve inventory'de kütüphane varsayılanı olan 10. Bir servisin ikinci kopyası kendi payını ister. |
+| science-service | Veritabanı, broker ve sır almaz; verisi imajın içindedir. İstek sınırı kapalıdır, sınırı gateway koyar. |
+| identity-service | RabbitMQ ve Redis'in yalnız "başladı" olmasını bekler. Broker kapalıyken de açılır (hesap silme duyurusu outbox'ta bekler), Redis kapalıyken de (ADR 0007). |
+| Sağlık kontrolü | Postgres `pg_isready -h 127.0.0.1` ile yoklanır, ilk kurulumdaki geçici sunucu hazır sayılmaz. RabbitMQ'da AMQP portuna bakılır. |
+| Temiz kapanış | Postgres ve RabbitMQ'ya 30 sn verilir. |
+| RabbitMQ verisi | `hostname: rabbitmq` sabittir, yoksa yeniden oluşturmada kalıcı kuyruklar kaybolur. Volume adı 4.4 ile `rabbitmq4_data` oldu; eskisi geri dönüş için durur (`docs/runbooks/RABBITMQ-4.md`). |
 
 ### `docker-compose.public.yml`
 Public overlay: bütün host portlarını kapatır, Production ayarlarını ve zorunlu sırları (`${VAR:?}`; `INTERNAL_API_KEY` shipment'a da verilir) ister, wallet'a `ELEMENT_ENV` geçirir (zayıf sır korumasının prod'u tanıması için), yalnız Caddy'yi (80/443 veya CADDY_HTTP_PORT/CADDY_HTTPS_PORT) yayınlar. Caddy web-app ve gateway'in yalnız "başladı" olmasını bekler, log'ları 3×10 MB ile döner; volume'lar caddy_data, caddy_config.
 
 ### `docker-compose.science.yml`
-Yalnız `science-service` imajını salt-okunur dosya sistemiyle 127.0.0.1:5080'de çalıştıran bağımsız atlas yığını (`restart: unless-stopped`, 3×10 MB log döndürme).
+Bağımsız atlas: web uygulamasını da içeren `science-service` imajını salt-okunur dosya sistemiyle 127.0.0.1:5080'de çalıştırır. Veritabanı, broker ve sır istemez.
 
 ### `docker-compose.jenkins.yml`
 Yerel Jenkins LTS kontrolcüsü (8085 arayüz, 50000 ajan portu, `element-jenkins-home` volume'u).
 
 ### `deploy/Caddyfile.elements-api`
-Compose içindeki Caddy ayarı: HSTS dahil güvenlik başlıkları, inline script'e izin vermeyen CSP (`form-action 'self'`; stil için `'unsafe-inline'` kalır), 1 MB gövde sınırı, `/api*` ve `/swagger*` → gateway, geri kalan her şey → web-app.
+Compose içindeki Caddy ayarı: HSTS dahil güvenlik başlıkları, inline script'e izin vermeyen CSP (`form-action 'self'`; stil için `'unsafe-inline'` kalır), 1 MB gövde sınırı, `/api*` ve `/swagger*` → gateway, geri kalan her şey → web-app. Arkadaki geçit ya da site kapalıysa Caddy'nin kendi yanıtı da açıklar: `/api*` için problem gövdesi, site için Türkçe bir cümle, ikisinde de `Retry-After: 5` (`handle_errors`). Güvenlik başlıkları bir parçada (`security_headers`) durur ve iki yerde kullanılır, çünkü Caddy onları hata yanıtına kendiliğinden eklemez.
 
 ### `deploy/Caddyfile.elements-api.example`
-Caddy'nin konteyner yerine host üzerinde çalıştığı eski düzen için örnek (gateway 127.0.0.1:5000, web 127.0.0.1:3000).
+Caddy'nin konteyner yerine host üzerinde çalıştığı düzen için örnek (gateway 127.0.0.1:5000, web 127.0.0.1:6241).
 
 ### `docker/Dockerfile.postgres`
 `postgres:16-alpine` imajına `init-scripts/` klasörünü gömen Postgres imajı.
@@ -485,208 +513,109 @@ Docker klasörünün, ortam değişkenlerinin, portların ve sık sorunların T�
 ### `deploy/tests/public-env-matrix.test.mjs`
 Fonksiyon içermeyen test dosyası: public şablonların port, proje adı ve sır kurallarını ve `present-public.ps1` ile uyumunu doğrular.
 
+### `deploy/tests/caddy-outage.test.mjs`
+Gerçek bir Caddy'yi yayındaki ayarla ve arkasında kimse olmadan açar; geçit ya da site kapalıyken ne yanıt verdiğini doğrular. Docker yoksa atlanır.
+
 ### `deploy/tests/Element.Services.IntegrationTests/Element.Services.IntegrationTests.csproj`
-Entegrasyon test projesi: xUnit, Testcontainers (Postgres, Redis, RabbitMQ), MassTransit ve gateway/catalog/identity/shipment proje referansları.
+Entegrasyon test projesi: xUnit, Testcontainers (Postgres, Redis, RabbitMQ), MassTransit ve gateway, catalog, identity, shipment, notification servislerinin proje referansları. Testlerin adları denetlenen davranışı söyler; aşağıda her dosyanın neyi kanıtladığı yazar.
 
 ### `deploy/tests/Element.Services.IntegrationTests/Properties/AssemblyInfo.cs`
-Testlerin paralel çalışmasını kapatan tek satırlık assembly ayarı.
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/BufferingLogger.cs`
-Testcontainers'ın yazdığı satırları (docker derleme çıktısı dahil) bellekte tutan `ILogger`; `dotnet test` bu çıktıyı kendiliğinden göstermediği için fixture son satırları hata mesajına ekler.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `BeginScope(state)` | Kapsam tutmaz, boş döner. |
-| `IsEnabled(logLevel)` | Her düzeyi açık sayar; derleme çıktısı trace düzeyinde gelir. |
-| `Log(logLevel, eventId, state, exception, formatter)` | Biçimlenmiş satırı (varsa istisna metniyle) saklar; 400 satırı aşınca en eskileri atar. |
-| `Tail(count)` | Saklanan son `count` satırı eskiden yeniye, satır satır döner. |
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/InboxConcurrencyAssert.cs`
-Bir servisin MassTransit inbox satırında PostgreSQL'in gerçekten değiştirdiği bir eşzamanlılık belirteci olduğunu denetleyen test yardımcısı. Inbox mesajı bir işlemde kaydeder, sonraki işlemde satırı yeniden okur; Entity Framework ise elindeki izlenen kopyayı geri verir. Çalışan bir belirteç yokken araya giren yeniden teslim fark edilmiyor, iki teslim de tüketiciyi çalıştırıyor ve her yanıt iki kez gidiyordu.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `RejectsTheStaleCopyAsync<TContext>(services)` | İki ayrı bağlamla bu sırayı oynatır (ilk teslim satırı ekler, yeniden teslim "işlendi" yapar, ilk teslim yazmaya devam eder) ve son yazmanın `DbUpdateConcurrencyException` vermesini bekler. |
+Testlerin paralel çalışmasını kapatan tek satırlık ayar.
 
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IntegrationTestContainers.cs`
-Test sınıfı başına geçici Postgres, Redis ve RabbitMQ konteynerlerini açan xUnit fixture'ı. Postgres ve RabbitMQ ayrıca sınıfa özel bir Docker ağına katılır; konteynerde çalışan servis (wallet-service) onlara compose'taki adlarıyla (`postgres`, `rabbitmq`) ulaşır.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `Network` | Postgres, RabbitMQ ve testin açtığı servis konteynerlerinin ortak Docker ağı. |
-| `InitializeAsync()` | Konteynerleri başlatır ve testlerin kullandığı veritabanlarını (wallet'ınki dahil) oluşturur. |
-| `EnsureDatabasesExistAsync(databases)` | Veritabanlarını oluşturur; zaten varsa sessizce geçer. |
-| `DisposeAsync()` | Konteynerleri ve ağı durdurup siler. |
-| `RedisConnection` / `RabbitHost` / `RabbitPort` | Test makinesinden erişilen Redis bağlantı metni ve RabbitMQ adres/port bilgisi. |
+Test sınıfı başına compose'takiyle aynı imajlardan geçici Postgres, Redis ve RabbitMQ açar, servis veritabanlarını oluşturur, iş bitince siler. Postgres ve RabbitMQ ayrıca ortak bir Docker ağındadır; konteynerde çalışan bir servis onlara `postgres` ve `rabbitmq` adıyla ulaşır.
 
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IntegrationTestSettings.cs`
-Test edilen servisleri konteynerlere bağlayan ortak ayar yardımcıları.
+Test edilen .NET servisini konteynerlerin Postgres ve RabbitMQ adreslerine bağlayan ayarlar.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `BuildPostgresConnection(containers, database)` | Ortak Postgres konteynerinde istenen veritabanı için bağlantı metni üretir. |
-| `RabbitMqSettings(containers)` | Bir .NET servisini RabbitMQ konteynerine bağlayan host ayarlarını döndürür. |
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/OrderApiModels.cs`
-Yalnız kayıt (record) tipleri: `CreateOrderRequest` (sipariş isteği) ve `OrderApiResponse` (testlerin okuduğu sipariş alanları).
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/IdentityApp.cs`
+Konteynerlere bağlı identity-service: kayıt, giriş ve yenileme kısayolları, veritabanına ikinci bir bağlantı (kilit tutup iki isteği üst üste getirmek için) ve gateway'in Redis'te okuduğu oturum işareti.
 
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/OrderNodeTestHost.cs`
-Node sipariş servisini test konteynerlerine bağlı ayrı bir süreç olarak çalıştırır (`order-service` önceden derlenmiş olmalı).
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `StartAsync(containers, catalogBaseUrl)` | `node dist/index.js`'i boş bir portta ortam değişkenleriyle başlatır ve `/health` cevap verene kadar bekler. |
-| `CreateClient()` | İç API anahtarı eklenmiş HttpClient döndürür. |
-| `CaptureOutput(sender, args)` | Servis çıktısının son 100 satırını hata mesajı için saklar. |
-| `WaitForHealthyAsync()` | 30 sn içinde sağlıklı olmasını bekler; süreç erken ölürse çıktısıyla birlikte hata verir. |
-| `GetFreePort()` | İşletim sisteminden boş bir loopback portu alır. |
-| `FindRepoRoot()` | Test dosyalarından yukarı çıkarak `order-service` klasörünü içeren depo kökünü bulur (wallet fixture'ı da Dockerfile'ı bununla bulur). |
-| `DisposeAsync()` | Node süreç ağacını öldürür. |
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/ProblemAssert.cs`
-Bir hata yanıtının bütün servislerin söz verdiği tek biçimde (`application/problem+json`) olduğunu denetleyen test yardımcısı.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `IsProblemAsync(response, expectedStatus)` | Durum kodunu, içerik türünü ve gövdedeki `status` ile `title` alanlarını denetler; gövdeyi döner. |
-| `IsProblemWithLegacyMemberAsync(response, expectedStatus, legacyMember)` | Aynı denetimi yapar ve `detail` içindeki cümlenin eski alanda da (`message` ya da `error`) durduğunu doğrular. |
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/SagaEventPublisher.cs`
-Testin, çalışmayan bir servisin yerine MassTransit uyumlu olay yayınlamasını sağlar.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `PublishAsync(containers, typeName, message)` | Mesajı MassTransit zarfına koyup olay tipinin fanout exchange'ine yayınlar. |
-| `PublishStockReservedAsync(containers, orderId)` | Bir sipariş için "stok ayrıldı" olayını yayınlar (inventory'nin yerine). |
-| `PublishPaymentProcessedAsync(containers, orderId)` | Bir sipariş için "ödeme tamamlandı" olayını yayınlar (wallet'ın yerine). |
-
-### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/TestHttpBridge.cs`
-Bellek içi test sunucusunu gerçek bir loopback portuna açar ki ayrı çalışan Node servisi ona ulaşabilsin.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `StartAsync(client)` | Gelen her GET isteğini verilen test istemcisine aktaran küçük bir web uygulaması başlatır. |
-| `BaseUrl` | Köprünün dinlediği adres. |
-| `DisposeAsync()` | Köprüyü kapatır. |
+Node order-service'i konteynerlere bağlı ayrı bir süreç olarak boş bir portta başlatır, `/health` cevap verene kadar bekler ve test bitince kapatır. `order-service` önceden derlenmiş olmalıdır.
 
 ### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/WalletServiceContainers.cs`
-Gerçek Java wallet-service'i `wallet-service/Dockerfile`'dan derleyip ortak Postgres/RabbitMQ ağında çalıştıran xUnit fixture'ı. Yanında sabit alış fiyatı (gram başına 100) dönen küçük bir nginx catalog taklidi açılır ki masaya satış fiyatı bulabilsin. İmaj `element-wallet-service-it` adıyla bilerek silinmez: sonraki derleme Docker katman önbelleğinden hızlı geçer (compose'un `element-wallet-service` imajına dokunulmaz). İlk çalıştırma Maven bağımlılıklarını indirdiği için birkaç dakika sürer. Testcontainers bağlamdaki dosyaları 1970 tarihiyle gönderdiği için Dockerfile derlemeden önce dosya zamanlarını yeniler; yoksa jar `schema.sql`'siz çıkar ve cüzdan tabloları oluşmaz.
+Java wallet-service'i `wallet-service/Dockerfile`'dan derleyip ortak ağda çalıştırır; yanında sabit alış fiyatı dönen küçük bir catalog taklidi açar. `element-wallet-service-it` imajı bilerek silinmez, sonraki derleme önbellekten hızlı geçer. İlk çalıştırma Maven bağımlılıklarını indirdiği için birkaç dakika sürer.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `WelcomeGrant` | Servise `WALLET_WELCOME_GRANT` olarak verilen hoş geldin Kredisi (10000). |
-| `Infrastructure` | Ortak Postgres, Redis ve RabbitMQ fixture'ı (`element_wallet_db` diğer veritabanlarıyla birlikte oluşur). |
-| `InitializeAsync()` | Altyapı açılırken imajı derler, sonra catalog taklidini ve wallet'ı başlatıp `/health` 200 dönene kadar (en çok 2 dk) bekler. |
-| `BuildWalletImageAsync()` | İmajı derler. Derleme imaj üretmezse Testcontainers yalnız "has not been created" der; bu fonksiyon hataya docker derleme çıktısının son 80 satırını ekler (`BufferingLogger`), Maven ya da kayıt defteri hatası orada görünür. |
-| `CreateClient(userId)` | Gateway gibi `INTERNAL_API_KEY` ve `X-User-Id` başlıklarını ekleyen HttpClient döndürür. |
-| `DisposeAsync()` | Konteynerleri siler; imaj önbellek için kalır. |
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/SagaEventPublisher.cs`
+Çalışmayan bir servisin yerine MassTransit zarfıyla olay yayınlar ve bir kuyruktan sıradaki mesajı alır.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/BrokerSpy.cs`
+Bir .NET servisinin yayınladığı olayı Java ve Node tüketicilerinin aldığı haliyle yakalar; aynı mesajı verilen kimlikle yeniden göndererek brokerın tekrar teslimini oynar.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/InboxConcurrencyAssert.cs`
+Bir servisin inbox satırında çalışan bir eşzamanlılık belirteci olduğunu denetler: yeniden teslim araya girerse ilk teslimin son yazması `DbUpdateConcurrencyException` vermelidir. Belirteç yokken iki teslim de tüketiciyi çalıştırır.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/ProblemAssert.cs`
+Hata yanıtının bütün servislerin söz verdiği biçimde (`application/problem+json`, `status`, `title`) olduğunu denetler.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/OrderApiModels.cs`
+Testlerin kullandığı sipariş isteği ve yanıtı kayıtları.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/TestHttpBridge.cs`
+Bellek içi test sunucusunu gerçek bir porta açar; ayrı süreçteki Node servisi catalog'a böyle ulaşır.
+
+### `deploy/tests/Element.Services.IntegrationTests/Infrastructure/BufferingLogger.cs`
+Testcontainers'ın yazdıklarını (docker derleme çıktısı dahil) bellekte tutar; bir imaj derlenemezse son satırlar hata mesajına eklenir.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogConcurrencyIntegrationTests.cs`
+Üst üste binen fiyat adımları, satışlar ve stok kopyaları hiçbir güncellemeyi kaybetmez ve kilitlenmez; yarıda kalan bir tüketici iz bırakmaz; aynı anda gelen kalabalık veritabanına en çok birkaç sorguya mal olur.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogDatabaseRulesIntegrationTests.cs`
+Fiyat ve stok kuralını bozan satırı veritabanının kendisi reddeder; kuralları ekleyen migration bozuk satırlı bir veritabanında da çalışır.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogHttpContractIntegrationTests.cs`
+catalog-service v1 yanıtlarının metnini sabitler: alan adları ve sırası, ondalıklar, varsayılanlar, durum kodları, önbellek başlıkları. Burada kırmızı bir test, bir istemcinin fark edeceği bir değişiklik demektir.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogOutboxIntegrationTests.cs`
+Fiyat değişikliği ile olayı birlikte yazılır ya da birlikte geri alınır; yeniden teslim edilen satış fiyatı bir kez oynatır.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogPriceStreamIntegrationTests.cs`
+Bir simülatör adımı bütün fiyatlarla tek olaydır; yazılan fiyat açık canlı akışa ulaşır; dolu kopya yeni bağlantıya 503 ve `Retry-After` döner.
+
+### `deploy/tests/Element.Services.IntegrationTests/CatalogStockCopyIntegrationTests.cs`
+inventory'nin duyurduğu stok element satırına ve ticker'a ulaşır; geç gelen eski değer bir şey değiştirmez; açılışta okunan raf kalan elementleri doldurur.
 
 ### `deploy/tests/Element.Services.IntegrationTests/GatewayApiKeyIntegrationTests.cs`
-Gateway + gerçek identity + Redis: açık rotalar anonim kalır, korumalı rotalar geçerli X-API-Key ister; gateway anahtarı identity'ye bir kez sorup Redis'te hatırlar, iptal edilen anahtar ilk istekte reddedilir (ADR 0007).
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `ElementsRoute_AllowsAnonymousGet()` | Anahtarsız element isteğinin 401 almadığını doğrular. |
-| `HistoryRoute_Returns401_WithoutApiKey()` | Fiyat geçmişinin anahtarsız 401 döndüğünü doğrular. |
-| `ElementsRoute_PassesApiKeyValidation_WithValidKey()` | Geçerli anahtarın gateway doğrulamasından geçtiğini doğrular. |
-| `ValidKey_IsAskedAboutOnce_AndRefusedOnTheNextRequestAfterItIsRevoked()` | Aynı anahtarla üç istekte identity'ye bir kez sorulduğunu; anahtar API'den iptal edilince bir sonraki isteğin identity'ye sorulmadan 401 aldığını ve hesabın diğer anahtarının çalışmaya devam ettiğini doğrular. |
-| `PasswordChange_RefusesEveryKeyOfTheAccountAtOnce_AndNobodyElses()` | Şifre değişince hesabın hatırlanan iki anahtarının da ilk istekte 401 aldığını, başka hesabın anahtarının etkilenmediğini doğrular. |
-| `DeletedAccount_ItsKeyIsRefusedAtOnce()` | Hesap silinince gateway'in hatırladığı anahtarın ilk istekte 401 aldığını doğrular (ADR 0006 buna dayanır). |
-| `RememberedKey_KeepsWorkingWhileIdentityIsDown_AndAKeyNotSeenBeforeGets503()` | identity'ye ulaşılamazken hatırlanan anahtarın kabul edildiğini, daha önce görülmemiş geçerli bir anahtarın 503 aldığını doğrular. |
-| `UnknownKey_Is401EveryTime_AndIsNotRemembered()` | Tanınmayan anahtarın her istekte identity'ye sorulup 401 aldığını, yani olumsuz cevabın hatırlanmadığını doğrular. |
-| `AssertPassesTheKeyCheckAsync(gateway, rawKey)` | Anahtarın kabul edildiğini, isteğin çalışmayan catalog'a kadar gidip 502 almasından anlar; 401, 400, 429 ve 503 gateway'in anahtar kontrolünden gelen cevaplardır. |
-| `SendAsync(gateway, rawKey)` | Korumalı fiyat geçmişi yoluna anahtarla istek atar. |
-| `RegisterAsync(identity)` / `IssueKeyAsync(identity, account)` | Hesap açıp oturum açar; hesap için API anahtarı üretip ham anahtarı ve kimliğini döner. |
-| `CreateApiKeyAsync()` | Kullanıcı açıp API anahtarı üretir. |
-| `CreateIdentityFactory()` | Konteynerlere bağlı identity test sunucusunu kurar; gateway ile aynı Redis'e bağlanır. |
-| `CreateGatewayFactory(identityBase)` / `CreateGatewayFactory(link)` | Redis konteynerine bağlı gateway test sunucusunu kurar; ikincisi anahtarları testin identity sunucusuna sorar. |
-| `IdentityLink` (sınıf) | Gateway'in identity bağlantısı: test sunucusunun istemcisini verir, geçen anahtar doğrulamalarını sayar (`Validations`) ve identity kesintisini oynamak için kapatılabilir (`Down`). |
+Gateway, gerçek identity ve Redis birlikte: açık rotalar anahtarsız çalışır; anahtar identity'ye bir kez sorulur; iptal edilen, şifresi değişen ya da silinen hesabın anahtarı sonraki istekte reddedilir; identity kapalıyken hatırlanan anahtar çalışır (ADR 0007).
 
 ### `deploy/tests/Element.Services.IntegrationTests/WebSessionIntegrationTests.cs`
-Web oturumu (ADR 0009) gerçek PostgreSQL ve Redis üzerinde: identity tek başına, saati ileri alınabilir (`ShiftedClock`), ve gerçek gateway önünde. Testlerin adları denetlenen davranışı söyler (giriş çerezleri, yenileme ve 10 saniyelik tolerans, geç gelen eski token'ın oturumu kapatması, 14 ve 90 günlük sınır, çıkış, yeni şifre, 21. giriş, gateway üzerinden çerezle korumalı rotalar, çıkış ve silmenin gateway'de hemen etkisi, başka siteden gelen değişikliğin 403'ü, tarayıcısız betiğin gövdedeki token'la çalışması).
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `SetCookies(response)` | Yanıtın `Set-Cookie` satırlarını döner. |
-| `RegisterAsync(identity)` | Yeni bir hesap açar ve e-postasını döner. |
-| `SignInAsync(identity, email)` | identity'ye doğrudan giriş yapıp çerezleriyle bir `Browser` döner. |
-| `SignInThroughGatewayAsync(...)` | Aynı girişi gateway üzerinden yapar; gateway identity'ye süreç içinde (`InProcessIdentity`) ulaşır. |
-| `ScalarAsync<T>(sql, id)` | `UserSessions` tablosundan tek bir değer okur (satır kaldı mı, ne zaman yenilendi). |
-| `InProcessIdentity` (sınıf) | Gateway'in YARP ve HTTP istemcilerini süreç içindeki identity'ye bağlar. |
-| `ShiftedClock` (sınıf) | Gerçek saatin ileri alınabilen hâli; 14 ve 90 günlük sınırları ve 10 saniyelik toleransı beklemeden sınar. |
-| `Browser` (sınıf) | Çerez kavanozu: yanıtların çerezlerini yolu ve silinmesiyle saklar, isteğe yalnız yolu tutan çerezleri koyar; GET dışındaki isteklere tarayıcı gibi sayfanın `Origin`'ini ekler; `Copy` aynı çerezlerin ikinci bir sahibini (başka sekme ya da çerezleri kopyalayan biri) taklit eder, `PostFromAsync` isteği verilen kökenden (null ise `Origin`'siz) gönderir. |
+Web oturumu (ADR 0009): giriş iki `httpOnly` çerez kurar, yenileme token'ı değiştirir, geri gelen eski token oturumu kapatır; çıkış, yeni şifre ve hesap silme oturumu bitirir. Aynı kurallar gateway önünde de denenir; başka siteden gelen istek reddedilir.
 
 ### `deploy/tests/Element.Services.IntegrationTests/IdentityServiceIntegrationTests.cs`
-Identity servisinin gerçek veritabanında kayıt → giriş → anahtar → iç doğrulama ve webhook CRUD akışı.
+Kayıt → giriş → API anahtarı → iç doğrulama akışı ve webhook abonelikleri.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `CreateFactory()` | Konteynerlere bağlı identity test sunucusunu kurar. |
-| `Register_Login_GenerateKey_ValidateKey_Succeeds()` | Anahtar biçimini (`ele_live_` + 32), iç doğrulama sonucunu ve webhook ekle/listele/sil akışını kontrol eder; silinmiş webhook'u tekrar silmenin 404, tek etiketli (konteyner içi) host'un 400 döndüğünü, 11 eşzamanlı kayıtta tam 10'unun kabul edilip birinin 409 aldığını, iç webhook listesinin yanlış anahtarla 401 verip doğru anahtarla 10 kayıt döndürdüğünü doğrular. |
+### `deploy/tests/Element.Services.IntegrationTests/IdentityConcurrencyIntegrationTests.cs`
+Hesap sınırları aynı anda gelen isteklerde de tutar: beş yanlış şifre, yirmi oturum, adres başına tek hesap; yeni şifre ya da silme ile çakışan giriş açık oturum bırakmaz.
+
+### `deploy/tests/Element.Services.IntegrationTests/IdentityDatabaseIntegrationTests.cs`
+Identity veritabanı domain'in yazmayacağı satırı reddeder; son migration'dan önceki bir veritabanı yerinde yükselir ve anahtarları ile oturumları çalışmaya devam eder.
+
+### `deploy/tests/Element.Services.IntegrationTests/IdentitySecurityIntegrationTests.cs`
+Yanıt ve log satırları sır sızdırmaz, bilinmeyen adres bilinen gibi cevap alır; Redis yokken biten oturum, Redis dönünce işaretlenir.
+
+### `deploy/tests/Element.Services.IntegrationTests/IdentityAccountErasureIntegrationTests.cs`
+Hesap silme ve `UserDeletedEvent` tek yazımdır; olay gecikmeden sonra bir kez daha duyurulur; gerçek order ve shipment servisleri hesabın satırlarını siler (ADR 0006).
 
 ### `deploy/tests/Element.Services.IntegrationTests/LearningIntegrationTests.cs`
-Hesap özellikleri: öğrenme ilerlemesi, kilitleme, şifre değiştirme/sıfırlama, e-posta doğrulama, dışa aktarma, hesap silme, anahtar sınırı ve iptal edilmiş anahtar geçmişinin sınırı.
+Öğrenme ilerlemesi cihazlar arasında birleşir; şifre değiştirme, e-posta bağlantıları, dışa aktarma, hesap silme ve anahtar sınırı.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `Factory(mailer)` | Identity test sunucusunu kurar; verilirse gerçek e-posta göndericisinin yerine test göndericisini koyar. |
-| `Register(client)` | Yeni öğrenci hesabı açıp giriş yapar, e-posta ve JWT döndürür. |
-| `Concurrent_devices_merge_progress_and_other_accounts_cannot_read_it()` | İki cihazın eşzamanlı kaydının birleştiğini ve başka hesabın göremediğini doğrular. |
-| `Repeated_wrong_passwords_lock_the_account()` | 4 yanlış şifrenin 401, 5.'sinin hesabı kilitleyip 429 aldığını ve sonra doğru şifrenin de 429 aldığını doğrular. |
-| `Password_confirmed_actions_share_the_login_lockout()` | Hesap silme ve şifre değiştirmedeki yanlış şifrelerin giriş kilidini paylaştığını (4 hatadan sonra 429) doğrular. |
-| `Password_change_revokes_old_sessions_and_all_device_keys()` | Şifre değişince eski oturumun ve bütün API anahtarlarının iptal olduğunu doğrular. |
-| `Mail_links_verify_email_and_reset_password_only_once()` | E-posta doğrulamayı, sıfırlama linkinin tek kullanımlık olduğunu ve pencere içindeki ikinci sıfırlama isteğinin aynı cevabı (202) verip yeni e-posta göndermediğini doğrular. |
-| `Export_excludes_secrets_and_deletion_closes_account_and_learning()` | Dışa aktarmada sır olmadığını ve silmenin hesabı kapattığını doğrular. |
-| `Concurrent_key_issuance_respects_account_limit()` | 21 eşzamanlı istekte tam 20 anahtar verildiğini, birinin 409 aldığını doğrular. |
-| `Revoked_key_history_is_bounded()` | 23 anahtar üretip iptal ettikten sonra yalnız son 20 iptal kaydının tutulduğunu (en eskisinin silindiğini) doğrular. |
-| `CapturingMailer.SendAsync(...)` / `CapturingMailer.Token` / `CapturingMailer.Count` | Son e-postayı saklar, gönderim sayısını tutar ve içindeki linkten token'ı çıkarır. |
+### `deploy/tests/Element.Services.IntegrationTests/NotificationPriceWebhookIntegrationTests.cs`
+Fiyat olayları her aboneye imzalı tek bir `price.updated` teslimatı olur; kapanan bir kopyanın yarım bıraktığı sipariş bildirimini sonraki kopya aynı kimlikle gönderir; bir müşterinin ölü adresi diğerini bekletmez.
 
 ### `deploy/tests/Element.Services.IntegrationTests/OrderServiceIntegrationTests.cs`
-Gerçek Node sipariş servisi: sahiplik, yetki, sağlık, iptal ve hesap silme. Cüzdan davranışı wallet-service'te olduğu için `WalletServiceIntegrationTests` içinde test edilir.
-
-| Fonksiyon | Ne yapar |
-|---|---|
-| `GetUserOrders_ReturnsEmptyList_WhenNoOrders()` | Siparişi olmayan kullanıcıya boş liste döndüğünü doğrular. |
-| `PostOrder_WithoutUser_Returns401()` | Kullanıcısız siparişin 401 aldığını doğrular. |
-| `GetOrder_WrongUser_Returns404()` | Başkasının siparişinin 404, kendi siparişinin 200 döndüğünü doğrular. |
-| `Health_ReturnsHealthy_WhenDependenciesUp()` | `/health` ucunun sağlıklı cevap verdiğini doğrular. |
-| `Cancel_StopsAnOrderBeforeShipment_CompensatesOnce_AndOnlyForItsOwner()` | StockReserved bir siparişi başka bir kullanıcının iptal edemediğini (404), sahibinin iptal edince siparişin Failed olduğunu, isteğin tekrarının aynı yanıtı verdiğini, stok bırakma ve iade isteğinin RabbitMQ'ya çıktığını ve iki istek için outbox'ta her olaydan tek satır olduğunu doğrular. |
-| `Cancel_IsRefused_OnceTheOrderIsOnItsWay(status)` | Shipping ve Completed siparişte iptalin 409 problem yanıtı (`ORDER_NOT_CANCELLABLE`, güncel `orderStatus`) aldığını, siparişin durumunun değişmediğini ve hiçbir telafi olayının yazılmadığını doğrular. |
-| `DeletedAccount_LosesItsFinishedOrders_AndAnOrderInFlightIsStoppedFirst()` | Bir müşteriye Completed, Failed ve Shipping siparişleri yazar, `UserDeletedEvent` yayınlar; bitmiş iki siparişin silindiğini, süren siparişin Failed olarak kaldığını ve telafisinin bir kez yazıldığını, başka müşterinin süren siparişine dokunulmadığını doğrular. |
-| `CancelPath(orderId)` / `ClientOf(host, customerId)` | İptal yolunu ve gateway gibi `X-User-Id` başlığı ekleyen istemciyi üretir. |
-| `OrdersOfAsync(host, customerId)` | Müşterinin siparişlerini API'den okur. |
-| `CountFor(envelopes, orderId)` | Yakalanan zarflardan kaçının bu siparişe ait olduğunu sayar. |
-| `InsertOrderAsync(orderId, customerId, status, inFlight)` | API'yi atlayıp sipariş tablosuna 1 g altın siparişi yazar; `inFlight` ise her gerçek siparişte bulunan saga satırını da (son tarihsiz) ekler. |
-| `CountOutboxAsync(orderId, messageType)` | Bir siparişin outbox'taki belirli türde olay sayısını döner (yayınlanmış ya da bekleyen). |
-| `OpenOrderDbAsync()` | Test konteynerindeki `element_order_db` veritabanına bağlantı açar. |
+Gerçek Node süreci ve gerçek broker: siparişin sahibi, yetki, sağlık, iptal, hesap silme ve kimsenin okuyamadığı mesajın ayrılması. Kuralların tamamı order-service'in kendi testlerindedir.
 
 ### `deploy/tests/Element.Services.IntegrationTests/SagaFlowIntegrationTests.cs`
-Gerçek Node sipariş, catalog ve shipment servisleriyle satın alma saga'sının Completed'a ulaştığını doğrular; Java inventory ve wallet servisleri açılmadığı için stok ve ödeme olaylarını test verir.
+Gerçek order, catalog ve shipment ile bir satın alma Completed'a ulaşır. Java servisleri açılmaz; stok ve ödeme olaylarını test yayınlar. Java'lı tam akışı `test-e2e.mjs` dener.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `CreateOrder_CompletesSaga_WhenStockAndPaymentSucceed()` | Sipariş açar ve 90 sn içinde Completed olduğunu doğrular. |
-| `PollAndAdvanceSagaAsync(orderClient, orderId, timeout)` | Siparişi 2 sn arayla sorar, gerektiğinde stok ya da ödeme olayını yayınlar, son durumu döndürür. |
-| `TryAdvanceSagaAsync(orderId, status)` | Durum Submitted ise "stok ayrıldı", StockReserved ise "ödeme tamamlandı" olayını yayınlar (saga tekrarlanan olayı yok sayar). |
-| `GetSagaStateAsync(orderId)` | Hata mesajı için saga durumunu veritabanından okur. |
-| `CreateElementFactory()` / `CreateShipmentFactory()` | Konteynerlere bağlı catalog ve shipment test sunucularını kurar. Catalog'un açılışta rafın tamamını okuması kapalıdır (`Inventory:BaseUrl` boş), çünkü inventory bu testte çalışmaz. |
+### `deploy/tests/Element.Services.IntegrationTests/ShipmentOutboxIntegrationTests.cs`
+Bir sipariş için aynı anda gelen ve yinelenen istekler tek kargo açar; her yanıt takip numarasını taşır; eski bir veritabanı içinde ne olursa olsun yükselir.
 
 ### `deploy/tests/Element.Services.IntegrationTests/WalletServiceIntegrationTests.cs`
-Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, masaya satış sınırı, kullanıcının okuduğu defter ve gerçek identity-service'in sildiği hesabın cüzdanı. Sipariş saga'sı çalışmadığı için ödeme olaylarını (`PaymentRequestedEvent`, `PaymentRefundRequestedEvent`) test yayınlar.
+Konteynerdeki gerçek Java wallet-service: hoş geldin Kredisi, sipariş başına tek borç, anahtarlı satışın bir kez yapılması, defterin sayfaları ve silinen hesabın cüzdanı. Ödeme olaylarını test yayınlar.
 
-| Fonksiyon | Ne yapar |
-|---|---|
-| `WalletDebit_IsIdempotent_AndSellRejectsOverHolding()` | İlk cüzdan okumasının 10000 Kredi verdiğini, aynı sipariş için iki kez gelen ödeme isteğinin yalnız bir kez kesildiğini (bakiye 9990) ve elde olmayan 50 g altının satışının `no_holding` sebebiyle 400 problem yanıtı aldığını (cümle `error` alanında da durur) doğrular. |
-| `Ledger_ListsEveryMovementNewestFirst_PagesByCursor_AndAddsUpToTheBalance()` | Cüzdanı olmayan kullanıcının defterinin boş sayfa döndüğünü ve cüzdan açmadığını doğrular. Sonra bir siparişi ödetip iade ettirir, hiç ödenmemiş ikinci bir siparişi de iade ettirir ve `GET /api/v1/me/ledger?limit=2` ile okur: ilk sayfada iade (+10) ve alış (-10, sembol, gram ve sipariş numarasıyla), `nextCursor` ile gelen ikinci sayfada yalnız hoş geldin kredisi vardır ve imleç `null`'dır; 0 tutarlı mezar taşı listede yoktur, satırların toplamı bakiyeye eşittir, başka kullanıcı hiçbir satır görmez, uydurma imleç ve `limit=500` 400 problem yanıtı alır. |
-| `DeletedAccount_LosesItsWallet_WhenIdentityServiceAnnouncesIt()` | Aynı broker'a bağlı gerçek identity-service'te iki hesap açar, ikisinin cüzdanını oluşturur ve birini API'den siler; MassTransit'in yayınladığı `UserDeletedEvent`'i Java dinleyicisinin okuyup o hesabın cüzdan ve defter satırlarını sildiğini, diğer hesabınkilerin kaldığını doğrular. |
-| `GetBalanceAsync(client)` | `/api/v1/me/wallet` ucundan bakiyeyi okur. |
-| `WaitForProcessedDeliveriesAsync(orderId, expected)` | Wallet'ın `processed_messages` tablosunda sipariş için beklenen sayıda teslimat işlenene kadar (en çok 30 sn) bekler. |
-| `WalletRowsOfAsync(userId)` | Wallet veritabanında kullanıcıyı anan cüzdan, varlık ve defter satırlarını sayar. |
-| `CreateIdentityFactory()` | Wallet'ın kullandığı Postgres ve RabbitMQ konteynerlerine bağlı identity test sunucusunu kurar. |
-| `RegisterAsync(client)` | Bir hesap açıp oturum açar; kullanıcı numarasını identity veritabanından okur. |
-| `DeleteAccountAsync(client, token)` | `POST /api/v1/auth/delete` çağrısını parola ve onay cümlesiyle yapar. |
-
-Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (editoryal metinler), `deploy/data/atlas-media.json` (medya manifesti) ve `deploy/data/atlas-photo-selections.json` (küratör fotoğraf seçimleri) yukarıdaki atlas script'lerinin girdi/çıktısıdır; `deploy/jenkins/` gece işi ve Job DSL tanımlarını tutar.
+**Script'lerin veri dosyaları** `deploy/data/` altındadır: `atlas-editorial.mjs` (editoryal metinler), `atlas-media.json` (medya listesi), `atlas-photo-selections.json` (elle seçilen fotoğraflar), `element-reference-data.json` (element boşluklarını dolduran değerler ve düzeltmeler), `pubchem-review.json` (PubChem ifadeleri için elle verilen kararlar). `deploy/jenkins/` gece işinin ve Job DSL'in tanımlarını tutar.
 
 ## Yapılandırma
 
@@ -700,12 +629,12 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 | `JWT_SECRET` | yerelde `<yerel-varsayılan>`; public'te zorunlu | Identity'nin JWT imza anahtarı; compose aynı değeri gateway'e de verir, gateway web oturumunun token'ını bununla doğrular. |
 | `INTERNAL_API_KEY` | yerelde `<yerel-varsayılan>`; public'te zorunlu | Servisler arası iç uçların anahtarı. |
 | `WEB_HOST_PORT` | `6241` | Web uygulamasının host portu; compose'taki CORS listesi ve origin varsayılanları bunu izler. |
-| `PUBLIC_WEB_ORIGIN` | `http://localhost:${WEB_HOST_PORT:-6241}` | Identity ve gateway'in CORS ve e-posta linklerinde kullandığı web adresi. |
+| `PUBLIC_WEB_ORIGIN` | `http://localhost:${WEB_HOST_PORT:-6241}` | Web uygulamasının adresi: gateway CORS ve köken denetiminde, identity e-posta linklerinde kullanır. |
 | `VITE_PUBLIC_SITE_URL` | `http://localhost:${WEB_HOST_PORT:-6241}` | Web paketine gömülen canonical/OG/sitemap adresi (değişince web imajı yeniden derlenir). |
 | `VITE_API_BASE_URL` | yerelde `http://localhost:5000/api/v1`, public'te `/api/v1` | Tarayıcının çağırdığı API kökü (derleme anında gömülür). |
 | `VITE_CAPTCHA_SITE_KEY` / `CAPTCHA_SECRET_KEY` | boş | Cloudflare Turnstile anahtarları; boşsa captcha kapalı. |
 | `PUBLIC_API_BASE` | `http://localhost:5000` | Catalog/compound HATEOAS ve swagger linklerinin kökü. |
-| `TRUSTED_PROXY_CIDRS` | yerelde boş, public'te `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Gateway'in istemci IP'si için güvendiği proxy ağları. |
+| `TRUSTED_PROXY_CIDRS` | yerelde boş, public'te `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Gateway'in `X-Forwarded-For` yazmasına güvendiği proxy ağları. Boşsa bütün özel ağlara güvenir; hatalı bir CIDR gateway'in açılışını durdurur. |
 | `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | `guest` / `<yerel-varsayılan>` | Broker kullanıcı bilgileri (servislere de aktarılır). |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_ENABLE_SSL` | boş / `587` / boş / boş / boş / `true` | E-posta gönderimi; host boşsa şifre kurtarma kapalıdır. |
 | `ELEMENT_ENV` | `prod` | Public yığında konteyner adlarının ön eki (`element-<env>-...`). |
@@ -716,10 +645,14 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 | `SAGA_TIMEOUT_SUBMITTED_SEC` / `SAGA_TIMEOUT_STOCK_RESERVED_SEC` / `SAGA_TIMEOUT_SHIPPING_SEC` | `120` / `120` / `180` (compose'ta sabit) | Satın alma saga'sının durum başına zaman aşımı. |
 | `DEFAULT_STOCK_GRAMS` | `100000` (compose'ta sabit) | Inventory servisinde element başına başlangıç stoğu. |
 | `STOCK_RESTOCK_CRON` | `0 0 4 * * MON` | Haftalık stok takviyesinin zamanı (Spring cron, altı alan; konteyner saati UTC). `-` yazılırsa takviye kapanır. |
-| `Shipment__FailQuantityGte` | `0` (kapalı) | Test kancası: bu gramdan büyük/eşit kargoları reddeder. |
-| `Market__SpreadPct` | `0.008` (compose'ta sabit) | Catalog'un alış/satış makası (%0,8). |
+| `Shipment__FailQuantityGte` | `0` (kapalı, compose'ta sabit) | Test kancası: bu gramdan büyük/eşit kargoları reddeder. Sayı olmayan bir değer servisi açtırmaz. |
+| `Market__SpreadPct` | `0.008` (compose'ta sabit) | Catalog'un alış/satış makası (%0,8). 1 ve üstü servisi açtırmaz. |
+| `Api__RequestsPerMinute` | platformda `0`, tek başına `300` | science-service'in IP başına istek sınırı. Platformda kapalıdır, çünkü bütün istekler gateway'in adresinden gelir ve sınırı gateway koyar. |
+| `APP_MEM_LIMIT` / `APP_CPUS` / `JAVA_MEM_LIMIT` | `512m` / `1.0` / `640m` | Uygulama konteynerlerinin bellek ve işlemci sınırı; Java servislerinin belleği ayrıdır. |
+| `POSTGRES_MEM_LIMIT` / `RABBITMQ_MEM_LIMIT` | `1g` / `512m` | Postgres ve RabbitMQ konteynerlerinin bellek sınırı. |
 | `Inventory__BaseUrl` | `http://inventory-service:8080` (compose'ta sabit) | Catalog'un stok kopyası için rafın tamamını okuduğu inventory adresi (açılışta ve 5 dakikada bir). Boşsa okuma yapılmaz, kopya yalnız olaylarla güncellenir. |
 | `API_BASE` | `http://localhost:5000` | `test-e2e.mjs` ve `test-platform.mjs` için gateway adresi (yalnız localhost). |
+| `SCIENCE_CACHE` | `artifacts/science-cache/` | Bilim verisini yenileyen script'lerin indirme önbelleği. Dolu bir önbellekle script internetsiz çalışır. |
 | `WEB_BASE` | `http://localhost:6241` | `test-platform.mjs` için web adresi (`test-all.ps1 -Live` bunu `-WebBase` ile doldurur). |
 | `SCIENCE_API_BASE` | `http://localhost:5000` | `test-scientific-api.mjs` için API adresi. |
 | `RUN_COMPOSE_SMOKE` | yok | Jenkins'te `1` ise compose sağlık aşaması çalışır. |
@@ -727,7 +660,9 @@ Kapsam dışı ama ilgili veri dosyaları: `deploy/data/atlas-editorial.mjs` (ed
 
 ## Testler
 
-- `deploy/tests/public-env-matrix.test.mjs`: public Dev/Test/Prod şablonlarının portlarının ve compose proje adlarının çakışmadığını, her şablonun yerel duman düzenini koruduğunu, `ChangeMe` veya `<yerel-varsayılan>` taşımadığını, INTERNAL_API_KEY'in en az 32 karakter olduğunu ve `present-public.ps1`'in sunucu korumasını içerdiğini kontrol eder. Çalıştır: `node --test deploy/tests/public-env-matrix.test.mjs`
-- `deploy/tests/Element.Services.IntegrationTests/`: gateway API anahtarı, identity hesap akışları, Node sipariş servisi, satın alma saga'sı ve Java wallet servisi gerçek Postgres/Redis/RabbitMQ konteynerleriyle test edilir. Docker çalışıyor ve `order-service` derlenmiş olmalı (`cd order-service && npm ci && npm run build`); wallet imajını test kendisi `wallet-service/Dockerfile`'dan derler (ilk seferde Maven indirmesi yüzünden birkaç dakika). Çalıştır: `dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=Integration"` (yalnız derleme kontrolü: `dotnet build deploy/tests/Element.Services.IntegrationTests`)
+- `deploy/tests/public-env-matrix.test.mjs`: public Dev/Test/Prod şablonlarının port ve proje adları çakışmıyor mu, sırlar yeterince uzun mu, `present-public.ps1` sunucu korumasını içeriyor mu. Çalıştır: `node --test deploy/tests/public-env-matrix.test.mjs`
+- `deploy/tests/caddy-outage.test.mjs`: geçit kapalıyken Caddy'nin `502` yanıtı; problem gövdesi, `Retry-After`, güvenlik başlıkları, v2'nin her siteden okunabilmesi ve sitenin Türkçe cümlesi. Çalıştır: `node --test deploy/tests/caddy-outage.test.mjs` (Docker gerekir)
+- .NET birim testleri (Docker gerekmez): `./deploy/scripts/test-unit.ps1` Gateway, Compound, Science ve Services projelerini çalıştırır. Her projenin ne sınadığı kendi servisinin sayfasındadır.
+- Entegrasyon testleri (Docker gerekir): önce `npm --prefix order-service ci` ve `npm --prefix order-service run build`, sonra `dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=Integration"` ve `dotnet test deploy/tests/Element.Compound.Tests --filter "Category=Integration"`. `./deploy/scripts/test-all.ps1 -Integration` ikisini de çalıştırır.
 - Canlı sistem kontrolleri (platform açıkken): `./deploy/scripts/test-smoke.ps1`, `node deploy/scripts/test-e2e.mjs`, `node deploy/scripts/test-platform.mjs`, `node deploy/scripts/test-scientific-api.mjs`, `./deploy/scripts/test-saga.ps1`, `node deploy/scripts/test-backup-restore.mjs`. Hepsini sırayla çalıştırmak için: `./deploy/scripts/test-all.ps1 -Live -Recovery`
 - Script sözdizimi: her `.ps1` için `pwsh -NoProfile -Command "$null = [System.Management.Automation.Language.Parser]::ParseFile('<yol>', [ref]$null, [ref]$errs); $errs"` hiçbir şey yazmamalı; her `.mjs` için `node --check <dosya>`; compose için `docker compose -f docker-compose.yml --env-file docker/.env.example config -q`.

@@ -4,6 +4,12 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);COMPILED_INTO_DOMAIN</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The one text folding of the v1 searches, as source: the core itself references no library. -->
+    <Compile Include="..\..\shared-lib\Text\SearchText.cs" Link="Domain\SearchText.cs" />
+  </ItemGroup>
 
 </Project>

@@ -60,7 +60,8 @@ namespace Element.Services.Shipment.Infrastructure.Data.Migrations
                     b.HasIndex("OrderId")
                         .IsUnique();
 
-                    b.HasIndex("TrackingNumber");
+                    b.HasIndex("TrackingNumber")
+                        .IsUnique();
 
                     b.ToTable("Shipments", (string)null);
                 });

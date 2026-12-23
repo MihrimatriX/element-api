@@ -25,6 +25,11 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
     private const string Password = "Password1!";
     private const string DeleteConfirmation = "HESABIMI SİL";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+    /// <summary>
+    /// Milliseconds after which a test has failed. An announcement that is sent inside the delete instead of through
+    /// the outbox waits for a broker that is not there, and so does the host when it is stopped.
+    /// </summary>
+    private const int LongestTest = 180_000;
     private static readonly TimeSpan FollowUpAfter = TimeSpan.FromSeconds(4);
     /// <summary>A port nothing listens on: the broker as the service sees it while RabbitMQ is down.</summary>
     private const string ClosedPort = "1";
@@ -41,7 +46,7 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
         _containers = containers;
     }
 
-    [Fact]
+    [Fact(Timeout = LongestTest)]
     public async Task DeletedAccount_IsAnnouncedWithTheDelete_AndOnceMoreAfterTheFollowUpDelay()
     {
         await using var spy = await BrokerSpy.ListenAsync(_containers, nameof(UserDeletedEvent));
@@ -86,7 +91,7 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
             "SELECT count(*) FROM \"AccountErasures\" WHERE \"UserId\" = @id AND \"FollowUpSentAt\" IS NOT NULL", userId));
     }
 
-    [Fact]
+    [Fact(Timeout = LongestTest)]
     public async Task DeletedAccount_LosesItsOrdersAndShipments_InTheServicesThatKeepThem()
     {
         // The real order-service (Node) and shipment-service listen on the same broker as identity-service.
@@ -111,8 +116,15 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
 
         (await DeleteAsync(client, token, Password)).EnsureSuccessStatusCode();
 
-        await BrokerSpy.UntilAsync(async () => await OrdersOfAsync(userId) == 0 && await ShipmentsOfAsync(userId) == 0,
-            Timeout, "the deleted account's orders and shipments removed");
+        await BrokerSpy.UntilAsync(async () => await ShipmentsOfAsync(userId) == 0, Timeout, "the deleted account's shipments removed");
+        // order-service notes the account at once and erases its orders 10 minutes later, so that a late answer to
+        // one of them still finds it (ADR 0006). Those minutes pass here.
+        await BrokerSpy.UntilAsync(async () => await ScalarAsync<long>(OrderDatabase,
+                "SELECT count(*) FROM deleted_customers WHERE customer_id = @id", userId) == 1,
+            Timeout, "the deleted account noted by order-service");
+        await ExecuteAsync(OrderDatabase,
+            "UPDATE deleted_customers SET announced_at = announced_at - INTERVAL '11 minutes' WHERE customer_id = @id", userId);
+        await BrokerSpy.UntilAsync(async () => await OrdersOfAsync(userId) == 0, Timeout, "the deleted account's orders removed");
         Assert.Equal(1L, await OrdersOfAsync(bystanderId));
         Assert.Equal(1L, await ShipmentsOfAsync(bystanderId));
     }
@@ -137,7 +149,7 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
         return factory;
     }
 
-    [Fact]
+    [Fact(Timeout = LongestTest)]
     public async Task RefusedDelete_KeepsTheAccount_AndAnnouncesNothing()
     {
         await using var spy = await BrokerSpy.ListenAsync(_containers, nameof(UserDeletedEvent));
@@ -154,7 +166,7 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
         Assert.Equal(0L, await ScalarAsync<long>("SELECT count(*) FROM \"AccountErasures\" WHERE \"UserId\" = @id", userId));
     }
 
-    [Fact]
+    [Fact(Timeout = LongestTest)]
     public async Task WithoutABroker_AccountsStillWork_AndTheDeletionIsAnnouncedOnceTheBrokerIsBack()
     {
         await using var spy = await BrokerSpy.ListenAsync(_containers, nameof(UserDeletedEvent));
@@ -162,6 +174,8 @@ public class IdentityAccountErasureIntegrationTests : IClassFixture<IntegrationT
         await using (var offline = CreateFactory(builder => builder.UseSetting("RabbitMQ:Port", ClosedPort)))
         {
             var client = offline.CreateClient();
+            // Long for a delete, short for a request that waits for the broker.
+            client.Timeout = TimeSpan.FromSeconds(20);
             // Registering, signing in and deleting need the database only; /health says so with 200 (Degraded).
             (userId, var token) = await RegisterAsync(client);
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);

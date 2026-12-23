@@ -13,13 +13,16 @@ public sealed record CompoundProperties(
     string SourceUrl,
     string RetrievedAt);
 
-/// <summary>Loads Data/compound-properties.json once and looks up the sourced properties by compound slug.</summary>
+/// <summary>Looks up the sourced properties by compound slug in Data/compound-properties.json, which is read once, at startup.</summary>
 public static class CompoundPropertyCatalog
 {
     private static readonly IReadOnlyDictionary<string, CompoundProperties> PropertiesBySlug = Load();
 
     /// <summary>Returns the sourced properties of a compound, or null when the file has none for this slug.</summary>
     public static CompoundProperties? Get(string slug) => PropertiesBySlug.GetValueOrDefault(slug);
+
+    /// <summary>Throws when the file is missing or broken, so a bad build stops at the start and not on a visitor's request.</summary>
+    public static void EnsureLoaded() => _ = PropertiesBySlug.Count;
 
     private static IReadOnlyDictionary<string, CompoundProperties> Load()
     {

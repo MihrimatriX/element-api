@@ -31,6 +31,20 @@ public class ProductionConfigurationTests
             .Should().Throw<InvalidOperationException>();
     }
 
+    [Theory]
+    [InlineData("INTERNAL_API_KEY", "element-internal-dev-key")]
+    // Signs and checks the web session: with this one, which is in the repository, anybody can be any account.
+    [InlineData("JwtSettings:Secret", "SuperSecretKeyForElementApiMasterProject2026!")]
+    public void Production_NamesTheSettingItRefuses_ButNotItsValue(string setting, string developmentValue)
+    {
+        var builder = BuilderFor(Environments.Production, Guid.NewGuid().ToString("N"));
+        builder.Configuration[setting] = developmentValue;
+
+        builder.Invoking(candidate => candidate.ValidateProductionConfiguration())
+            .Should().Throw<InvalidOperationException>()
+            .Where(refusal => refusal.Message.Contains(setting) && !refusal.Message.Contains(developmentValue));
+    }
+
     [Fact]
     public void Production_AcceptsAGeneratedSecret()
     {

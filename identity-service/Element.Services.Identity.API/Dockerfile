@@ -15,6 +15,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
-# Runs as root on purpose: existing identity_keys volumes (/app/keys, DataProtection) are root-owned.
+# Starts as root only to take over the keys volume of an older install, then runs as the app user.
+COPY identity-service/Element.Services.Identity.API/docker-entrypoint.sh /docker-entrypoint.sh
+RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "Element.Services.Identity.API.dll"]
+ENTRYPOINT ["/docker-entrypoint.sh", "dotnet", "Element.Services.Identity.API.dll"]

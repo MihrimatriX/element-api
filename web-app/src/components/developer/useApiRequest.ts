@@ -10,7 +10,9 @@ export interface ApiResponse {
   status: number;
   etag: string | null;
   retryAfter: string | null;
-  /** Parsed JSON body; a 304 becomes a short explanatory object. */
+  /** Matching records of a list answer (`X-Total-Count`); also present on CSV. */
+  totalCount: string | null;
+  /** Parsed JSON body, or the text of a CSV answer; a 304 becomes a short explanatory object. */
   body: unknown;
   durationMs: number;
 }
@@ -31,7 +33,7 @@ async function requestApi(
   // A signed-in visitor tries the keyed v1 endpoints with the session cookie instead of a key.
   const send = path.startsWith("/api/v1") && sessionUser() ? sessionFetch : fetchJson;
   try {
-    const { status, headers: responseHeaders, data } = await send(publicApiUrl(path), {
+    const { status, headers: responseHeaders, data, text } = await send(publicApiUrl(path), {
       headers,
       cache: "no-store",
       timeoutMs: TIMEOUT_MS,
@@ -45,7 +47,8 @@ async function requestApi(
         status,
         etag,
         retryAfter: responseHeaders.get("Retry-After"),
-        body: playgroundView(status, etag, data),
+        totalCount: responseHeaders.get("X-Total-Count"),
+        body: playgroundView(status, etag, data ?? text),
         durationMs: Math.round(performance.now() - started),
       },
     };
@@ -62,13 +65,13 @@ async function requestApi(
 
 /**
  * Sends GET requests to the API for the playgrounds. Loads `initialPath` on
- * mount; `send` replaces any request still in flight. Never show an earlier response
+ * mount, or waits for `send` when it is null; `send` replaces any request still in flight. Never show an earlier response
  * next to a new query.
  */
-export function useApiRequest(initialPath: string) {
+export function useApiRequest(initialPath: string | null) {
   const [response, setResponse] = useState<ApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(true);
+  const [pending, setPending] = useState(initialPath !== null);
   const [sentPath, setSentPath] = useState(initialPath);
   const inFlight = useRef<AbortController | null>(null);
 
@@ -92,7 +95,7 @@ export function useApiRequest(initialPath: string) {
   );
 
   useEffect(() => {
-    start(initialPath);
+    if (initialPath !== null) start(initialPath);
     // Abort whatever is in flight on unmount, including requests sent later.
     return () => inFlight.current?.abort();
   }, [initialPath, start]);

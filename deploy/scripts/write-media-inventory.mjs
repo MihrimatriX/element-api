@@ -8,7 +8,7 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
 
 const root = new URL('../../', import.meta.url);
-const elements = JSON.parse(await readFile(new URL('catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json', root), 'utf8'));
+const elements = JSON.parse(await readFile(new URL('science-service/Data/scientific-elements.json', root), 'utf8'));
 const selections = JSON.parse(await readFile(new URL('deploy/data/atlas-photo-selections.json', root), 'utf8'));
 /** Only plain lowercase file names under /media/atlas are accepted (no traversal, no other folders). */
 const SAFE_PHOTO_PATH = /^\/media\/atlas\/[a-z]+\.(jpg|png|webp)$/;

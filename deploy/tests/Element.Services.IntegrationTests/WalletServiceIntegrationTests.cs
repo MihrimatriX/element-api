@@ -12,8 +12,8 @@ using Npgsql;
 namespace Element.Services.IntegrationTests;
 
 /// <summary>
-/// The real Java wallet-service in a container: welcome grant, once-per-order debit, desk-sell limits,
-/// the ledger a user reads, and the wallet of an account that the real identity-service deletes.
+/// The real Java wallet-service in a container: welcome grant, once-per-order debit and delivery, desk-sell
+/// limits and retries, the ledger a user reads, and the wallet of an account that the real identity-service deletes.
 /// The order saga is not running, so the tests publish its payment events themselves.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -53,6 +53,41 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
         var sell = await client.PostAsJsonAsync("/api/v1/desk/sell", new { symbol = "Au", grams = 50 });
         var error = await ProblemAssert.IsProblemWithLegacyMemberAsync(sell, HttpStatusCode.BadRequest, "error");
         Assert.Equal("no_holding", error.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task DeliveredGrams_AreCreditedOnce_AndAKeyedSaleIsMadeOnce()
+    {
+        var userId = Guid.NewGuid();
+        using var client = _wallet.CreateClient(userId);
+        // Order-service reads the balance before it accepts an order, which opens the wallet; an event never does.
+        Assert.Equal(WalletServiceContainers.WelcomeGrant, await GetBalanceAsync(client));
+        var orderId = Guid.NewGuid();
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRequestedEvent),
+            new { orderId, customerId = userId, amount = DebitAmount, elementSymbol = "AU", quantity = 2 });
+        await WaitForProcessedDeliveriesAsync(orderId, expected: 1);
+
+        // The same delivery announced again under a new message id must not put the grams in twice.
+        var delivered = new { orderId, customerId = userId, elementSymbol = "AU", quantity = 2, totalPrice = DebitAmount };
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(AssetsCreditedEvent), delivered);
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(AssetsCreditedEvent), delivered);
+        await WaitForProcessedDeliveriesAsync(orderId, expected: 3);
+        Assert.Equal(2m, await GetGoldAsync(client));
+
+        // The stub catalog bids 100 KREDI per gram. A client that lost the first answer repeats its request.
+        var key = Guid.NewGuid();
+        var first = await SellGoldAsync(client, key, grams: 1);
+        first.EnsureSuccessStatusCode();
+        var retry = await SellGoldAsync(client, key, grams: 1);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await retry.Content.ReadAsStringAsync());
+
+        // Another sale under the same key is a mistake of the client, not a sale.
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(
+            await SellGoldAsync(client, key, grams: 0.5m), HttpStatusCode.Conflict, "error");
+
+        Assert.Equal(1m, await GetGoldAsync(client));
+        Assert.Equal(WalletServiceContainers.WelcomeGrant - DebitAmount + 100, await GetBalanceAsync(client));
     }
 
     [Fact]
@@ -143,6 +178,13 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
         await BrokerSpy.UntilAsync(async () => await WalletRowsOfAsync(userId) == 0,
             DeliveryTimeout, "the deleted account's wallet and ledger removed");
         Assert.True(await WalletRowsOfAsync(bystanderId) >= 2, "the other account keeps its wallet");
+
+        // What the saga still sends for an order that was on its way must not open a wallet for the deleted account.
+        var late = new { orderId = Guid.NewGuid(), customerId = userId, amount = DebitAmount, elementSymbol = "AU", quantity = 1 };
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRefundRequestedEvent), late);
+        await SagaEventPublisher.PublishAsync(_wallet.Infrastructure, nameof(PaymentRequestedEvent), late);
+        await WaitForProcessedDeliveriesAsync(late.orderId, expected: 2);
+        Assert.Equal(0, await WalletRowsOfAsync(userId));
     }
 
     private static async Task<decimal> GetBalanceAsync(HttpClient client)
@@ -151,7 +193,24 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
         return wallet.GetProperty("balanceElx").GetDecimal();
     }
 
-    /// <summary>Rows that name <paramref name="userId"/> in the wallet database: wallet, holdings and ledger.</summary>
+    /// <summary>Grams of plain gold the caller holds; there is no other holding in these tests.</summary>
+    private static async Task<decimal> GetGoldAsync(HttpClient client)
+    {
+        var holdings = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/holdings");
+        return Assert.Single(holdings.EnumerateArray()).GetProperty("grams").GetDecimal();
+    }
+
+    private static Task<HttpResponseMessage> SellGoldAsync(HttpClient client, Guid key, decimal grams)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/desk/sell")
+        {
+            Content = JsonContent.Create(new { symbol = "Au", grams }),
+        };
+        request.Headers.Add("Idempotency-Key", key.ToString());
+        return client.SendAsync(request);
+    }
+
+    /// <summary>Rows that name <paramref name="userId"/> in the wallet database: wallet, holdings, ledger and deliveries.</summary>
     private async Task<long> WalletRowsOfAsync(Guid userId)
     {
         await using var connection = new NpgsqlConnection(
@@ -161,6 +220,7 @@ public class WalletServiceIntegrationTests : IClassFixture<WalletServiceContaine
             SELECT (SELECT count(*) FROM wallets WHERE user_id = @id)
                  + (SELECT count(*) FROM holdings WHERE user_id = @id)
                  + (SELECT count(*) FROM ledger WHERE user_id = @id)
+                 + (SELECT count(*) FROM asset_credits WHERE user_id = @id)
             """, connection);
         command.Parameters.AddWithValue("id", userId);
         return Convert.ToInt64(await command.ExecuteScalarAsync());

@@ -1,7 +1,11 @@
 import { Link } from "react-router-dom";
 import { CodeBlock } from "@/components/ui/code-block";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "@/components/ui/disclosure";
 import { KeyValue } from "@/components/ui/key-value";
-import { Notice } from "@/components/ui/notice";
 import { Section } from "@/components/ui/section";
 import {
   Table,
@@ -12,22 +16,32 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { publicApiUrl } from "@/config";
+import { DefinitionRows } from "./DefinitionRows";
 import { proseClass } from "./docText";
-import { IRON_PATH, QUERY_PARAMETERS, WATER_PATH } from "./endpoints";
+import { EndpointGroups } from "./EndpointGroups";
+import {
+  COMPOUND_PROPERTIES,
+  ELEMENT_PROPERTIES,
+  QUERY_PARAMETERS,
+  examplesOf,
+  type ApiProperty,
+  type ExampleSection,
+} from "./endpoints";
+import { ExampleRequests } from "./ExampleRequests";
 import { InlineCode } from "./InlineCode";
 
-const SEARCH_PATH = "/api/v2/elements?q=demir&block=d&pageSize=5";
 const ETAG_PATH = "/api/v2/elements/fe?fields=symbol,names";
 
-/** Contracts, identifier rules and the coverage-endpoint caveat. */
+/** Every route by group, the machine-readable contracts and the identifier rules. */
 export function ReferenceSection() {
   return (
     <Section
       id="reference"
       title="v2 referans"
-      description="Makine sözleşmeleri, kimlik kuralları ve kapsam ucu."
+      description="Bütün yollar GET ve HEAD ile çalışır, hiçbiri anahtar istemez."
     >
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
+        <EndpointGroups />
         <p className={proseClass}>
           Tam kayıt şemaları:{" "}
           <a href="/schema/elements.schema.json" className="text-link">
@@ -80,41 +94,46 @@ export function ReferenceSection() {
             },
           ]}
         />
-        <Notice tone="info" title="Kapsam ucu yalnız atlas ana bilgisayarında">
-          <InlineCode>GET /api/v2/coverage</InlineCode> bağımsız atlas ana
-          bilgisayarında (<InlineCode>:5080</InlineCode>) vardır; kapı (
-          <InlineCode>:5000</InlineCode>) bu ucu geçirmez. Kapıdayken liste
-          uçlarının <InlineCode>info.count</InlineCode> alanını oku.
-        </Notice>
       </div>
     </Section>
   );
 }
 
-/** Three ready-to-run curl requests: a full record, a field selection and a search. */
-export function ExamplesSection() {
-  const examples = [
-    { title: "Demir · tam kayıt", path: IRON_PATH },
-    { title: "Su · seçili alanlar", path: WATER_PATH },
-    { title: "Elementler · q ve blok", path: SEARCH_PATH },
-  ];
-  return (
-    <Section
-      id="examples"
-      title="Kopyala, yapıştır"
-      description="Terminalde olduğu gibi çalışır; anahtar gerekmez."
-    >
-      <div className="grid gap-3">
-        {examples.map((example) => (
-          <CodeBlock
-            key={example.path}
-            title={example.title}
-            code={`curl -s "${publicApiUrl(example.path)}"`}
-          />
-        ))}
-      </div>
+const EXAMPLE_TOPICS: readonly { id: ExampleSection; title: string; description: string }[] = [
+  {
+    id: "examples",
+    title: "Tek kayıt",
+    description: "Bir elementi veya bileşiği oku, yalnız gereken alanları al, komşularına ve bileşiklerine geç.",
+  },
+  {
+    id: "lists",
+    title: "Listeler",
+    description: "Sırala, aralıkla süz, kayıtları tek tek seç veya listeyi CSV olarak al.",
+  },
+  {
+    id: "analysis",
+    title: "Karşılaştırma ve istatistik",
+    description: "Elementleri yan yana koy; bir özelliğin dağılımını ve element sıralamasını gör.",
+  },
+  {
+    id: "search",
+    title: "Arama ve sınıflama",
+    description: "İki katalogda birden ara veya süzgeçlerin alabileceği değerleri listele.",
+  },
+  {
+    id: "tools",
+    title: "Molar kütle ve denkleştirme",
+    description: "Formül ve denklem okuyan iki hesap ucu. Kendi formülünü yazmak için canlı istekte “Molar kütle hesapla” veya “Denklem denkleştir” seç.",
+  },
+];
+
+/** One section per topic, each with switchable examples that run in place. */
+export function ExampleSections() {
+  return EXAMPLE_TOPICS.map(({ id, title, description }) => (
+    <Section key={id} id={id} title={title} description={description}>
+      <ExampleRequests label={`${title} örnekleri`} examples={examplesOf(id)} />
     </Section>
-  );
+  ));
 }
 
 /** Weak ETags, the one-hour cache and conditional requests answered with 304. */
@@ -127,8 +146,10 @@ export function EtagSection() {
         <InlineCode>Cache-Control: public, max-age=3600</InlineCode> taşır. Aynı
         gövdenin parmak izini <InlineCode>If-None-Match</InlineCode> ile geri
         gönderirsen 304 gelir; JSON yok. Farklı <InlineCode>fields</InlineCode>{" "}
-        farklı ETag üretir. CORS: GET ve OPTIONS, her origin;{" "}
-        <InlineCode>ETag</InlineCode> ve <InlineCode>Retry-After</InlineCode> tarayıcıdan okunabilir.
+        farklı ETag üretir. Rastgele kayıt uçları önbelleğe alınmaz ve ETag taşımaz. CORS her kökene açıktır;{" "}
+        <InlineCode>ETag</InlineCode>, <InlineCode>Link</InlineCode>,{" "}
+        <InlineCode>X-Total-Count</InlineCode>, <InlineCode>Retry-After</InlineCode> ve{" "}
+        <InlineCode>X-Request-Id</InlineCode> tarayıcıdan okunabilir.
       </p>
       <CodeBlock
         className="mt-5"
@@ -141,41 +162,63 @@ curl -sS -i -H "If-None-Match: $etag" "$url"`}
   );
 }
 
-/** Query parameters of the v2 API and where each applies. */
+/** A closed list of property keys with their Turkish name and unit. */
+function PropertyKeys({ title, properties }: { title: string; properties: readonly ApiProperty[] }) {
+  return (
+    <Disclosure className="rounded-xl border border-line bg-surface px-5 shadow-xs sm:px-6">
+      <DisclosureTrigger className="py-4">
+        {title} ({properties.length})
+      </DisclosureTrigger>
+      <DisclosureContent>
+        <div className="border-t border-line pt-1 pb-3">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Anahtar</TableHead>
+                <TableHead>Özellik</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {properties.map(({ key, label, unit }) => (
+                <TableRow key={key}>
+                  <TableCell>
+                    <code className="font-mono text-[13px] text-ink">{key}</code>
+                  </TableCell>
+                  <TableCell>{unit ? `${label}, ${unit}` : label}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </DisclosureContent>
+    </Disclosure>
+  );
+}
+
+/** Query parameters of the v2 API, where each applies, and the property keys sorting and ranges take. */
 export function ParametersSection() {
   return (
     <Section
       id="parameters"
       title="Parametreler"
-      description="Aynı parametreler element ve bileşik uçlarında çalışır; filtreler yalnız element listesinde."
+      description="Tanınmayan parametre yok sayılır. Tanınmayan bir _min veya _max ise 400 döner, çünkü yazım hatası süzülmemiş liste verirdi."
     >
-      <div className="panel px-5 py-2 sm:px-6">
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Parametre</TableHead>
-              <TableHead>Nerede</TableHead>
-              <TableHead>Ne işe yarar</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {QUERY_PARAMETERS.map((parameter) => (
-              <TableRow key={parameter.name}>
-                <TableCell className="align-top">
-                  <code className="font-mono text-[13px] whitespace-nowrap text-ink">
-                    {parameter.name}
-                  </code>
-                </TableCell>
-                <TableCell className="align-top whitespace-nowrap">
-                  {parameter.scope}
-                </TableCell>
-                <TableCell className="min-w-72 align-top leading-6">
-                  {parameter.meaning}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <DefinitionRows
+        rows={QUERY_PARAMETERS.map(({ name, scope, meaning }) => ({
+          key: name,
+          term: name,
+          note: scope,
+          text: meaning,
+        }))}
+      />
+      <p className={`${proseClass} mt-8`}>
+        <InlineCode>sort</InlineCode>, <InlineCode>_min</InlineCode> ve{" "}
+        <InlineCode>_max</InlineCode> aşağıdaki anahtarlarla çalışır. Element anahtarları
+        karşılaştırma ve istatistik uçlarında da geçerlidir.
+      </p>
+      <div className="mt-4 grid gap-3">
+        <PropertyKeys title="Element özellikleri" properties={ELEMENT_PROPERTIES} />
+        <PropertyKeys title="Bileşik özellikleri" properties={COMPOUND_PROPERTIES} />
       </div>
     </Section>
   );

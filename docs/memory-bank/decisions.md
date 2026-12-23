@@ -1,5 +1,31 @@
 # Decisions
 
+Product and contract decisions worth keeping in mind. The architecture decisions have their own records: [docs/README.md](../README.md#mimari-kararlar).
+
+## science-service owns the scientific API — 23 Aralık 2026
+
+**Decision:** `/api/v2`, its data and its chemistry rules live only in science-service. catalog-service and compound-service keep v1 (prices, market, shop).
+
+**Why:** Search across elements and compounds, molar mass and equation balancing need both catalogues in one process, and the atlas-only product must offer the same API as the platform.
+
+**Where:** [ADR 0010](../adr/0010-science-service-owns-v2.md); service page [science.md](../kilavuz/science.md).
+
+## The project is not commercial — 23 Aralık 2026
+
+**Decision:** Neither the project nor its API is for commercial use. The RSC numbers and the GHS codes of ECHA stay. The rule that no statement is quoted from a source whose licence forbids commercial use stays as well.
+
+**Why:** The owner decided it. It meets the terms of ECHA and settles the open question about CAMEO, CIAAW and NFPA, whose terms do not mention commercial use. It does not settle everything: the terms of RSC also say "non-public". Only single numbers are taken from RSC, never its text, and every record names it.
+
+**Where:** [API-TERMS.md](../API-TERMS.md); [scientific-catalog.md](../../deploy/scientific-catalog.md), section "Kaynakların lisansı". Before any commercial use, read both again: ECHA's codes and the RSC numbers would have to go or be licensed.
+
+## A pattern goes in when it protects a rule — 23 Aralık 2026
+
+**Decision:** DDD, TDD, SOLID, OOP and ACID apply in every service, but only where they protect a rule, remove real duplication or make a rule testable. A rule counts as tested only if breaking it turns a test red.
+
+**Why:** ADR 0003 was followed unevenly; copying its layers into read-only services would have added empty classes.
+
+**Where:** [ADR 0011](../adr/0011-engineering-standard.md); section "Tasarım ilkeleri" of each page in [docs/kilavuz](../kilavuz/README.md).
+
 ## Brand slogan: Atomdan bileşiğe.
 
 **Decision:** Product tagline is "Atomdan bileşiğe." (Landing h1 + ProductShell footer). Do not use "Hücreden moleküle."
@@ -40,7 +66,7 @@
 
 **Decision:** Leave `media.photo = null` when Commons has no license/heuristic match. UI falls back to schematic visuals (`AtlasVisual`). Do not force low-quality or wrongly licensed images.
 
-**15 Eylül 2026 güncellemesi:** Kullanıcı fotoğraf eksiklerini aktif olarak ele almamızı istedi. Null değeri koruma kararı eksikleri araştırmadan bırakma gerekçesi değildir. 78 eksik için kaynak taraması ve görsel tamamlama planlandı; gerçek numune fotoğrafı bulunamayanlarda açık etiketli şema veya ayrı bağlam görseli kullanılır. Eski numune seçim filtresini gevşeterek bağlam görselini numune fotoğrafı gibi sunma. [Aktif plan](content-and-games-plan.md).
+**15 Eylül 2026 güncellemesi:** Kullanıcı fotoğraf eksiklerini aktif olarak ele almamızı istedi. Null değeri koruma kararı eksikleri araştırmadan bırakma gerekçesi değildir. Gerçek numune fotoğrafı bulunamayanlarda açık etiketli şema veya ayrı bağlam görseli kullanılır. Eski numune seçim filtresini gevşeterek bağlam görselini numune fotoğrafı gibi sunma. [Aktif plan](content-and-games-plan.md).
 
 ## Memory bank over a custom skill
 
@@ -56,7 +82,7 @@
 
 **22 Eylül 2026:** 50.000 KREDI tavanı (wallet debit + order pre-check). Stok iadesi ve iade yolu saga'da `PaymentRefundRequestedEvent` + `OrderStockReleaseEvent`.
 
-**Where documented:** root `README.md` § Bilimsel veri ve alışveriş sözleşmesi (canonical list).
+**Where documented:** root [README.md](../../README.md#api-sözleşmesinde-bilerek-eski-kalan-adlar) (canonical list).
 
 ## Full Docker is the default run path — 15 Eylül 2026
 
@@ -74,7 +100,7 @@ Ana yüzey bilimsel atlas ve öğrenme. Ticaret ayrı sanal demo; gerçek ödeme
 
 ## Mineral tasarım sistemi — 2 Ekim 2026
 
-**Decision:** Arayüz tek tasarım sistemiyle kurulur: "Mineral". Yalnız koyu tema, yeşil tonlu mineral yüzeyler, tek vurgu rengi kuprit, periyodik tablo için aile renkleri; Bricolage Grotesque (başlık), Geist (gövde), Geist Mono (sembol, formül, kod). Jetonlar yalnız `web-app/src/styles.css`, paylaşılan bileşenler yalnız `web-app/src/components/ui/`; bileşende ham renk yazılmaz. Eski beş CSS dosyası silindi, geri gelmez.
+**Decision:** Arayüz tek tasarım sistemiyle kurulur: "Mineral". Yalnız açık tema, tek vurgu rengi kuprit, periyodik tablo için aile renkleri; Geist (başlık ve gövde), Geist Mono (sembol, formül, kod). İlk sürüm koyu temaydı. Jetonlar yalnız `web-app/src/styles.css`, paylaşılan bileşenler yalnız `web-app/src/components/ui/`; bileşende ham renk yazılmaz. Eski beş CSS dosyası silindi, geri gelmez.
 
 **Why:** Kullanıcı "her satır temiz ve anlaşılır, üst düzey cila" istedi; üst üste binmiş eski stil katmanları (~12 bin satır) bunu imkânsız kılıyordu.
 
@@ -85,8 +111,6 @@ Ana yüzey bilimsel atlas ve öğrenme. Ticaret ayrı sanal demo; gerçek ödeme
 **Decision:** Her servisin ne yaptığı, uçları, mesajları, yapılandırması ve dosya dosya kod haritası `docs/kilavuz/` altında, servis başına bir Markdown sayfasında tutulur. Uygulamadaki `/kilavuz` bu sayfalardan üretilir (`web-app/scripts/write-guide.mjs` bunları `src/data/guide.json` dosyasına yazar); üretilen JSON git'e girmez, `predev` / `build` / `pretest` yeniden üretir. Kalıba uymayan sayfada script satır numarasıyla durur.
 
 **Why:** Belge ile uygulama içi kılavuz ayrı kopyalar olursa kayar. Servis README'leri "nasıl açılır" notu olarak kalır; iç ayrıntılar kılavuzdadır.
-
-**Açık soru (sahip):** `altyapi.md` yerel varsayılan sırları listeler ve public sitede de okunur; bkz. [open-risks.md](open-risks.md).
 
 ## Bilimsel bileşik kataloğu mağaza SKU’su değildir — 17 Eylül 2026
 

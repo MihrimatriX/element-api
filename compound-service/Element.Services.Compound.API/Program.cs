@@ -1,4 +1,6 @@
 using System.Reflection;
+using Element.Services.Compound.API.DTOs;
+using Element.Services.Compound.Infrastructure.Catalogue;
 using Element.Services.Compound.Infrastructure.Persistence;
 using Element.Shared.Extensions;
 using Element.Shared.Middleware;
@@ -7,8 +9,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.OpenApi.Models;
 using Serilog;
 
-// Compound service: educational compounds, allotropes and preparations (v1) plus the
-// scientific compound records (v2). Read-only API; no messaging.
+// Compound service: educational compounds, allotropes and preparations (v1). Read-only API; no messaging.
+// The scientific compound records (v2) belong to science-service.
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +20,8 @@ builder.Services.AddDbContext<CompoundDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
         .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
-builder.Services.AddScoped<EfCompoundRepository>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ICompoundReader, CompoundSnapshot>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -66,8 +69,12 @@ app.MapStandardOpsEndpoints("Element.Compound", new Dictionary<string, string>
 try
 {
     // Inside try: a DB that never comes up logs Fatal and exits 1 (restart policy) instead of aborting (exit 134).
+    // The same goes for the file with the sourced properties: read once before the first request.
+    CompoundPropertyCatalog.EnsureLoaded();
     await app.ApplyDatabaseAsync<CompoundDbContext>("element_compound_db");
     await CompoundSeeder.EnsureSeededAsync(app.Services, app.Environment);
+    // From here on there is a list to serve, whatever happens to the database.
+    await app.Services.GetRequiredService<ICompoundReader>().AllAsync(CancellationToken.None);
     Log.Information("Starting Compound Service API...");
     app.Run();
 }

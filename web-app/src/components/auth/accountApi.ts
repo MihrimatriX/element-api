@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE_URL } from "../../config";
+import { apiError } from "../../lib/apiError";
 import { ApiHttpError, fetchJson, isTimeout } from "../../lib/http";
-import { apiError } from "../../services/api";
 import { sessionFetch } from "../../services/webSession";
 
 const DEFAULT_TIMEOUT_MS = 15_000;

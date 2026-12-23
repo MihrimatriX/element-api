@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { apiError } from "../../lib/apiError";
 import {
   DASHBOARD_KEY_DESCRIPTION,
-  apiError,
   apiKeyService,
   type ApiKeyRow,
 } from "../../services/api";

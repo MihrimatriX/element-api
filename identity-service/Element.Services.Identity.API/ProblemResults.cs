@@ -17,4 +17,9 @@ internal static class ProblemResults
             statusCode: statusCode,
             extensions: new Dictionary<string, object?> { ["message"] = message });
     }
+
+    /// <summary>The answer to a password that may not be tried at the moment, wherever a signed-in user has to repeat it.</summary>
+    public static ObjectResult TooManyPasswordAttempts(this ControllerBase controller) => controller.ProblemWithMessage(
+        StatusCodes.Status429TooManyRequests,
+        "Çok fazla hatalı şifre denemesi. Yaklaşık 15 dakika sonra yeniden dene.");
 }

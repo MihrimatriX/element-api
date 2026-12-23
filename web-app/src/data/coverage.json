@@ -1,13 +1,102 @@
 {
-  "unavailableElementSections": [
-    "electromagnetic_and_optical",
-    "crystallography",
-    "abundance"
-  ],
+  "unavailableElementSections": [],
   "elements": 118,
   "compounds": 214,
   "editorial": 332,
   "photos": 75,
-  "structures": 214,
-  "retrievedAt": "2026-09-05 / 2026-09-17 / 2026-09-20 / 2026-12-22"
+  "structures": 213,
+  "retrievedAt": "2026-09-05 / 2026-12-23",
+  "quotedSources": [
+    {
+      "name": "European Chemicals Agency (ECHA)",
+      "license": "ECHA legal notice, non-commercial use only",
+      "license_url": "https://echa.europa.eu/legal-notice",
+      "commercial_use": "no",
+      "records": 205
+    },
+    {
+      "name": "Hazardous Substances Data Bank (HSDB)",
+      "license": "Public domain (US government)",
+      "license_url": "https://www.nlm.nih.gov/web_policies.html",
+      "commercial_use": "yes",
+      "records": 187
+    },
+    {
+      "name": "NITE-CMC",
+      "license": "NITE-CHRIP terms of use",
+      "license_url": "https://www.chem-info.nite.go.jp/en/chem/chrip/chrip_search/html/condUse.html",
+      "commercial_use": "yes",
+      "records": 158
+    },
+    {
+      "name": "ILO-WHO International Chemical Safety Cards (ICSCs)",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "commercial_use": "yes",
+      "records": 156
+    },
+    {
+      "name": "CAMEO Chemicals",
+      "license": "CAMEO Chemicals terms and conditions",
+      "license_url": "https://cameochemicals.noaa.gov/help/reference/terms_and_conditions.htm",
+      "commercial_use": "unclear",
+      "records": 139
+    },
+    {
+      "name": "Hazardous Chemical Information System (HCIS), Safe Work Australia",
+      "license": "CC BY 4.0, © Commonwealth of Australia",
+      "license_url": "https://www.safeworkaustralia.gov.au/copyright",
+      "commercial_use": "yes",
+      "records": 115
+    },
+    {
+      "name": "PAC Chemical Database, U.S. Department of Energy",
+      "license": "Public domain (US government)",
+      "license_url": "https://www.energy.gov/web-policies",
+      "commercial_use": "yes",
+      "records": 115
+    },
+    {
+      "name": "Regulation (EC) No 1272/2008 of the European Parliament and of the Council",
+      "license": "EUR-Lex reuse (Decision 2011/833/EU), consolidated texts CC BY 4.0",
+      "license_url": "https://eur-lex.europa.eu/content/legal-notice/legal-notice.html",
+      "commercial_use": "yes",
+      "records": 104
+    },
+    {
+      "name": "Occupational Safety and Health Administration (OSHA)",
+      "license": "Public domain (US government)",
+      "license_url": "https://www.dol.gov/general/aboutdol/copyright",
+      "commercial_use": "yes",
+      "records": 82
+    },
+    {
+      "name": "The National Institute for Occupational Safety and Health (NIOSH)",
+      "license": "Public domain (US government)",
+      "license_url": "https://www.cdc.gov/other/agencymaterials.html",
+      "commercial_use": "yes",
+      "records": 47
+    },
+    {
+      "name": "EU Food Improvement Agents",
+      "license": "EUR-Lex reuse (Decision 2011/833/EU), consolidated texts CC BY 4.0",
+      "license_url": "https://eur-lex.europa.eu/content/legal-notice/legal-notice.html",
+      "commercial_use": "yes",
+      "records": 15
+    },
+    {
+      "name": "ChEMBL",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "commercial_use": "yes",
+      "records": 8
+    },
+    {
+      "name": "UniProt",
+      "license": "CC BY 4.0",
+      "license_url": "https://www.uniprot.org/help/license",
+      "commercial_use": "yes",
+      "records": 1
+    }
+  ]
 }

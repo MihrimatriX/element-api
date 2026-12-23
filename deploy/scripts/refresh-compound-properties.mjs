@@ -17,7 +17,7 @@ const PROPERTY_PATH = 'property/MolecularFormula,MolecularWeight,IUPACName,InChI
 const REQUEST_TIMEOUT_MS = 15000;
 const PAUSE_BETWEEN_ROWS_MS = 300;
 /** A name search is ambiguous for these slugs (several iron oxides), so they use a fixed PubChem CID. */
-const KNOWN_CIDS = { fe2o3: 518696, fe3o4: 16211978 };
+const KNOWN_CIDS = { fe2o3: 518696, fe3o4: 16211978, b2o3: 11073337, bi2o3: 14776 };
 
 let properties = {};
 try {

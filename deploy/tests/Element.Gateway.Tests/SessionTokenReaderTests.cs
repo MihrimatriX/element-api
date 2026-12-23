@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
-using Element.Gateway.Middleware.Sessions;
+using Element.Gateway.Adapters;
+using Element.Gateway.Callers;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.JsonWebTokens;

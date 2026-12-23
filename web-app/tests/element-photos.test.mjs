@@ -9,7 +9,7 @@ const manifest = JSON.parse(
 const elements = JSON.parse(
   await readFile(
     new URL(
-      'catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json',
+      'science-service/Data/scientific-elements.json',
       root,
     ),
     'utf8',

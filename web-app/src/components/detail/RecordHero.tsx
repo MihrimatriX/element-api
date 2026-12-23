@@ -78,7 +78,7 @@ function compoundFacts(compound: ScientificCompound, geometry?: Geometry): KeyVa
       value: mono(formatScience(compound.molecular_properties.molecular_weight_g_mol, "g/mol")),
     },
     { label: "İngilizce adı", value: <span lang="en">{compound.names.en}</span> },
-    { label: "IUPAC adı", value: <span className="break-words">{compound.names.iupac}</span> },
+    { label: "IUPAC adı", value: <span className="break-words">{compound.names.iupac ?? "—"}</span> },
     { label: "PubChem CID", value: mono(cid ? String(cid) : "—") },
   ];
   if (geometry) facts.push({ label: "Geometri", value: geometry.nameTr });

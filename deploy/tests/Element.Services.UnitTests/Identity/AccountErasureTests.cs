@@ -6,21 +6,27 @@ namespace Element.Services.UnitTests.Identity;
 public class AccountErasureTests
 {
     private static readonly DateTime DeletedAt = new(2026, 11, 30, 10, 0, 0, DateTimeKind.Utc);
-    private static readonly TimeSpan After = TimeSpan.FromMinutes(30);
 
     [Fact]
-    public void FollowUp_IsDueOnceTheDelayHasPassed_AndOnlyUntilItIsSent()
+    public void AnErasure_OwesItsFollowUp_UntilItIsSent()
     {
         var erasure = AccountErasure.For(Guid.NewGuid(), DeletedAt);
+        erasure.FollowUpSentAt.Should().BeNull();
 
-        erasure.IsFollowUpDue(DeletedAt + After - TimeSpan.FromSeconds(1), After).Should().BeFalse();
-        erasure.IsFollowUpDue(DeletedAt + After, After).Should().BeTrue();
+        erasure.MarkFollowUpSent(DeletedAt.AddMinutes(30));
 
-        erasure.MarkFollowUpSent(DeletedAt + After);
-
-        erasure.FollowUpSentAt.Should().Be(DeletedAt + After);
-        erasure.IsFollowUpDue(DeletedAt + After + After, After).Should().BeFalse();
+        erasure.FollowUpSentAt.Should().Be(DeletedAt.AddMinutes(30));
     }
+
+    [Theory]
+    [InlineData("HESABIMI SİL", true)]
+    [InlineData("HESABIMI SIL", false)]
+    [InlineData("hesabımı sil", false)]
+    [InlineData("Hesabimi Sİl", false)]
+    [InlineData(" HESABIMI SİL", false)]
+    [InlineData("", false)]
+    public void Deleting_IsConfirmedByTheExactPhraseOnly(string typed, bool confirmed) =>
+        AccountErasure.IsConfirmedBy(typed).Should().Be(confirmed);
 
     [Fact]
     public void DeletionTime_IsCutToTheMicrosecond_SoBothAnnouncementsCarryTheSameValue()

@@ -15,11 +15,11 @@ Kullanıcı geri bildirimi: Bileşik içeriği ve oyunlar yetersiz; çoğu eleme
 
 | Alan | Mevcut durum | Kaynak |
 |---|---|---|
-| Elementler | 118 kayıt; 53 fotoğraf, 65 fotoğraf eksiği | catalog Infrastructure/Data/scientific-elements.json |
-| Bileşikler | 167 kayıt (51 tam PubChem + yapı; 116 eğitim kaydı) | compound Infrastructure/Data/scientific-compounds.json ve web-app/src/data/known-compounds.json |
+| Elementler | 118 kayıt; 75 fotoğraf, 43 fotoğraf eksiği | science-service/Data/scientific-elements.json |
+| Bileşikler | 214 kayıt; 213 tanesinde PubChem tanımlayıcıları ve yapı görseli | science-service/Data/scientific-compounds.json ve web-app/src/data/known-compounds.json |
 | Oyun | Birleştir + Formülü kur + Element dedektifi | chemistry.ts, lab.ts, games.ts |
 | Öğrenme | 6 rota; eski üçünde bir, yenilerde iki soru | web-app/src/data/lessons.json |
-| Sunucu kaydı | İzinli keşif `known-compounds.json`; rota listesi `lessons.json` | identity-service/.../Controllers/LearningController.cs |
+| Sunucu kaydı | İzinli keşif `known-compounds.json`; rota listesi `lessons.json` | identity-service/Element.Services.Identity.Infrastructure/Services/LearningCatalogueFile.cs |
 
 ## Hedef ve sınır
 
@@ -86,7 +86,7 @@ Ortak bitti ölçütü: Başlangıç, kurallar, oynama, geri bildirim, sonuç ve
 
 ## 6. Kayıt altyapısı ve regresyon
 
-- [x] Keşif/rota kimlikleri ve üst sınırlarını yalnız ön yüzde değiştirme; LearningController doğrulamasını yeni katalogla birlikte güncelle.
+- [x] Keşif/rota kimlikleri ve üst sınırlarını yalnız ön yüzde değiştirme; sunucunun izinli listesini (`LearningCatalogueFile.cs` ile yüklenir, kural `LearningProgress.cs` içinde) yeni katalogla birlikte güncelle.
 - [x] İçerik tanımları için tek kaynak/üretilen manifest yaklaşımı kur; ön yüz ile sunucu izinli listelerinin ayrışmasını önle.
 - [x] Yeni oyun sonuçları için puan/deneme kayıt modelini belirle; mevcut discoveries/lessons alanlarına sahte kimlikler sıkıştırma. Sunucuda geçersiz veya kazanılmamış sonuçları kabul etme.
 - [x] Eski misafir ve hesap kayıtlarını koru; sürümlü JSON indirme/aktarma ve iki cihaz birleştirmesini doğrula.

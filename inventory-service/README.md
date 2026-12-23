@@ -26,7 +26,7 @@ Sipariş akışındaki adımlar:
 
 Stoğu değiştiren her adım, sembolün yeni düzeyini (stok, rezerv, sürüm) `StockLevelsChanged` olayıyla duyurur.
 
-Bunların dışında her pazartesi 04:00'te (UTC) eksilen stoklar başlangıç düzeyine tamamlanır (`STOCK_RESTOCK_CRON`; `-` kapatır).
+Bunların dışında her pazartesi 04:00'te (UTC) eksilen stoklar başlangıç düzeyine tamamlanır (`STOCK_RESTOCK_CRON`; `-` kapatır). Tamamlama, rezervi stoğundan büyük kalmış eski bir satırı da onarır; öyle bir satır diğerlerini durdurmaz.
 
 Fiyat nudge catalog’da kalır; bu servis yalnız stokla ilgilenir.
 
@@ -69,6 +69,7 @@ Doğrudan: `http://localhost:5008/api/v1/stock/au`.
 | `OrderStockReleaseEvent` | Rezervi geri al |
 | `OrderCompletedEvent` | Kalıcı düşüm |
 | `ElementSoldEvent` | Restock (desk sell) |
+| – | Stoğu değiştiren her adımda `StockLevelsChangedEvent` yayınlanır |
 
 ## Sağlık
 
@@ -81,6 +82,8 @@ Doğrudan: `http://localhost:5008/api/v1/stock/au`.
 | Sipariş stokta takılı | Bu worker veya Rabbit; catalog’daki eski stok consumer’ı artık kayıtlı değil |
 | Ön kontrol OK, saga fail | İki istek arasında stok değişti; yeniden dene |
 | `availableGrams` 0 | Seed yok veya tamamlanmış siparişler stoğu tüketmiş |
-| Olay hiç işlenmedi | 5 denemede (≈15 sn backoff) işlenemeyen mesaj `inventory-service_failed` kuyruğuna düşer; Rabbit UI’dan bak veya geri taşı |
+| Olay hiç işlenmedi | 5 denemede (≈15 sn backoff) işlenemeyen mesaj `inventory-service_failed` kuyruğuna düşer; okunamayan mesaj (bozuk JSON, eksik kimlik) ile kayıtla çelişen (rafın satırı bozuk) hiç denenmeden oraya gider. Rabbit UI’dan bak veya geri taşı |
+
+Tasarım (aggregate, işlem sınırları, kilitler, testler): [docs/kilavuz/inventory.md](../docs/kilavuz/inventory.md#tasarım-ilkeleri)
 
 [← Ana README](../README.md) · [Servis kılavuzu](../docs/SERVIS-KILAVUZU.md)

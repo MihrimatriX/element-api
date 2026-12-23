@@ -13,13 +13,14 @@ import { Notice } from "../components/ui/notice";
 import { WELCOME_CREDIT } from "../config";
 import { useSelectedElement } from "../context/selection";
 import { useAuthCapabilities } from "../hooks/useAuthCapabilities";
+import { apiError } from "../lib/apiError";
 import { isCaptchaConfigured } from "../lib/captcha";
-import { apiError, authService } from "../services/api";
+import { authService } from "../services/api";
 import { safeReturnTo } from "../services/session";
 
 const PERKS = [
   "Keşif defteri her cihazda aynı",
-  `${WELCOME_CREDIT} sanal kredi + ticaret anahtarı`,
+  `${WELCOME_CREDIT} sanal krediyle mağaza`,
   "Sipariş geçmişi kaybolmaz",
 ];
 
@@ -117,7 +118,7 @@ export default function Register() {
     <>
       <Seo
         title="Kayıt · ElementAPI"
-        description={`Defteri cihazlar arasında eşitle. ${WELCOME_CREDIT} sanal kredi ve ticaret anahtarı.`}
+        description={`Defteri cihazlar arasında eşitle. ${WELCOME_CREDIT} sanal krediyle mağazayı dene.`}
         path="/register"
         noIndex
       />

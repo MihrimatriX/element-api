@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Element.Shared.Http;
 using Element.Shared.Sessions;
 
 namespace Element.Gateway.Middleware;
@@ -67,21 +67,6 @@ public class CrossOriginGuardMiddleware
     private static bool IsSafe(string method) =>
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
-    private static async Task WriteForbiddenAsync(HttpContext context, string detail)
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        context.Response.ContentType = "application/problem+json";
-        context.Response.Headers.CacheControl = "no-store";
-
-        var problemDetails = new
-        {
-            Type = "https://httpstatuses.com/403",
-            Title = "Cross-Origin Request Refused",
-            Status = StatusCodes.Status403Forbidden,
-            Detail = detail,
-            Instance = context.Request.Path.Value,
-        };
-
-        await context.Response.WriteAsync(JsonSerializer.Serialize(problemDetails, JsonSerializerOptions.Web));
-    }
+    private static Task WriteForbiddenAsync(HttpContext context, string detail) =>
+        ProblemResponse.WriteAsync(context, StatusCodes.Status403Forbidden, "Cross-Origin Request Refused", detail);
 }

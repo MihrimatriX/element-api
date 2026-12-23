@@ -12,6 +12,12 @@ spring:
       # Default (1ms) aborts startup the instant Postgres is not up yet (reboot, WAL recovery) -> exit ->
       # Docker restart -> a full JVM cold start every ~15s (backoff resets after 10s up). Wait in-process.
       initialization-fail-timeout: 120000
+      # A caller learns after five seconds, not after the default thirty, that Postgres is away.
+      connection-timeout: 5000
+      data-source-properties:
+        # Seconds the driver waits for an answer. A frozen database, or one behind a broken network, keeps its
+        # connections open and says nothing; by default (0) a thread would listen to it for ever.
+        socketTimeout: 10
   mvc:
     problemdetails:
       # Framework errors (unreadable body, unknown path, wrong method) answer as RFC 9457 problem+json,
@@ -32,7 +38,7 @@ spring:
     timeout-per-shutdown-phase: 5s
   http:
     clients:
-      # MarketClient -> catalog/compound; a hung peer must not pin request threads forever.
+      # HttpMarket -> catalog/compound; a hung peer must not pin request threads forever.
       connect-timeout: 2s
       read-timeout: 5s
   rabbitmq:
@@ -42,6 +48,8 @@ spring:
     password: ${RABBITMQ_PASSWORD:guest}
     # Client default is 60s: with the broker down every /health probe pinned a Tomcat thread for a minute.
     connection-timeout: 5s
+    # A frozen broker keeps its connections open; only missing heartbeats give it away. Client default is 60s.
+    requested-heartbeat: 10s
     # OutboxRelay waits for the broker to confirm each event before marking its row published.
     publisher-confirm-type: simple
     listener:

@@ -11,6 +11,7 @@ import {
 import { KeyValue, type KeyValueItem } from "@/components/ui/key-value";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { categoryLabels, familyColor, familyOf, type ElementItem } from "@/services/elementData";
 import { formatScience, useScience, type ScientificElement } from "@/services/science";
 import { phaseLabel } from "./lenses";
@@ -70,12 +71,11 @@ function PreviewBody({ element }: { element: ElementItem }) {
           {record?.names.tr ?? element.name}{" "}
           <span className="font-mono text-xl font-medium text-ink-3">{element.symbol}</span>
         </DialogTitle>
-        {record?.names.en && (
-          <p className="mt-1 text-[13px] text-ink-3">{record.names.en}</p>
-        )}
+        {/* The name line and four summary lines are reserved: the dialog does not grow when the record arrives. */}
+        <p className="mt-1 min-h-5 text-[13px] text-ink-3">{record?.names.en}</p>
 
         <DialogDescription asChild>
-          <div className="mt-4 text-[15px] leading-7 text-ink-2">
+          <div className={cn("mt-4 text-[15px] leading-7 text-ink-2", !loadFailed && "min-h-28")}>
             {record?.editorial.summary ?? (loadFailed ? null : "Kayıt yükleniyor…")}
           </div>
         </DialogDescription>

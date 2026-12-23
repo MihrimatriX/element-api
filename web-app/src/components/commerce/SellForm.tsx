@@ -8,8 +8,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { apiError } from "../../lib/apiError";
 import { formatFixed, formatGrams, formatKredi } from "../../lib/format";
-import { apiError, walletService } from "../../services/api";
+import { walletService } from "../../services/api";
 import type { ElementItem } from "../../services/elementData";
 import type { HoldingRow } from "./data";
 import { describeProduct, saleProblem } from "./model";

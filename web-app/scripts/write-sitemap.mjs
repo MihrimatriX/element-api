@@ -40,7 +40,7 @@ const compounds = JSON.parse(
   readFileSync(
     join(
       webApp,
-      "../compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json",
+      "../science-service/Data/scientific-compounds.json",
     ),
     "utf8",
   ),

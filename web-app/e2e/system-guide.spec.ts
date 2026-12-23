@@ -10,15 +10,15 @@ test.describe("system guide", () => {
     await page.goto("/kilavuz");
     // One search field is rendered per layout (sidebar from lg, toolbar below); only one is visible.
     const search = page.getByRole("searchbox", { name: "Kılavuzda ara" });
-    await search.fill("consumeSagaEvents");
+    await search.fill("sweepOverdueSagas");
     await expect(page.getByRole("heading", { level: 1, name: "Arama sonuçları" })).toBeVisible();
 
-    await page.getByRole("link", { name: /consumeSagaEvents\(channel\)/ }).click();
-    await expect(page).toHaveURL(/\/kilavuz\/order#src-index-ts-consumesagaevents-channel$/);
+    await page.getByRole("link", { name: /sweepOverdueSagas\(saga\)/ }).click();
+    await expect(page).toHaveURL(/\/kilavuz\/order#src-saga-timeoutsweeper-ts-sweepoverduesagas-saga$/);
     await expect(page.getByRole("heading", { level: 1, name: "Sipariş servisi" })).toBeVisible();
-    const row = page.locator("#src-index-ts-consumesagaevents-channel");
+    const row = page.locator("#src-saga-timeoutsweeper-ts-sweepoverduesagas-saga");
     await expect(row).toHaveAttribute("data-state", "selected");
-    await expect(row).toContainText("consumeSagaEvents(channel)");
+    await expect(row).toContainText("sweepOverdueSagas(saga)");
     await expect(row).toBeInViewport();
     await expect(search).toHaveValue("");
   });

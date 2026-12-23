@@ -35,8 +35,8 @@
     "molecularWeightUnit": "g/mol",
     "iupacName": "oxo(oxoboranyloxy)borane",
     "inchiKey": "JKWMSGQKBLHBQQ-UHFFFAOYSA-N",
-    "pubChemId": 518682,
-    "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/518682",
+    "pubChemId": 11073337,
+    "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/11073337",
     "retrievedAt": "2026-09-04"
   },
   "co2": {
@@ -455,8 +455,8 @@
     "molecularWeightUnit": "g/mol",
     "iupacName": "dibismuth;tris(oxygen(2-))",
     "inchiKey": "TYIXMATWDRGMPF-UHFFFAOYSA-N",
-    "pubChemId": 160977,
-    "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/160977",
+    "pubChemId": 14776,
+    "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/14776",
     "retrievedAt": "2026-09-04"
   },
   "uo2": {

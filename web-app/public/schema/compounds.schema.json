@@ -20,7 +20,14 @@
           "type": "string"
         },
         "iupac": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -43,16 +50,44 @@
           }
         },
         "inchi": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "inchi_key": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "smiles": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "connectivity_smiles": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -75,24 +110,10 @@
           "type": "number"
         },
         "exact_mass_da": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "number"
         },
         "monoisotopic_mass_da": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "number"
         },
         "formal_charge": {
           "type": "number"
@@ -331,6 +352,42 @@
                 "type": "string"
               }
             },
+            "non_commercial": {
+              "type": "object",
+              "properties": {
+                "hazard_codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "precautionary_codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "signal_words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "pictograms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "hazard_codes",
+                "precautionary_codes",
+                "signal_words",
+                "pictograms"
+              ],
+              "additionalProperties": false
+            },
             "sources": {
               "type": "array",
               "items": {
@@ -359,6 +416,7 @@
             "precautionary_codes",
             "signal_words",
             "pictograms",
+            "non_commercial",
             "sources",
             "note"
           ],
@@ -368,23 +426,64 @@
           "type": "object",
           "properties": {
             "health": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             },
             "flammability": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             },
             "instability": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             },
             "special": {
               "description": "No populated value in this snapshot. Null means unavailable, not zero."
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "source_url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "source_url"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [
             "health",
             "flammability",
             "instability",
-            "special"
+            "special",
+            "sources"
           ],
           "additionalProperties": false
         },
@@ -424,15 +523,42 @@
               "type": "object",
               "properties": {
                 "osha_pel_mg_m3": {
-                  "description": "No populated value in this snapshot. Null means unavailable, not zero."
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
                 },
                 "acgih_tlv_mg_m3": {
                   "description": "No populated value in this snapshot. Null means unavailable, not zero."
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "source_url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "source_url"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
                 "osha_pel_mg_m3",
-                "acgih_tlv_mg_m3"
+                "acgih_tlv_mg_m3",
+                "sources"
               ],
               "additionalProperties": false
             },
@@ -628,6 +754,12 @@
               "url": {
                 "type": "string"
               },
+              "license": {
+                "type": "string"
+              },
+              "license_url": {
+                "type": "string"
+              },
               "retrieved_at": {
                 "type": "string"
               },
@@ -642,10 +774,45 @@
               "id",
               "name",
               "url",
+              "license",
+              "license_url",
               "retrieved_at",
               "fields"
             ],
             "additionalProperties": false
+          }
+        },
+        "quoted_sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "license_url": {
+                "type": "string"
+              },
+              "commercial_use": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "license",
+              "license_url",
+              "commercial_use"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "conversions": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "editorial_fields": {
@@ -656,6 +823,12 @@
         },
         "measurement_policy": {
           "type": "string"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -663,8 +836,11 @@
         "retrieved_at",
         "null_meaning",
         "sources",
+        "quoted_sources",
+        "conversions",
         "editorial_fields",
-        "measurement_policy"
+        "measurement_policy",
+        "notes"
       ],
       "additionalProperties": false
     },
@@ -718,40 +894,47 @@
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
         },
         "structure": {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "caption": {
+                  "type": "string"
+                },
+                "source_url": {
+                  "type": "string"
+                },
+                "creator": {
+                  "type": "string"
+                },
+                "license": {
+                  "type": "string"
+                },
+                "license_url": {
+                  "type": "string"
+                },
+                "retrieved_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "caption",
+                "source_url",
+                "creator",
+                "license",
+                "license_url",
+                "retrieved_at"
+              ],
+              "additionalProperties": false
             },
-            "caption": {
-              "type": "string"
-            },
-            "source_url": {
-              "type": "string"
-            },
-            "creator": {
-              "type": "string"
-            },
-            "license": {
-              "type": "string"
-            },
-            "license_url": {
-              "type": "string"
-            },
-            "retrieved_at": {
-              "type": "string"
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "url",
-            "caption",
-            "source_url",
-            "creator",
-            "license",
-            "license_url",
-            "retrieved_at"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "required": [

@@ -54,12 +54,13 @@ pipeline {
           // Each RUN_* flag ('1'/'0') switches one stage below on or off.
           env.RUN_DOCS_ONLY = isDocsOnly(files) ? '1' : '0'
           env.RUN_ORDER = touchesAny(files, 'order-service/', 'shared-lib/', 'docker/', 'docker-compose') ? '1' : '0'
-          env.RUN_WEB = touchesAny(files, 'web-app/') ? '1' : '0'
+          // The web build and its tests read the scientific JSON files.
+          env.RUN_WEB = touchesAny(files, 'web-app/', 'science-service/Data/') ? '1' : '0'
           env.RUN_GATEWAY = touchesAny(files, 'gateway-service/', 'shared-lib/', 'docker/', 'docker-compose') ? '1' : '0'
           env.RUN_DOTNET = touchesAny(files,
             'identity-service/', 'catalog-service/', 'compound-service/',
             'shipment-service/', 'notification-service/', 'science-service/',
-            'shared-lib/', 'deploy/tests/', 'docker/', 'docker-compose') ? '1' : '0'
+            'web-app/public/openapi.json', 'shared-lib/', 'deploy/tests/', 'docker/', 'docker-compose') ? '1' : '0'
           env.RUN_WALLET = touchesAny(files, 'wallet-service/', 'docker/', 'docker-compose') ? '1' : '0'
           env.RUN_INVENTORY = touchesAny(files, 'inventory-service/', 'docker/', 'docker-compose') ? '1' : '0'
           env.RUN_E2E = (env.RUN_WEB == '1' || touchesAny(files, 'science-service/')) ? '1' : '0'

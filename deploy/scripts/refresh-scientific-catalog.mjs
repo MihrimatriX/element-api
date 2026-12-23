@@ -1,54 +1,25 @@
 /**
  * Rebuilds the versioned public scientific snapshots served by the v2 API:
- *   - scientific-elements.json  (catalog-service): 118 elements from PubChem + RSC + NIST isotopes
- *   - scientific-compounds.json (compound-service): PubChem descriptors and evidence per compound
+ *   - scientific-compounds.json: a PubChem record for every compound of the atlas (pubchem-compounds.mjs)
+ *   - scientific-elements.json:  118 elements from PubChem + RSC + NIST isotopes, completed and corrected
+ *     from deploy/data/element-reference-data.json (apply-element-reference-data.mjs)
  * then re-applies the atlas layer (refresh-atlas.mjs). No external request happens on the API read path.
  *
- * Downloads are cached in artifacts/science-cache/; pass --force to ignore the cache.
- * Run: node deploy/scripts/refresh-scientific-catalog.mjs [--force]
+ * Downloads are cached in artifacts/science-cache/ or in the folder SCIENCE_CACHE names; --force ignores the cache.
+ * Run: node deploy/scripts/refresh-scientific-catalog.mjs [--compounds] [--force]
+ *      --compounds leaves the element data as it is.
  */
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { applyReferenceData } from './apply-element-reference-data.mjs';
+import { buildCompounds } from './pubchem-compounds.mjs';
+import { refreshAtlas } from './refresh-atlas.mjs';
+import { download, mayQuote, number, retrieved, root, source } from './science-sources.mjs';
 
-const root = new URL('../../', import.meta.url);
-const cache = new URL('artifacts/science-cache/', root);
-await mkdir(cache, { recursive: true });
-const retrieved = new Date().toISOString().slice(0, 10);
-/** Source URL -> date the cached copy was acquired (cache file mtime, or today when freshly downloaded). */
-const acquisitionDates = new Map();
-
-/**
- * Returns the body of `url` (parsed JSON by default), reusing artifacts/science-cache/<name> unless
- * --force is given. Fresh downloads are retried up to three times and followed by a short pause.
- */
-async function download(url, name, json = true) {
-  const path = new URL(name, cache);
-  if (!process.argv.includes('--force')) {
-    try {
-      const text = await readFile(path, 'utf8');
-      acquisitionDates.set(url, (await stat(path)).mtime.toISOString().slice(0, 10));
-      return json ? JSON.parse(text) : text;
-    } catch {
-      /* not cached yet: fetch it */
-    }
-  }
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      if (!response.ok) throw new Error(`${response.status} ${url}`);
-      const text = await response.text();
-      const result = json ? JSON.parse(text) : text;
-      await writeFile(path, text);
-      acquisitionDates.set(url, retrieved);
-      await new Promise(resolve => setTimeout(resolve, 250));
-      return result;
-    } catch (error) {
-      if (attempt === 2) throw error;
-    }
-  }
+if (process.argv.includes('--compounds')) {
+  await refreshAtlas(false, [], false, await buildCompounds());
+  process.exit();
 }
 
-/** A finite number, or null for missing/blank/non-numeric input. */
-const number = value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
 /** Rounds to 10 significant digits to hide floating-point noise from unit conversions. */
 const rounded = n => Number(n.toPrecision(10));
 /** eV per particle -> kJ/mol. */
@@ -65,18 +36,6 @@ const clean = s => s
   .replace(/&[^;]+;/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
-
-/**
- * Builds a provenance source entry. retrieved_at is the acquisition date of the URL that was
- * actually downloaded, which differs from the human-facing `url` for some sources.
- */
-const source = (id, name, url, fields) => {
-  const acquisitionUrl = url.includes('periodic-table/') && id === 'pubchem' ? 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON'
-    : id === 'nist' ? 'https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=&all=all&ascii=ascii2'
-    : id === 'pubchem' ? url.replace('/compound/', '/rest/pug_view/data/compound/') + '/JSON'
-    : id === 'uniprot' ? `https://rest.uniprot.org/uniprotkb/${url.split('/')[4]}.json` : url;
-  return { id, name, url, retrieved_at: acquisitionDates.get(acquisitionUrl) ?? retrieved, fields };
-};
 
 // ---------------------------------------------------------------------------------------------
 // Elements
@@ -96,7 +55,7 @@ const localized = new Map(frontend.match(/const rawElements = "([^"]+)"/)[1].spl
 
 // NIST isotope compositions for every element, as one ASCII page.
 const nistUrl = 'https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=&all=all&ascii=ascii2';
-const nist = await download(nistUrl, 'isotopes.html', false);
+const nist = await download(nistUrl, 'isotopes.html', { json: false });
 const isotopeRecords = [...nist.matchAll(/Atomic Number = (\d+)\r?\nAtomic Symbol = (\w+)\r?\nMass Number = (\d+)\r?\nRelative Atomic Mass = ([^\r\n]*)\r?\nIsotopic Composition = ([^\r\n]*)\r?\nStandard Atomic Weight = ([^\r\n]*)/g)];
 if (isotopeRecords.length < 300) throw new Error('NIST isotope format changed.');
 
@@ -115,17 +74,19 @@ for (const row of rows) {
   const loc = localized.get(row.Symbol);
   if (!loc || loc.z !== +row.AtomicNumber) throw new Error(`Missing layout for ${row.Symbol}`);
 
-  // RSC element page: scraped as a flat list of table cells; a fact is the cell after its label.
+  // RSC element page: scraped as a flat list of table cells; a fact is the cell after its label, null when the page has none.
   const rscName = ({ Cs: 'caesium', Al: 'aluminium' })[row.Symbol] ?? row.Name.toLowerCase();
   const rscUrl = `https://periodic-table.rsc.org/element/${row.AtomicNumber}/${rscName}`;
-  const html = await download(rscUrl, `rsc-${row.Symbol}.html`, false);
+  const html = await download(rscUrl, `rsc-${row.Symbol}.html`, { json: false });
   const cells = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
     .flatMap(tr => [...tr[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x => clean(x[1])));
   const fact = label => {
     const i = cells.findIndex(c => c.startsWith(label));
-    return i < 0 ? null : cells[i + 1];
+    return i < 0 || /^(unknown|-)?$/i.test(cells[i + 1]) ? null : cells[i + 1];
   };
   const strictFact = label => number(fact(label));
+  // The text of a cell, "211.4 (soft); 152.3 (cast)", is a quote; the number alone is a fact.
+  const quote = label => mayQuote('Royal Society of Chemistry') ? fact(label) : null;
   const energy = [...(fact('Ionisation energies') ?? '').matchAll(/\d+\s*(?:st|nd|rd|th)\s+([\d.]+)/g)].map(m => +m[1]);
 
   const isotopes = isotopeRecords.filter(m => +m[1] === +row.AtomicNumber).map(m => ({
@@ -142,7 +103,8 @@ for (const row of rows) {
   // Lanthanide/actinide rows (8, 9) are the f-block; otherwise the column decides the block.
   const block = loc.row > 7 ? 'f' : loc.col <= 2 || row.Symbol === 'He' ? 's' : loc.col >= 13 ? 'p' : 'd';
   // NIST standard atomic weight such as "55.845(2)": value plus uncertainty in the last digits.
-  const weight = isotopeRecords.find(m => +m[1] === +row.AtomicNumber)?.[6]?.trim() ?? null;
+  // NIST writes "&nbsp;" for elements without one.
+  const weight = clean(isotopeRecords.find(m => +m[1] === +row.AtomicNumber)?.[6] ?? '') || null;
   const preciseMass = weight && /^\d+(\.\d+)?\(\d+\)$/.test(weight) ? number(weight.replace(/\(.*/, '')) : null;
   const uncertainty = preciseMass == null
     ? null
@@ -171,7 +133,8 @@ for (const row of rows) {
     },
     layout: { row: loc.row, column: loc.col },
     atomic_properties: {
-      atomic_mass: preciseMass ?? number(row.AtomicMass),
+      // PubChem renamed the AtomicMass column to AtomicWeight in 2026.
+      atomic_mass: preciseMass ?? number(row.AtomicWeight ?? row.AtomicMass),
       standard_atomic_weight_reported: weight,
       standard_atomic_weight_uncertainty: uncertainty,
       electron_configuration: { short: row.ElectronConfiguration || null, full: validConfiguration ? fullConfiguration.join(' ') : null },
@@ -208,9 +171,9 @@ for (const row of rows) {
       vickers_hardness_mpa: null,
       brinell_hardness_mpa: null,
       youngs_modulus_gpa: strictFact("Young's modulus"),
-      youngs_modulus_reported: fact("Young's modulus"),
+      youngs_modulus_reported: quote("Young's modulus"),
       shear_modulus_gpa: strictFact('Shear modulus'),
-      shear_modulus_reported: fact('Shear modulus'),
+      shear_modulus_reported: quote('Shear modulus'),
       bulk_modulus_gpa: strictFact('Bulk modulus'),
       poissons_ratio: null,
       speed_of_sound_m_s: null
@@ -228,7 +191,8 @@ for (const row of rows) {
       structure_name: null,
       space_group_number: null,
       space_group_symbol: null,
-      lattice_parameters_pm: { a: null, b: null, c: null, alpha: null, beta: null, gamma: null }
+      lattice_parameters_pm: { a: null, b: null, c: null, alpha: null, beta: null, gamma: null },
+      conditions: null
     },
     abundance: { universe_mass_percent: null, solar_system_mass_percent: null, crust_mg_kg: null, ocean_mg_l: null, human_body_mass_percent: null },
     history: {
@@ -252,19 +216,30 @@ for (const row of rows) {
           'atomic_properties.oxidation_states.common',
           'atomic_properties.electron_affinity_kj_mol',
           'atomic_properties.radii_pm.van_der_waals',
-          'thermodynamic_properties',
-          'history'
+          'thermodynamic_properties.standard_state',
+          'thermodynamic_properties.melting_point',
+          'thermodynamic_properties.boiling_point',
+          'thermodynamic_properties.density_g_cm3.reported',
+          'history.discovered_year',
+          'history.discovery_reported'
         ]),
         source('rsc', 'Royal Society of Chemistry', rscUrl, [
           'classification.cas_number',
           'atomic_properties.radii_pm.covalent_single_bond',
           ...(energy.length ? ['atomic_properties.ionization_energies_kj_mol'] : []),
           'thermodynamic_properties.specific_heat_capacity_j_g_k',
-          'mechanical_properties'
+          'mechanical_properties.youngs_modulus_gpa',
+          'mechanical_properties.shear_modulus_gpa',
+          ...(mayQuote('Royal Society of Chemistry') ? ['mechanical_properties.youngs_modulus_reported', 'mechanical_properties.shear_modulus_reported'] : []),
+          'mechanical_properties.bulk_modulus_gpa'
         ]),
         source('nist', 'NIST — isotope compositions', `https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=${row.Symbol}`, [
-          'isotopes',
-          'atomic_properties.standard_atomic_weight_reported',
+          'isotopes.mass_number',
+          'isotopes.exact_mass_da',
+          'isotopes.exact_mass_reported',
+          'isotopes.abundance_percent',
+          'isotopes.abundance_fraction_reported',
+          ...(weight == null ? [] : ['atomic_properties.standard_atomic_weight_reported']),
           ...(preciseMass == null ? [] : ['atomic_properties.atomic_mass', 'atomic_properties.standard_atomic_weight_uncertainty'])
         ])
       ],
@@ -275,162 +250,20 @@ for (const row of rows) {
         'J/(kg K) ÷ 1000 = J/(g K)',
         'Full electron configuration and shell populations: expanded PubChem noble-gas core; total electrons validated against atomic number'
       ],
-      editorial_fields: ['names.tr', 'names.la', 'names.de', 'classification.category', 'layout']
+      editorial_fields: ['names.tr', 'names.la', 'names.de', 'classification.category', 'layout'],
+      notes: []
     }
   });
   if (elements.length % 20 === 0) console.log(`Elements: ${elements.length}/118`);
 }
 
-const elementTarget = new URL('catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json', root);
+const elementTarget = new URL('science-service/Data/scientific-elements.json', root);
+const { kept } = applyReferenceData(elements);
+if (kept.length) console.warn(`Reference values not used, the sources now have their own:\n${kept.join('\n')}`);
 // A record's retrieved_at is the date of its most recently acquired source.
 for (const element of elements) element.provenance.retrieved_at = element.provenance.sources.map(s => s.retrieved_at).sort().at(-1);
 await writeFile(elementTarget, JSON.stringify(elements, null, 2) + '\n');
 console.log(`Saved ${elements.length} elements, ${elements.reduce((n, e) => n + e.isotopes.length, 0)} isotope records.`);
 
-// ---------------------------------------------------------------------------------------------
-// Compounds
-// ---------------------------------------------------------------------------------------------
-
-// Every "compound" product needs an explicit PubChem CID (from compound-properties.json); aspirin is
-// added as the fully documented example record.
-const sku = JSON.parse(await readFile(new URL('compound-service/Element.Services.Compound.Infrastructure/Data/compounds.json', root), 'utf8'));
-const existing = JSON.parse(await readFile(new URL('compound-service/Element.Services.Compound.Infrastructure/Data/compound-properties.json', root), 'utf8'));
-const compounds = sku.filter(x => x.kind === 'compound').map(x => ({ slug: x.slug, names: { tr: x.nameTr, en: x.name }, cid: existing[x.slug]?.pubChemId }));
-if (!compounds.some(c => c.cid === 2244)) compounds.push({ slug: 'aspirin', names: { tr: 'Aspirin', en: 'Aspirin' }, cid: 2244 });
-if (compounds.some(c => !c.cid)) throw new Error('Missing explicit compound CID mapping.');
-
-// One batched descriptor request for all CIDs.
-const props = 'MolecularFormula,MolecularWeight,IUPACName,InChI,InChIKey,CanonicalSMILES,IsomericSMILES,XLogP,ExactMass,MonoisotopicMass,TPSA,Complexity,Charge,HBondDonorCount,HBondAcceptorCount,RotatableBondCount';
-const payload = await download(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${compounds.map(c => c.cid).join(',')}/property/${props}/JSON`, 'compound-descriptors.json');
-
-const records = [];
-for (const compound of compounds) {
-  const p = payload.PropertyTable.Properties.find(p => p.CID === compound.cid);
-  if (!p) throw new Error(`No descriptor response for ${compound.cid}`);
-  const url = `https://pubchem.ncbi.nlm.nih.gov/compound/${compound.cid}`;
-
-  // PUG View record: a tree of sections; flatten it so sections can be looked up by heading.
-  const { Record: record } = await download(`https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${compound.cid}/JSON`, `compound-${compound.cid}.json`);
-  const sections = [];
-  function walk(items) {
-    for (const item of items ?? []) {
-      sections.push(item);
-      walk(item.Section);
-    }
-  }
-  walk(record.Section);
-  const info = heading => sections.filter(s => s.TOCHeading === heading).flatMap(s => s.Information ?? []);
-  const strings = value => value?.StringWithMarkup?.map(s => s.String).filter(Boolean) ?? [];
-  // Up to 4 short quoted measurements (2 per report), each with its own source link.
-  const evidence = heading => info(heading).flatMap(i => {
-    const ref = record.Reference?.find(r => r.ReferenceNumber === i.ReferenceNumber);
-    return strings(i.Value)
-      .filter(t => t.length < 600)
-      .slice(0, 2)
-      .map(value => ({ value, source: ref?.SourceName ?? 'PubChem', source_url: i.URL ?? ref?.URL ?? `${url}#section=${encodeURIComponent(heading)}` }));
-  }).slice(0, 4);
-  // Up to 4 distinct sources for a section (deduplicated by URL).
-  const links = heading => [...new Map(info(heading).map(i => {
-    const r = record.Reference?.find(r => r.ReferenceNumber === i.ReferenceNumber);
-    return [r?.URL ?? url, { source: r?.SourceName ?? 'PubChem', source_url: r?.URL ?? `${url}#section=${encodeURIComponent(heading)}` }];
-  })).values()].slice(0, 4);
-
-  // GHS hazard (H###) codes and pictogram ids (GHS01..GHS09) from the safety section.
-  const ghs = info('GHS Classification');
-  const codes = [...new Set(ghs.flatMap(i => strings(i.Value)).flatMap(s => s.match(/\bH\d{3}[a-z]?\b/g) ?? []))];
-  const ghsIcons = [...new Set(ghs
-    .flatMap(i => i.Value?.StringWithMarkup ?? [])
-    .flatMap(v => v.Markup ?? [])
-    .map(m => m.URL?.match(/GHS\d{2}/)?.[0])
-    .filter(Boolean))];
-
-  records.push({
-    id: compound.slug,
-    slug: compound.slug,
-    names: { ...compound.names, iupac: p.IUPACName },
-    identifiers: {
-      pubchem_cid: p.CID,
-      cas: [...new Set(info('CAS').flatMap(i => strings(i.Value)))],
-      inchi: p.InChI,
-      inchi_key: p.InChIKey,
-      smiles: p.SMILES,
-      connectivity_smiles: p.ConnectivitySMILES
-    },
-    molecular_properties: {
-      molecular_formula: p.MolecularFormula,
-      molecular_weight_g_mol: number(p.MolecularWeight),
-      exact_mass_da: number(p.ExactMass),
-      monoisotopic_mass_da: number(p.MonoisotopicMass),
-      formal_charge: p.Charge,
-      xlogp: p.XLogP ?? null,
-      topological_polar_surface_area_a2: p.TPSA ?? null,
-      hydrogen_bond_donors: p.HBondDonorCount,
-      hydrogen_bond_acceptors: p.HBondAcceptorCount,
-      rotatable_bonds: p.RotatableBondCount,
-      complexity: p.Complexity
-    },
-    physical_properties: {
-      melting_point: evidence('Melting Point'),
-      boiling_point: evidence('Boiling Point'),
-      density: evidence('Density'),
-      solubility: evidence('Solubility'),
-      dissociation_constants: evidence('Dissociation Constants')
-    },
-    safety: {
-      ghs: {
-        hazard_codes: codes,
-        precautionary_codes: [...new Set(ghs.flatMap(i => strings(i.Value)).flatMap(s => s.match(/\bP\d{3}\b/g) ?? []))],
-        signal_words: [...new Set(ghs.filter(i => i.Name === 'Signal').flatMap(i => strings(i.Value)))],
-        pictograms: ghsIcons,
-        sources: links('GHS Classification'),
-        note: 'Aggregated reports can differ by supplier, concentration and jurisdiction. Consult the cited source and current product SDS.'
-      },
-      nfpa_704: { health: null, flammability: null, instability: null, special: null },
-      toxicology: {
-        ld50_oral_rat_mg_kg: null,
-        ld50_oral_mouse_mg_kg: null,
-        reported_values: evidence('Non-Human Toxicity Values'),
-        occupational_exposure_limits: { osha_pel_mg_m3: null, acgih_tlv_mg_m3: null },
-        sources: links('Non-Human Toxicity Values')
-      }
-    },
-    bioactivity_and_pharmacology: {
-      target_proteins: null,
-      mechanism_of_action: null,
-      metabolism: null,
-      elimination_half_life_hours: null,
-      mechanism_sources: links('Mechanism of Action'),
-      metabolism_sources: links('Metabolism/Metabolites'),
-      half_life_sources: links('Biological Half-Life')
-    },
-    provenance: {
-      schema_version: '2.0',
-      retrieved_at: retrieved,
-      null_meaning: 'Not normalized or unavailable in this snapshot; not zero or evidence of safety.',
-      sources: [source('pubchem', 'PubChem / NCBI', url, ['identifiers', 'molecular_properties', 'physical_properties', 'safety', 'bioactivity_and_pharmacology'])],
-      editorial_fields: ['names.tr', 'slug'],
-      measurement_policy: 'Experimental reports retain their original units, conditions and source. Conflicting measurements are not collapsed into a single number.'
-    }
-  });
-  if (records.length % 10 === 0) console.log(`Compounds: ${records.length}/${compounds.length}`);
-}
-
-// The example aspirin record includes a concise editorial synthesis, with the upstream evidence retained.
-const aspirin = records.find(c => c.slug === 'aspirin');
-if (aspirin?.bioactivity_and_pharmacology.mechanism_sources.length) aspirin.bioactivity_and_pharmacology.mechanism_of_action = 'Siklooksijenaz enzimlerini asetilleyerek prostaglandin ve tromboksan sentezini geri dönüşsüz olarak inhibe eder.';
-if (aspirin?.bioactivity_and_pharmacology.metabolism_sources.length) aspirin.bioactivity_and_pharmacology.metabolism = 'Esterazlarla salisilata hidrolize edilir; salisilatın sonraki metabolizması başlıca karaciğerde gerçekleşir.';
-if (aspirin?.bioactivity_and_pharmacology.mechanism_sources.length) {
-  // Human COX-1 (P23219) and COX-2 (P35354), verified against UniProt before they are listed.
-  aspirin.bioactivity_and_pharmacology.target_proteins = [];
-  for (const id of ['P23219', 'P35354']) {
-    const protein = await download(`https://rest.uniprot.org/uniprotkb/${id}.json`, `uniprot-${id}.json`);
-    if (protein.primaryAccession !== id || protein.organism?.taxonId !== 9606) throw new Error(`Unexpected human target ${id}`);
-    const url = `https://www.uniprot.org/uniprotkb/${id}/entry`;
-    aspirin.bioactivity_and_pharmacology.target_proteins.push({ name: protein.proteinDescription.recommendedName.fullName.value, uniprot_id: id, action: 'irreversible inhibitor', source_url: url });
-    aspirin.provenance.sources.push(source('uniprot', 'UniProt — ' + id, url, ['bioactivity_and_pharmacology.target_proteins']));
-  }
-}
-for (const compound of records) compound.provenance.retrieved_at = compound.provenance.sources.map(s => s.retrieved_at).sort().at(-1);
-// Merge and validate before writing. The store feed only covers a subset of the atlas.
-const { refreshAtlas } = await import('./refresh-atlas.mjs');
-await refreshAtlas(false, [], false, records);
+// Compounds use the atomic masses written above.
+await refreshAtlas(false, [], false, await buildCompounds());

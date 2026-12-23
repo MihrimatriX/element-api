@@ -48,7 +48,7 @@ public sealed class ElementDetailSeeder : IHostedService
 
         foreach (var element in elementsWithoutDetails)
         {
-            FillDetails(element);
+            element.Describe(DescriptionOf(element));
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -58,44 +58,22 @@ public sealed class ElementDetailSeeder : IHostedService
     /// <summary>Nothing to clean up; the seeding work finishes inside <see cref="StartAsync"/>.</summary>
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>
-    /// Derives the periodic-table block (s, p, d or f) from group, atomic number and category.
-    /// Hydrogen and helium are s-block even though helium sits in group 18.
-    /// </summary>
-    public static string ResolveBlock(ChemicalElement element)
-    {
-        if (element.AtomicNumber <= 2 || element.Group <= 2)
-        {
-            return "s";
-        }
-
-        var isLanthanideOrActinide =
-            element.Category.Contains("lanthanide", StringComparison.OrdinalIgnoreCase) ||
-            element.Category.Contains("actinide", StringComparison.OrdinalIgnoreCase);
-        if (isLanthanideOrActinide)
-        {
-            return "f";
-        }
-
-        return element.Group >= 13 ? "p" : "d";
-    }
-
-    private static void FillDetails(ChemicalElement element)
+    private static ElementDescription DescriptionOf(ChemicalElement element)
     {
         var turkishName = TurkishNames.GetValueOrDefault(element.Symbol, element.Name);
         var uses = CategoryUses(element.Category);
 
-        element.NameTr = turkishName;
-        element.Block = ResolveBlock(element);
-        element.Electronegativity = ElementPropertyCatalog.Get(element.Symbol)?.Electronegativity;
-        element.Appearance = $"{PhaseLabel(element.Phase)} hâlde, {ColorOrCategory(element)} görünüm";
-        element.Uses = uses;
-        element.Summary = $"{turkishName} ({element.Symbol}), {element.Category} sınıfında atom numarası {element.AtomicNumber} olan bir elementtir. {uses} alanlarında kullanılır.";
-        element.ImageUrl = $"{ImageHost}/{ImageSlug(element.Name)}.jpg";
-        element.SellerName = CategorySeller(element.Category);
-        element.Rating = Math.Round(BaseRating + (element.AtomicNumber % RatingSteps) * RatingStep, 1);
-        element.ReviewCount = BaseReviewCount + element.AtomicNumber * ReviewsPerAtomicNumber;
-        element.Badge = PickBadge(element.AtomicNumber);
+        return new ElementDescription(
+            NameTr: turkishName,
+            Summary: $"{turkishName} ({element.Symbol}), {element.Category} sınıfında atom numarası {element.AtomicNumber} olan bir elementtir. {uses} alanlarında kullanılır.",
+            Appearance: $"{PhaseLabel(element.Phase)} hâlde, {ColorOrCategory(element)} görünüm",
+            Uses: uses,
+            ImageUrl: $"{ImageHost}/{ImageSlug(element.Name)}.jpg",
+            Electronegativity: ElementPropertyCatalog.Get(element.Symbol)?.Electronegativity,
+            SellerName: CategorySeller(element.Category),
+            Rating: Math.Round(BaseRating + (element.AtomicNumber % RatingSteps) * RatingStep, 1),
+            ReviewCount: BaseReviewCount + element.AtomicNumber * ReviewsPerAtomicNumber,
+            Badge: PickBadge(element.AtomicNumber));
     }
 
     private static string? PickBadge(int atomicNumber)

@@ -1,5 +1,7 @@
 package com.elementmarket.wallet.config;
 
+import com.elementmarket.wallet.domain.PermanentRefusalException;
+import com.elementmarket.wallet.messaging.MalformedMessageException;
 import com.elementmarket.wallet.messaging.MassTransitMessage;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -11,17 +13,15 @@ import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.rabbit.retry.ImmediateRequeueMessageRecoverer;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
 import org.springframework.amqp.rabbit.retry.RepublishMessageRecoverer;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
-import org.springframework.transaction.CannotCreateTransactionException;
 
-import java.sql.SQLTransientException;
+import java.util.List;
 
 /**
- * Declares the wallet queue, binds it to the MassTransit exchanges it consumes, and exposes typed wallet settings.
+ * Declares the wallet queue, binds it to the MassTransit exchanges it consumes, and decides what happens to a
+ * delivery that fails.
  * Exchange names follow MassTransit's "Element.Shared.Events:TypeName" convention so .NET and Node publishers reach us.
  */
 @Configuration
@@ -45,6 +45,16 @@ public class RabbitConfig {
     }
 
     /**
+     * An event that cannot be read, or that the wallet refuses for good, gets the same answer every time: park it
+     * at once. There is one consumer, so its retries would hold up the orders of everybody else for 15 s each.
+     */
+    @Bean
+    public RabbitListenerRetrySettingsCustomizer hopelessMessagesAreNotRetried() {
+        return retry -> retry.setExceptionExcludes(
+                List.of(MalformedMessageException.class, PermanentRefusalException.class));
+    }
+
+    /**
      * Retries exhausted (spring.rabbitmq.listener.simple.retry). A message that keeps failing on its own is parked,
      * same *_failed convention as order-service. When the database was the problem it goes back on the queue instead:
      * every handler is idempotent, and a parked refund or asset credit is money the customer never gets back.
@@ -53,20 +63,7 @@ public class RabbitConfig {
     public MessageRecoverer walletFailedRecoverer(RabbitTemplate rabbitTemplate) {
         MessageRecoverer park = new RepublishMessageRecoverer(rabbitTemplate, "", WALLET_FAILED_QUEUE);
         MessageRecoverer requeue = new ImmediateRequeueMessageRecoverer();
-        return (message, cause) -> (isDatabaseUnavailable(cause) ? requeue : park).recover(message, cause);
-    }
-
-    /** True when any cause in the chain says the database was unreachable or only temporarily unable to answer. */
-    static boolean isDatabaseUnavailable(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof DataAccessResourceFailureException
-                    || cause instanceof TransientDataAccessException
-                    || cause instanceof CannotCreateTransactionException
-                    || cause instanceof SQLTransientException) {
-                return true;
-            }
-        }
-        return false;
+        return (message, cause) -> (DatabaseOutage.caused(cause) ? requeue : park).recover(message, cause);
     }
 
     /**
@@ -119,30 +116,9 @@ public class RabbitConfig {
         return BindingBuilder.bind(walletQueue).to(userDeletedExchange);
     }
 
-    /** Collects the wallet.* and internal.api-key properties into one immutable settings object. */
-    @Bean
-    public WalletSettings walletSettings(
-            @Value("${wallet.credit-limit:50000}") double creditLimit,
-            @Value("${wallet.welcome-grant:10000}") double welcomeGrant,
-            @Value("${wallet.catalog-url:http://localhost:5002}") String catalogUrl,
-            @Value("${wallet.compound-url:http://localhost:5007}") String compoundUrl,
-            @Value("${wallet.market-spread-pct:0.008}") double spreadPct,
-            @Value("${internal.api-key:element-internal-dev-key}") String internalApiKey) {
-        return new WalletSettings(creditLimit, welcomeGrant, catalogUrl, compoundUrl, spreadPct, internalApiKey);
-    }
-
     private static FanoutExchange durableFanout(String eventTypeName) {
         boolean durable = true;
         boolean autoDelete = false;
         return new FanoutExchange(MassTransitMessage.exchange(eventTypeName), durable, autoDelete);
     }
-
-    /** Wallet configuration: purchase cap, signup grant, neighbour URLs, desk sell spread and the internal API key. */
-    public record WalletSettings(
-            double creditLimit,
-            double welcomeGrant,
-            String catalogUrl,
-            String compoundUrl,
-            double spreadPct,
-            String internalApiKey) {}
 }

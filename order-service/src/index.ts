@@ -1,174 +1,108 @@
-import { setTimeout as delay } from "node:timers/promises";
-import type { ConfirmChannel, ConsumeMessage } from "amqplib";
-import express from "express";
-import helmet from "helmet";
+import { createApp } from "./app.js";
+import { OrderQueries } from "./application/orderQueries.js";
+import { OrderSaga } from "./application/orderSaga.js";
+import { PlaceOrder } from "./application/placeOrder.js";
 import { config } from "./config.js";
-import { initDb, pool } from "./db/pool.js";
-import { waitForDatabase } from "./db/startup.js";
-import type { HealthCheckResult, HealthReport } from "./healthUi.js";
-import { httpErrorHandler, problem } from "./http.js";
-import {
-  closeMessaging,
-  connectMessaging,
-  FAILED_SAGA_QUEUE,
-  getChannel,
-} from "./messaging/bus.js";
-import { startOutboxDispatcher } from "./messaging/outboxDispatcher.js";
-import { logger, requestLogger } from "./observability.js";
-import { registerOpsEndpoints } from "./ops.js";
-import { apiInfoRouter } from "./routes/apiInfo.js";
-import { ordersRouter } from "./routes/orders.js";
-import { handleSagaMessage } from "./saga/orchestrator.js";
-import { startTimeoutSweeper } from "./saga/timeoutSweeper.js";
+import { DatabaseOutages } from "./databaseOutage.js";
+import { PgOrderReader } from "./db/orderReader.js";
+import { PgOrderStore } from "./db/orderStore.js";
+import { drainOutbox } from "./db/outboxDispatcher.js";
+import { createPool, SCHEMA_ANSWER_TIMEOUT_MS } from "./db/pool.js";
+import { initDb } from "./db/schema.js";
+import { runHealthChecks } from "./health.js";
+import { MessageBus } from "./messaging/bus.js";
+import { logger } from "./observability.js";
+import { startPolling, type Poller } from "./polling.js";
+import { eraseDeletedAccounts } from "./saga/accountEraser.js";
+import { createSagaMessageHandler } from "./saga/messageTranslator.js";
+import { TimeoutSweeper } from "./saga/timeoutSweeper.js";
+import { HttpMarket, HttpWallets } from "./services/siblingServices.js";
 
-/** A failing saga message is re-queued this many times before it is parked in the failed queue. */
-const MAX_SAGA_RETRIES = 4;
-/** Pause before re-queueing, so a briefly unavailable database can recover. */
-const SAGA_RETRY_DELAY_MS = 1000;
-const RETRY_COUNT_HEADER = "x-retry-count";
 /** docker stop grace: force-exit if draining takes longer than this. */
 const SHUTDOWN_TIMEOUT_MS = 8000;
 
-/** Times one dependency probe; a thrown error counts as unhealthy. */
-async function runHealthCheck(
-  name: string,
-  probe: () => unknown,
-  healthyText: string,
-  unhealthyText: string,
-): Promise<HealthCheckResult> {
-  const startedAt = performance.now();
-  let ok = true;
-  try {
-    await probe();
-  } catch {
-    ok = false;
-  }
-  return {
-    name,
-    ok,
-    durationMs: performance.now() - startedAt,
-    description: ok ? healthyText : unhealthyText,
-  };
-}
-
-/** Probes PostgreSQL and RabbitMQ for /health and /health/ready. */
-async function checkHealth(): Promise<HealthReport> {
-  const database = await runHealthCheck(
-    "PostgreSQL",
-    () => pool.query("SELECT 1"),
-    "PostgreSQL connection is healthy.",
-    "PostgreSQL is unreachable.",
-  );
-  const broker = await runHealthCheck(
-    "RabbitMQ",
-    () => getChannel(),
-    "RabbitMQ connection is open.",
-    "RabbitMQ is unreachable.",
-  );
-  const checks = [database, broker];
-  return { ok: checks.every((check) => check.ok), checks };
-}
+/** Aborted by the first stop signal: nothing waits for a database or a broker any longer. */
+const stopping = new AbortController();
 
 /**
- * Re-publishes a failed saga message with an incremented retry counter (to the failed queue once the
- * retries are used up) and acks the original only after the broker confirmed the copy, so no event is lost.
- * If even that fails, the original is nacked back onto the queue.
+ * Composition root: the one place that knows which adapter stands behind which port. The HTTP API comes first
+ * and stays: while PostgreSQL or RabbitMQ is away, at start-up or later, it answers what it can and 503 for the
+ * rest. Everything in the background waits until the tables are ready.
  */
-async function retryOrPark(
-  channel: ConfirmChannel,
-  message: ConsumeMessage,
-  err: unknown,
-): Promise<void> {
-  logger.error({ err }, "Saga handler error");
-  const retryCountHeader = message.properties.headers?.[RETRY_COUNT_HEADER];
-  const attempts = Number(retryCountHeader || 0);
-  const targetQueue =
-    attempts < MAX_SAGA_RETRIES ? config.sagaQueue : FAILED_SAGA_QUEUE;
-  try {
-    await delay(SAGA_RETRY_DELAY_MS);
-    channel.sendToQueue(targetQueue, message.content, {
-      ...message.properties,
-      persistent: true,
-      headers: {
-        ...message.properties.headers,
-        [RETRY_COUNT_HEADER]: attempts + 1,
-      },
-    });
-    await channel.waitForConfirms();
-    channel.ack(message);
-  } catch {
-    channel.nack(message, false, true);
-  }
-}
-
-/**
- * Feeds every message of the saga queue to the orchestrator; acks on success, retries on failure.
- * Returns the consumer tag so shutdown can cancel the consumer.
- */
-async function consumeSagaEvents(channel: ConfirmChannel): Promise<string> {
-  const { consumerTag } = await channel.consume(config.sagaQueue, (message) => {
-    // RabbitMQ delivers null when the consumer is cancelled.
-    if (!message) return;
-    handleSagaMessage(message.content)
-      .then(() => channel.ack(message))
-      .catch((err) => retryOrPark(channel, message, err));
-  });
-  return consumerTag;
-}
-
-/** Boots the service: database schema, RabbitMQ consumer, background workers, then the HTTP API. */
 async function main(): Promise<void> {
-  // Wait for Postgres before consuming: until then saga messages stay queued in RabbitMQ.
-  await waitForDatabase(() => pool.query("SELECT 1"));
-  await initDb();
-  const channel = await connectMessaging();
-  const consumerTag = await consumeSagaEvents(channel);
-  const timers = [startOutboxDispatcher(), startTimeoutSweeper()];
+  const pool = createPool(config.databaseUrl);
+  const outages = new DatabaseOutages(() => pool.query("SELECT 1"), stopping.signal);
+  const orders = new PgOrderStore(pool, config.sagaTimeoutSeconds);
+  const orderSaga = new OrderSaga(orders, config.creditLimit);
+  const market = new HttpMarket({
+    catalog: config.catalogServiceUrl,
+    inventory: config.inventoryServiceUrl,
+    compound: config.compoundServiceUrl,
+  });
+  const wallets = new HttpWallets(config.walletServiceUrl, config.internalApiKey);
 
-  const app = express();
-  app.use(
-    helmet({
-      // Behind gateway/Caddy; API JSON only — no CSP needed here.
-      contentSecurityPolicy: false,
-      crossOriginEmbedderPolicy: false,
-    }),
-  );
-  app.use(express.json({ limit: "32kb" }));
-  app.use(requestLogger);
-  registerOpsEndpoints(app, checkHealth);
-  app.use("/api/v1", apiInfoRouter);
-  app.use("/api/v1/orders", ordersRouter);
-  // JSON 404 instead of Express's HTML "Cannot GET …" page (public API surface).
-  app.use((_req, res) => problem(res, 404, "Not found."));
-  app.use(httpErrorHandler);
+  // A message in hand waits for the database as long as it takes: unacknowledged, not counted as a failed attempt.
+  const handleMessage = createSagaMessageHandler(orderSaga);
+  const bus = new MessageBus((body) => outages.outlast(() => handleMessage(body)), stopping.signal);
+  const sweeper = new TimeoutSweeper(orderSaga, config.sagaSweepMs);
+  const workers: Poller[] = [];
 
+  let areTablesReady = false;
+  const checkDatabase = async () => {
+    if (!areTablesReady) throw new Error("The tables are not ready");
+    await pool.query("SELECT 1");
+  };
+  const app = createApp({
+    placeOrder: new PlaceOrder(orders, market, wallets, config.creditLimit),
+    orderSaga,
+    orderQueries: new OrderQueries(new PgOrderReader(pool)),
+    internalApiKey: config.internalApiKey,
+    checkHealth: () => runHealthChecks({ PostgreSQL: checkDatabase, RabbitMQ: () => bus.assertOpen() }),
+  });
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port }, "order-service listening");
   });
 
   // docker stop: drain, then exit. Unacked saga messages are redelivered and deduped
   // via processed_messages, so anything cut off here is safe to replay.
-  const shutdown = (signal: NodeJS.Signals) => {
+  const shutdown = async (signal: NodeJS.Signals) => {
     logger.info({ signal }, "order-service shutting down");
     setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS);
-    timers.forEach(clearInterval);
-    channel.cancel(consumerTag)
-      .then(() => new Promise((resolve) => server.close(resolve)))
-      .then(closeMessaging)
-      .then(() => pool.end())
-      .then(
-        () => process.exit(0),
-        (err) => {
-          logger.error({ err }, "Shutdown failed");
-          process.exit(1);
-        },
-      );
+    stopping.abort();
+    try {
+      await Promise.all([bus.stopConsuming(), ...workers.map((worker) => worker.stop())]);
+      await new Promise((resolve) => server.close(resolve));
+      await bus.close();
+      await pool.end();
+      process.exit(0);
+    } catch (err) {
+      logger.error({ err }, "Shutdown failed");
+      process.exit(1);
+    }
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
+
+  const schemaPool = createPool(config.databaseUrl, { answerTimeoutMs: SCHEMA_ANSWER_TIMEOUT_MS });
+  await outages.outlast(() => initDb(schemaPool));
+  await schemaPool.end();
+  areTablesReady = true;
+  bus.start();
+
+  const inBackground = (name: string, everyMs: number, job: () => Promise<void>) =>
+    workers.push(startPolling(name, everyMs, () => outages.outlast(job)));
+  // Without a broker nobody takes the events, and no answer can reach an order that waits for one.
+  const whileConnected = (job: () => Promise<void>) => async () => {
+    if (bus.isOpen) await job();
+  };
+  inBackground("Outbox dispatch", config.outboxPollMs, whileConnected(() => drainOutbox(pool, (rows) => bus.publish(rows))));
+  inBackground("Saga timeout sweep", config.sagaSweepMs, whileConnected(() => sweeper.run()));
+  inBackground("Erasing deleted accounts", config.sagaSweepMs, () => eraseDeletedAccounts(orderSaga));
 }
 
 main().catch((err) => {
+  // A stop signal also ends the wait for the database; shutdown() is on its way then.
+  if (stopping.signal.aborted) return;
   logger.fatal({ err }, "order-service failed to start");
   process.exit(1);
 });

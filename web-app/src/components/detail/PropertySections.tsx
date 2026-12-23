@@ -18,6 +18,7 @@ import {
   type PropertySection,
 } from "./properties";
 import { PropertyValue } from "./PropertyValue";
+import { recordNotes } from "./sourceText";
 
 function PropertyDisclosure({
   section,
@@ -81,6 +82,7 @@ export function PropertySections({ record }: { record: ScientificRecord }) {
   const [handledHash, setHandledHash] = useState(hash);
 
   const sections = propertySections(record, showMissing);
+  const notes = recordNotes(record);
   const visible = sections.filter((section) => sectionMatches(section, filter));
   const filtering = filter.trim() !== "";
   const allOpen = visible.length > 0 && visible.every((section) => openKeys.has(section.key));
@@ -125,6 +127,15 @@ export function PropertySections({ record }: { record: ScientificRecord }) {
       title="Bilimsel özellikler"
       description="“Veri yok”, kaynak sürümünde doğrulanmış değer bulunmadığını belirtir; sıfır anlamına gelmez. Ölçüm koşulları ve belirsizlikler korunur."
     >
+      {notes.length > 0 && (
+        <Notice tone="neutral" title="Bu kaydın sayıları neyi anlatıyor?" className="mb-5">
+          <ul className="space-y-1">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-5">
         <SearchField
           value={filter}

@@ -43,8 +43,10 @@ const FACTS: readonly Fact[] = [
     title: "CORS açık",
     text: (
       <>
-        GET ve OPTIONS her kökene açık. Tarayıcıdan <InlineCode>ETag</InlineCode> ve{" "}
-        <InlineCode>Retry-After</InlineCode> başlıklarını okuyabilirsin.
+        Her kökenden okunur. Tarayıcıda <InlineCode>ETag</InlineCode>,{" "}
+        <InlineCode>Link</InlineCode>, <InlineCode>X-Total-Count</InlineCode>,{" "}
+        <InlineCode>Retry-After</InlineCode> ve{" "}
+        <InlineCode>X-Request-Id</InlineCode> başlıkları görünür.
       </>
     ),
   },
@@ -66,7 +68,8 @@ const FACTS: readonly Fact[] = [
       <>
         <InlineCode>fields</InlineCode> yalnız gereken yolları döndürür.{" "}
         <InlineCode>view=summary</InlineCode> kısa özet verir,{" "}
-        <InlineCode>include</InlineCode> özete bölüm ekler.
+        <InlineCode>include</InlineCode> özete bölüm ekler. Listeler{" "}
+        <InlineCode>format=csv</InlineCode> ile tablo olarak da gelir.
       </>
     ),
   },
@@ -75,7 +78,8 @@ const FACTS: readonly Fact[] = [
     title: "Kaynaklı, Türkçe kayıt",
     text: (
       <>
-        Anlatım Türkçe; sayılar PubChem, RSC ve NIST kaynaklı. Eksik değer{" "}
+        Anlatım Türkçe. Hangi sayının hangi kaynaktan geldiğini{" "}
+        <InlineCode>provenance</InlineCode> yazar. Eksik değer{" "}
         <InlineCode>null</InlineCode> kalır, sıfır uydurulmaz.
       </>
     ),

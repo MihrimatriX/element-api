@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 
 namespace Element.Services.Identity.Core.Entities;
 
@@ -35,7 +34,7 @@ public class ApiKey
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
-    public string KeyHash { get; private set; } = string.Empty;
+    public SecretHash KeyHash { get; private set; } = null!;
     public string Description { get; private set; } = string.Empty;
 
     /// <summary>Display form of the key, e.g. "ele_live_abcd...1234".</summary>
@@ -61,7 +60,7 @@ public class ApiKey
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            KeyHash = Hash(rawKey),
+            KeyHash = SecretHash.Of(rawKey),
             MaskedKey = $"{rawKey[..MaskedLeadingLength]}...{rawKey[^MaskedTrailingLength..]}",
             Description = description,
             CreatedAt = createdAt,
@@ -70,10 +69,6 @@ public class ApiKey
         };
         return (rawKey, key);
     }
-
-    /// <summary>Lowercase hex SHA-256 of a raw key; the only form of the key that is stored or looked up.</summary>
-    public static string Hash(string rawKey) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawKey))).ToLowerInvariant();
 
     /// <summary>Deactivates the key for good; revoking twice is harmless.</summary>
     public void Revoke() => IsActive = false;

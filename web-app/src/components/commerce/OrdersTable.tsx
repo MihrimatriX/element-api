@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { apiError } from "../../lib/apiError";
 import { formatFixed, formatGrams } from "../../lib/format";
-import { apiError, orderStatusLabel, type OrderRow } from "../../services/api";
+import { orderStatusLabel, type OrderRow } from "../../services/api";
 import type { ElementItem } from "../../services/elementData";
 import { panelTableClass } from "./classes";
 import type { OrdersState } from "./data";

@@ -41,7 +41,7 @@
     "formula": "B2O3",
     "nameTr": "Bor trioksit",
     "nameEn": "Boron trioxide",
-    "cid": 518682,
+    "cid": 11073337,
     "summary": "Cam oluşturan bir bor oksidi.",
     "uses": [
       "Borosilikat cam",
@@ -584,7 +584,7 @@
     "formula": "Bi2O3",
     "nameTr": "Bizmut oksit",
     "nameEn": "Bismuth oxide",
-    "cid": 160977,
+    "cid": 14776,
     "summary": "Sarı bizmut(III) oksidi.",
     "uses": [
       "Özel camlar",
@@ -832,7 +832,7 @@
     "formula": "Na2O",
     "nameTr": "Sodyum oksit",
     "nameEn": "Sodium oxide",
-    "cid": 73963,
+    "cid": 73971,
     "summary": "Sodyumun temel oksidi; suyla hidroksit verir.",
     "uses": [
       "Cam",
@@ -1036,7 +1036,7 @@
     "formula": "Ca(OH)2",
     "nameTr": "Kalsiyum hidroksit",
     "nameEn": "Calcium hydroxide",
-    "cid": 14777,
+    "cid": 6093208,
     "summary": "Sönmüş kireç. Formül biriminde bir kalsiyum ve iki hidroksit vardır.",
     "uses": [
       "Harç",
@@ -1072,7 +1072,7 @@
     "formula": "Mg(OH)2",
     "nameTr": "Magnezyum hidroksit",
     "nameEn": "Magnesium hydroxide",
-    "cid": 14791,
+    "cid": 73981,
     "summary": "Suda az çözünen bazik hidroksit; süt of magnezya.",
     "uses": [
       "Antasit araştırması",
@@ -1155,7 +1155,7 @@
     "formula": "FeO",
     "nameTr": "Demir(II) oksit",
     "nameEn": "Iron(II) oxide",
-    "cid": 14945,
+    "cid": 449809,
     "summary": "Wüstit; demirin +2 oksidi. Hematit ve manyetitten farklıdır.",
     "uses": [
       "Pigment",
@@ -1203,7 +1203,7 @@
     "formula": "CuO",
     "nameTr": "Bakır(II) oksit",
     "nameEn": "Copper(II) oxide",
-    "cid": 14829,
+    "cid": 164827,
     "summary": "Siyah bakır(II) oksidi; kırmızı Cu2O'dan farklıdır.",
     "uses": [
       "Pigment",
@@ -1239,7 +1239,7 @@
     "formula": "ZnS",
     "nameTr": "Çinko sülfür",
     "nameEn": "Zinc sulfide",
-    "cid": 14821,
+    "cid": 9833931,
     "summary": "Sfalerit/wurtzit minerallerinin bileşimi.",
     "uses": [
       "Fosforlar",
@@ -1308,7 +1308,7 @@
     "formula": "CaF2",
     "nameTr": "Kalsiyum florür",
     "nameEn": "Calcium fluoride",
-    "cid": 24511,
+    "cid": 84512,
     "summary": "Florit mineralinin bileşimi.",
     "uses": [
       "Optik pencereler",
@@ -1377,7 +1377,7 @@
     "formula": "CCl4",
     "nameTr": "Karbon tetraklorür",
     "nameEn": "Carbon tetrachloride",
-    "cid": 7603,
+    "cid": 5943,
     "summary": "Dört klor bağlı karbon; tetrahedral.",
     "uses": [
       "Tarihsel çözücü",
@@ -1886,7 +1886,7 @@
     "formula": "CrO3",
     "nameTr": "Krom trioksit",
     "nameEn": "Chromium trioxide",
-    "cid": 14952,
+    "cid": 14915,
     "summary": "Krom(VI) oksidi; oksitleyici ve toksik.",
     "uses": [
       "Kaplama kimyası"
@@ -1897,7 +1897,7 @@
     "formula": "NiO",
     "nameTr": "Nikel(II) oksit",
     "nameEn": "Nickel(II) oxide",
-    "cid": 14805,
+    "cid": 179931,
     "summary": "Nikelin +2 oksidi.",
     "uses": [
       "Seramik",
@@ -1909,7 +1909,7 @@
     "formula": "SrO",
     "nameTr": "Stronsiyum oksit",
     "nameEn": "Strontium oxide",
-    "cid": 62527,
+    "cid": 73975,
     "summary": "Stronsiyumun temel oksidi.",
     "uses": [
       "Cam",

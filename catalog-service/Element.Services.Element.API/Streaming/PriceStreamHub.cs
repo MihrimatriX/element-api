@@ -17,6 +17,7 @@ public sealed class PriceStreamHub
     public const int FramesBufferedPerConnection = 8;
 
     private readonly ConcurrentDictionary<long, Channel<string>> _connections = new();
+    private readonly Lock _arrivals = new();
     private readonly int _maxConnections;
     private long _lastConnectionId;
 
@@ -30,26 +31,28 @@ public sealed class PriceStreamHub
     /// <summary>Connections open right now; the consumer skips its work while this is zero.</summary>
     public int ConnectionCount => _connections.Count;
 
-    /// <summary>
-    /// Opens a connection, or returns null when the hub is full. The cap is checked before the add, so a few
-    /// connections arriving at the same instant may exceed it by a handful: it bounds memory, it is not a quota.
-    /// </summary>
+    /// <summary>Opens a connection, or returns null when the hub is full.</summary>
     public Subscription? TrySubscribe()
     {
-        if (_connections.Count >= _maxConnections)
-        {
-            return null;
-        }
-
         var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(FramesBufferedPerConnection)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = false,
         });
-        var id = Interlocked.Increment(ref _lastConnectionId);
-        _connections[id] = channel;
-        return new Subscription(this, id, channel.Reader);
+
+        // Counting and adding are one step: connections that arrive at the same instant cannot share the last place.
+        lock (_arrivals)
+        {
+            if (_connections.Count >= _maxConnections)
+            {
+                return null;
+            }
+
+            var id = ++_lastConnectionId;
+            _connections[id] = channel;
+            return new Subscription(this, id, channel.Reader);
+        }
     }
 
     /// <summary>Queues <paramref name="frame"/> for every open connection without waiting for any of them.</summary>

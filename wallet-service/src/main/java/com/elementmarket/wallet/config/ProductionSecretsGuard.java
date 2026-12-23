@@ -50,7 +50,7 @@ public class ProductionSecretsGuard implements ApplicationRunner {
 
     /** Production-like means ELEMENT_ENV=prod or an active "production"/"prod" Spring profile. */
     private boolean isProductionLike() {
-        String elementEnv = System.getenv("ELEMENT_ENV");
+        String elementEnv = environment.getProperty("ELEMENT_ENV");
         if (elementEnv != null && elementEnv.equalsIgnoreCase("prod")) {
             return true;
         }

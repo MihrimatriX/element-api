@@ -10,7 +10,7 @@ public class WebhookUrlTests
     [InlineData("https://hooks.example.com:8443/element?x=1")]
     [InlineData("https://bücher.example/hook")]
     public void Accepts_public_https_dns_names(string url) =>
-        WebhookSubscription.IsAcceptableUrl(url).Should().BeTrue();
+        WebhookUrl.From($"  {url} ")!.Value.Should().Be(url);
 
     [Theory]
     [InlineData(null)]
@@ -33,6 +33,9 @@ public class WebhookUrlTests
     [InlineData("https://8.8.8.8/hook")]
     [InlineData("https://[::1]/hook")]
     [InlineData("https://[fd00::1]/hook")]
+    [InlineData("https://[::ffff:127.0.0.1]/hook")]
+    [InlineData("https://127。0。0。1/hook")]
+    [InlineData("https://-not-a-dns-name.example.com/hook")]
     public void Rejects_internal_or_malformed_targets(string? url) =>
-        WebhookSubscription.IsAcceptableUrl(url).Should().BeFalse();
+        WebhookUrl.From(url).Should().BeNull();
 }

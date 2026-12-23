@@ -1,38 +1,34 @@
 # Bileşik (`compound-service`)
 
-compound-service iki ayrı liste sunar: eğitim amaçlı moleküller ve mağaza SKU’ları. Bu iki liste birbirine karıştırılmamalı.
+compound-service mağazanın ürün listesini sunar: elementlere bağlı bileşikler, allotroplar ve gram preparatları (API v1). Yalnız okunur.
 
-Laboratuvarda suyu keşfetmek eğitim kataloğunu kullanır; mağazada AuCl₃ satmak SKU listesini. 214 eğitim bileşiği kendiliğinden mağaza ürünü olmaz.
+214 eğitim molekülü (su, aspirin…) bu listede değildir. Onlar bilimsel API’dedir (v2): [`science-service`](../science-service/README.md), kapıda `/api/v2/compounds/**`, doğrudan host portu `5009`. Eğitim molekülü kendiliğinden mağaza ürünü olmaz.
 
 | | |
 |--|--|
 | **Port** | `5007` |
 | **Teknoloji** | .NET 10 |
-| **Veri** | `scientific-compounds.json` + Postgres `element_compound_db` |
+| **Veri** | Postgres `element_compound_db`, `compounds.json` ile tohumlanır (187 ürün) |
 | **Kuyruk** | Yok |
-| **Komşular** | gateway (HTTP) · catalog (element fiyatı; SKU çarpanı burada) · order (tutar hesabı) · web-app lab (eğitim listesi, çoğu zaman yerel JSON) |
+| **Komşular** | gateway (HTTP) · catalog (element fiyatı; SKU çarpanı burada) · order (tutar hesabı) |
 
-Kapıda `GET /api/v2/compounds/**` ve `GET /api/v1/compounds/**` API anahtarı istemez.
+Kapıda `GET /api/v1/compounds/**` API anahtarı istemez.
 
 ## Bu kutu ne yapar?
 
-Eğitim ve bilim listesinde (v2) 214 bilinen molekül var. 51’inde tam PubChem anlık görüntüsü ve yapı PNG’si bulunur; yeni kayıtlarda bazı fiziksel/GHS alanları ve yapı görseli henüz boştur (`media.structure: null`). Allotrop ve preparatlar bu koleksiyona girmez.
-
 Mağaza listesi (v1) kısa SKU kayıtlarından oluşur: `priceMult`, bağlı olduğu element ve slug (`aucl3`, `elemental-au`). Fiyat = ana elementin alış fiyatı × çarpan × gram. Çarpanı bu servis verir, tutarı order hesaplar.
 
-v2’de kayıt slug (`aspirin`, `h2o`) veya PubChem CID ile istenir. `fields`, `view` ve ETag, bilimsel catalog’daki gibi çalışır.
+Arama (`q`) slug, formül, sembol ve iki adda arar; `iyot`, `İyot` ve `IYOT` aynı ürünü bulur. Ürün tablosu açılışta belleğe alınır ve dakikada bir arka planda yeniden okunur. İstekler bu okumayı beklemez; Postgres sonradan giderse ya da takılırsa son liste sunulmaya devam eder.
 
 ## Ne yapmaz?
 
-Stok inventory’de, sanal borsa last/bid/ask değerleri catalog’dadır. Bu servis sipariş yazmaz, izomerleri (glikoz/fruktoz) ayrı kayıt olarak tutmaz ve Rabbit dinlemez.
+Stok inventory’de, sanal borsa last/bid/ask değerleri catalog’dadır. Bu servis sipariş yazmaz ve Rabbit dinlemez.
 
 ## Kimle konuşur?
 
 ```
-tarayıcı → gateway → compound (v1/v2 GET)
+tarayıcı → gateway → compound (v1 GET)
 order → compound SKU + catalog ask  (fiyat hesabı; stok inventory)
-web-app /lab → çoğu zaman bilinen-molekül JSON (bu servis şart değil)
-science-service → aynı bilimsel JSON’u tek başına sunar (DB yok)
 ```
 
 ## Nasıl açılır?
@@ -51,27 +47,25 @@ Host’ta (Postgres ayaktayken):
 dotnet run --project compound-service/Element.Services.Compound.API/Element.Services.Compound.API.csproj
 ```
 
-JSON 214 kayda çıktıysa imajı yeniden derle; yoksa API hâlâ 51 kayıt dönebilir. Vite’deki ön yüz kaydı yerel JSON’dan yine açar. Atlas ve bilim verisini yenilemek için `node deploy/scripts/refresh-compound-properties.mjs` (ve atlas script’leri).
+`compounds.json`’a eklenen ürün, imaj yeniden derlenip servis açılınca tabloya eklenir. Var olan slug’ın değişen satırı eklenmez; onu migration ya da elle `UPDATE` ile değiştir. PubChem kimliklerini yenilemek için `node deploy/scripts/refresh-compound-properties.mjs`.
 
 ## Sık istekler
 
 ```bash
-curl http://localhost:5000/api/v2/compounds/h2o
-curl "http://localhost:5000/api/v2/compounds?q=tuz"
+curl "http://localhost:5000/api/v1/compounds?q=klorur"
 curl http://localhost:5000/api/v1/compounds/aucl3
 curl http://localhost:5000/api/v1/elements/au/compounds
 ```
 
-Doğrudan erişim `:5007` üzerinden. Swagger (Development): http://localhost:5007/swagger
+Doğrudan erişim `:5007` üzerinden. Tasarım ve testler: [docs/kilavuz/compound.md](../docs/kilavuz/compound.md). Swagger (Development): http://localhost:5007/swagger
 
 ## Bozulursa
 
 | Belirti | Muhtemel neden |
 |---------|----------------|
-| v2 51 kayıt | Eski compound imajı / Release’de eski JSON |
-| Mağazada 214 ürün yok | Beklenen durum; SKU’lar ayrı dosyada |
-| Yapı resmi yok | Yeni kayıtta bilinçli null (`media.structure`) |
+| Mağazada 214 ürün yok | Beklenen durum; o moleküller science-service’tedir |
+| Servis hiç açılmıyor | `Data/compounds.json` ya da `compound-properties.json` eksik, ya da Postgres yok; nedeni açılış logunda |
+| Elle değiştirilen ürün görünmüyor | Liste dakikada bir, isteklerle birlikte yenilenir; ikinci isteği dene. Tarayıcı kendi kopyasını 5 dakika tutar. Logda `The product table could not be read` varsa Postgres cevap vermiyor |
 | 502 mağaza | Gateway cluster’ı sorunlu veya compound ayağa kalkmamış |
-| Lab molekül bulamıyor | web-app `known-compounds.json` dosyasına bakar, bu servise HTTP isteği atmaz |
 
 [← Ana README](../README.md) · [Servis kılavuzu](../docs/SERVIS-KILAVUZU.md) · [Catalog](../catalog-service/README.md)

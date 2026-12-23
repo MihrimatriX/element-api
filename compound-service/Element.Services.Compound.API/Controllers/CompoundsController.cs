@@ -1,6 +1,7 @@
 using Element.Services.Compound.API.DTOs;
+using Element.Services.Compound.Infrastructure.Catalogue;
 using Element.Services.Compound.Infrastructure.Entities;
-using Element.Services.Compound.Infrastructure.Persistence;
+using Element.Shared.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Element.Services.Compound.API.Controllers;
@@ -12,19 +13,19 @@ namespace Element.Services.Compound.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/compounds")]
-[ResponseCache(Duration = 300)] // rows are seeded from compounds.json at startup; no live prices here
+[ResponseCache(Duration = 300)] // rows are seeded at startup and change on a deploy; no live prices here
 public class CompoundsController : ControllerBase
 {
     private const int DefaultPageSize = 40;
     private const int MaxPageSize = 100;
     private const int MaxSearchLength = 120;
 
-    private readonly EfCompoundRepository _repository;
+    private readonly ICompoundReader _compounds;
     private readonly IConfiguration _configuration;
 
-    public CompoundsController(EfCompoundRepository repository, IConfiguration configuration)
+    public CompoundsController(ICompoundReader compounds, IConfiguration configuration)
     {
-        _repository = repository;
+        _compounds = compounds;
         _configuration = configuration;
     }
 
@@ -47,7 +48,7 @@ public class CompoundsController : ControllerBase
         page = Math.Max(page, 1);
         pageSize = NormalizePageSize(pageSize);
 
-        var matchingCompounds = await _repository.QueryAsync(element, kind, q, ct);
+        var matchingCompounds = new CompoundFilter(element, kind, q).Apply(await _compounds.AllAsync(ct));
         var totalCount = matchingCompounds.Count;
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
         var pageItems = matchingCompounds
@@ -86,7 +87,7 @@ public class CompoundsController : ControllerBase
             return Problem(detail: "Slug is required.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var compound = await _repository.GetBySlugAsync(slug, ct);
+        var compound = new CompoundFilter(Slug: slug).Apply(await _compounds.AllAsync(ct)).FirstOrDefault();
         if (compound is null)
         {
             return Problem(detail: $"Compound '{slug}' was not found.", statusCode: StatusCodes.Status404NotFound);
@@ -105,7 +106,7 @@ public class CompoundsController : ControllerBase
             return Problem(detail: "Symbol is required.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var compounds = await _repository.QueryAsync(symbol, null, null, ct);
+        var compounds = new CompoundFilter(Element: symbol).Apply(await _compounds.AllAsync(ct));
         return Ok(compounds.Select(Map));
     }
 

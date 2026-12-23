@@ -2,9 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Element.Services.Identity.API;
 using Element.Services.Identity.API.Controllers;
+using Element.Services.Identity.Core.Application.Ports;
 using Element.Services.Identity.Core.DTOs;
+using Element.Services.Identity.Core.Entities;
 using Element.Services.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
@@ -159,6 +160,24 @@ public sealed class LearningIntegrationTests(IntegrationTestContainers container
     }
 
     [Fact]
+    public async Task A_verification_mail_that_never_went_out_can_be_asked_for_again_at_once()
+    {
+        var mailer = new CapturingMailer { Takes = false };
+        await using var app = Factory(mailer);
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", (await Register(client)).Token);
+
+        var refused = await client.PostAsJsonAsync("/api/v1/auth/email/send-verification", new { });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Contains("gönderilemedi", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+
+        mailer.Takes = true;
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/v1/auth/email/send-verification", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/v1/auth/email/send-verification", new { })).StatusCode);
+        Assert.Equal(1, mailer.Count);
+    }
+
+    [Fact]
     public async Task Export_excludes_secrets_and_deletion_closes_account_and_learning()
     {
         await using var app = Factory();
@@ -288,11 +307,23 @@ public sealed class LearningIntegrationTests(IntegrationTestContainers container
             }
         }
 
-        public Task SendAsync(string email, string subject, string message, CancellationToken ct)
+        /// <summary>False: the SMTP server is away or refuses.</summary>
+        public bool Takes { get; set; } = true;
+
+        public Task<bool> SendAsync(AccountMail mail, CancellationToken ct)
         {
-            Message = message;
+            if (Takes)
+            {
+                SendInBackground(mail);
+            }
+
+            return Task.FromResult(Takes);
+        }
+
+        public void SendInBackground(AccountMail mail)
+        {
+            Message = mail.Body;
             Count++;
-            return Task.CompletedTask;
         }
     }
 }

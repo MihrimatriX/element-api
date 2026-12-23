@@ -44,17 +44,14 @@ function inferSchema(values) {
   return variants.length === 1 ? variants[0] : { anyOf: variants };
 }
 
-const snapshots = {
-  elements: "../../catalog-service/Element.Services.Element.Infrastructure/Data/",
-  compounds: "../../compound-service/Element.Services.Compound.Infrastructure/Data/",
-};
+const snapshots = "../../science-service/Data/";
 const output = new URL("../public/schema/", import.meta.url);
 mkdirSync(output, { recursive: true });
 
-for (const [kind, directory] of Object.entries(snapshots)) {
+for (const kind of ["elements", "compounds"]) {
   const records = JSON.parse(
     readFileSync(
-      new URL(`${directory}scientific-${kind}.json`, import.meta.url),
+      new URL(`${snapshots}scientific-${kind}.json`, import.meta.url),
       "utf8",
     ),
   );

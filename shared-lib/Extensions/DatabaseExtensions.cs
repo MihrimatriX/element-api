@@ -16,6 +16,10 @@ public static class DatabaseExtensions
     private const int MaxAttempts = 30;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
+    // A request gives a statement up after seconds (Command Timeout in the connection string). A migration may
+    // have to build an index over a large table or wait for a lock, and must not be cut off and started again.
+    private static readonly TimeSpan MigrationStatementLimit = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// Applies EF migrations for the context. Multiple contexts may share one database — always use Migrate, not EnsureCreated.
     /// </summary>
@@ -29,6 +33,7 @@ public static class DatabaseExtensions
 
             try
             {
+                dbContext.Database.SetCommandTimeout(MigrationStatementLimit);
                 await dbContext.Database.MigrateAsync();
                 Log.Information("Database {Database} migrated successfully.", databaseLabel);
                 return;

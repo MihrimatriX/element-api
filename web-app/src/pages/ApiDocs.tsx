@@ -10,7 +10,7 @@ import { ApiPlayground } from "@/components/developer/ApiPlayground";
 import { DocsToc, type OutlineGroup } from "@/components/developer/DocsToc";
 import {
   EtagSection,
-  ExamplesSection,
+  ExampleSections,
   ParametersSection,
   ReferenceSection,
 } from "@/components/developer/ReferenceSections";
@@ -36,8 +36,12 @@ const OUTLINE: readonly OutlineGroup[] = [
     title: "Bilimsel API · v2",
     items: [
       { id: "playground", label: "Canlı istek" },
-      { id: "reference", label: "v2 referans" },
-      { id: "examples", label: "Kopyala, yapıştır" },
+      { id: "reference", label: "Uçlar" },
+      { id: "examples", label: "Tek kayıt" },
+      { id: "lists", label: "Listeler" },
+      { id: "analysis", label: "Karşılaştırma, istatistik" },
+      { id: "search", label: "Arama ve sınıflama" },
+      { id: "tools", label: "Molar kütle, denklem" },
       { id: "etag", label: "ETag ve 304" },
       { id: "parameters", label: "Parametreler" },
       { id: "summary", label: "Özet ne içerir" },
@@ -93,7 +97,7 @@ export default function ApiDocs() {
     <main className="container-page pb-24 pt-10 lg:pt-14">
       <Seo
         title="Bilimsel API · ElementAPI"
-        description="Fe ve H2O örnekleri, fields/view/filtre, ETag/304 ve hata gövdeleri. Anahtar yok. KREDI simülasyonu ayrı v1 uçlarda."
+        description="Element ve bileşik uçları, sıralama, aralık süzgeci, CSV, karşılaştırma, istatistik, molar kütle ve denklem denkleştirme. Örnekler sayfada çalışır, anahtar gerekmez."
         path="/docs"
         jsonLd={{
           "@type": "WebAPI",
@@ -106,7 +110,6 @@ export default function ApiDocs() {
           provider: {
             "@type": "Organization",
             name: "ElementAPI",
-          isAccessibleForFree: true,
             url: origin,
           },
         }}
@@ -117,7 +120,7 @@ export default function ApiDocs() {
         title="Deneme tezgâhı"
         lead={
           <>
-            Bilimsel API ücretsiz. Hesap açmadan sorgu gönder ve JSON yanıtını kopyala. Ürün
+            Bilimsel API ücretsiz. Hesap açmadan istek gönder, yanıtı oku, kodu kopyala. Ürün
             özeti için{" "}
             <Link to="/developers" className="text-link">
               API sayfası
@@ -161,7 +164,7 @@ export default function ApiDocs() {
           <div>
             <ApiPlayground />
             <ReferenceSection />
-            <ExamplesSection />
+            <ExampleSections />
             <EtagSection />
             <ParametersSection />
             <SummarySection />

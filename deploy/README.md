@@ -97,6 +97,7 @@ Eski `start-local.ps1` hâlâ repoda, ama günlük kullanım için `present-plat
 | `test-db-roles.mjs` | Her servis rolü yalnız kendi veritabanına girebiliyor mu |
 | `test-public.mjs` | Yayındaki siteye salt-okunur duman testi (hesap açmaz): `node deploy/scripts/test-public.mjs https://<alan-adı> --rate-limit` |
 | `public-env-matrix.test.mjs` | Public port/proje çakışması |
+| `caddy-outage.test.mjs` | Geçit ya da site kapalıyken Caddy'nin kendi yanıtı (Docker gerekir) |
 
 Örnek: `./deploy/scripts/test-all.ps1 -Integration -Live`. Bu komut imajları yeniden derlemez; JDK/Maven/npm kurulu olmalı.
 
@@ -107,8 +108,7 @@ Eski `start-local.ps1` hâlâ repoda, ama günlük kullanım için `present-plat
 | `refresh-atlas.mjs` | Anlatım ve medya URL'lerini JSON'a yazar; `--fetch` ağdan indirir |
 | `refresh-element-properties.mjs` | Element PubChem özellikleri |
 | `refresh-compound-properties.mjs` | Bileşik özellikleri (`--force`) |
-| `refresh-scientific-catalog.mjs` | Katalog yenileme orkestrasyonu |
-| `apply-known-compounds.mjs` | Lab bilinen-molekül listesi |
+| `refresh-scientific-catalog.mjs` | Element ve bileşik kayıtlarını kaynaklarından kurar; `--compounds` yalnız bileşikleri, `--force` önbelleksiz |
 | `fix-element-photos.mjs` / `write-media-inventory.mjs` | Fotoğraf / envanter |
 
 JSON değişince ilgili Docker imajını yeniden derle; `-NoBuild` eski anlık görüntüyü bırakır.
@@ -149,7 +149,7 @@ Notlar:
 
 - `stop-local.ps1` / `docker compose stop` ile durdurulan servis reboot'ta kalkmaz (unless-stopped bunu ifade eder). Yeniden `up -d` gerekir.
 - RabbitMQ artık sabit `hostname: rabbitmq` kullanır. İlk geçişte eski (container-id adlı) node dizini yetim kalır; kuyruklar servisler bağlanınca yeniden açılır. Geçişi kuyrukta sipariş yokken yap.
-- Altyapı ve iç servis portları yalnız `127.0.0.1`'e bağlı (Postgres, Redis, Rabbit, 5001–5008). Dışarıdan açık olanlar: gateway `:5000`, web `WEB_HOST_PORT` (varsayılan `6241`).
+- Bütün portlar yalnız `127.0.0.1`'e bağlıdır: gateway `:5000` ve web (`WEB_HOST_PORT`, varsayılan `6241`) da. Yerel yığın varsayılan parolalarla çalışır, ağdaki başka makineye açılmaz. Dışarıya açılan tek yığın public olandır, orada da yalnız Caddy.
 - Container log'ları `json-file` ile 3×10 MB sınırında döner, bu yüzden disk dolmaz.
 - Kaynak limitleri: her uygulama servisi `APP_MEM_LIMIT` (512m) / `APP_CPUS` (1.0), Java servisleri `JAVA_MEM_LIMIT` (640m, heap = %50), Postgres `POSTGRES_MEM_LIMIT` (1g), RabbitMQ `RABBITMQ_MEM_LIMIT` (512m). Limit yoksa runtime heap'ini host RAM'ine göre boyutlar ve servisler birlikte sunucunun belleğini tüketir. `.env`'de değiştir, `up -d` ile uygula. Kontrol: `docker stats --no-stream`.
 - Java servisleri Postgres'i 2 dk bekler (kapanıp restart döngüsüne girmez). Restart/OOM teşhisi: `docker inspect -f "{{.Name}} {{.RestartCount}} {{.State.OOMKilled}} {{.State.ExitCode}}" $(docker ps -aq)`. `137`/`true` görürsen bellek limiti dar demektir.

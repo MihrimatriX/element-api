@@ -4,173 +4,1065 @@
     "title": "ElementAPI Scientific (v2)",
     "version": "2.0",
     "termsOfService": "https://github.com/MihrimatriX/element-api/blob/main/docs/API-TERMS.md",
-    "description": "Free scientific reads for 118 elements and 214 compound records (212 distinct PubChem CIDs). No account or key. Mirrors the ScientificCatalog contract (view/include/fields projection, ETag/304, ProblemDetails errors). Missing values are null, never zero. Rate limit depends on host: 300/min on the atlas host (:5080), 60/10s behind the gateway (:5000). Full record shapes live in /schema/elements.schema.json and /schema/compounds.schema.json."
+    "description": "Free scientific reads for 118 elements and 214 compound records (212 distinct PubChem CIDs), with search, comparison, property statistics, molar mass and equation balancing. No account or key; CORS is open.\n\nEvery path answers GET and HEAD; another method gets a 405 problem with Allow: GET, HEAD. Successful reads carry a weak ETag and may be cached for an hour; If-None-Match returns 304. Random records are never cached.\n\nErrors are RFC 9457 application/problem+json and detail says how to fix the request. Missing values are null, never zero. Unknown query parameters are ignored, except an unknown <name>_min or <name>_max and format=csv on a path that has no table: both are a 400.\n\nRange filters are written out as one <property>_min and one <property>_max parameter per property, because generated clients then get named, typed arguments; OpenAPI 3.0 has no portable way to describe a family of query names.\n\nThe standalone host and the platform gateway serve the same paths. Limits per IP: 300 requests a minute on the standalone host, 60 per 10 seconds behind the gateway; HEAD counts too. A request line longer than about 8 KB gets a 414 without a body."
+  },
+  "externalDocs": {
+    "description": "Changelog",
+    "url": "https://github.com/MihrimatriX/element-api/blob/main/docs/API-CHANGELOG.md"
   },
   "servers": [{ "url": "/" }],
   "security": [],
+  "tags": [
+    { "name": "Elements", "description": "Element records, lists and their place in the table." },
+    { "name": "Compounds", "description": "Compound records and lists." },
+    { "name": "Search", "description": "Find a record or a filter value." },
+    { "name": "Properties", "description": "Numbers across elements: statistics, ranking and comparison." },
+    { "name": "Tools", "description": "Calculations on formulas and equations you send." },
+    { "name": "Service", "description": "Entry point, coverage and this document." }
+  ],
   "paths": {
     "/api/v2/elements": {
       "get": {
+        "tags": ["Elements"],
         "summary": "List elements",
         "operationId": "listElements",
+        "description": "Filters combine with AND; comma-separated values inside one filter mean OR. contains, made_of and hazard are compound filters and return 400 here.",
         "parameters": [
           { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" },
           { "$ref": "#/components/parameters/Q" },
+          { "$ref": "#/components/parameters/Ids" },
           { "$ref": "#/components/parameters/Category" },
           { "$ref": "#/components/parameters/Block" },
           { "$ref": "#/components/parameters/Group" },
           { "$ref": "#/components/parameters/Period" },
+          { "$ref": "#/components/parameters/State" },
+          { "$ref": "#/components/parameters/Has" },
+          { "$ref": "#/components/parameters/atomic_number_min" },
+          { "$ref": "#/components/parameters/atomic_number_max" },
+          { "$ref": "#/components/parameters/atomic_mass_min" },
+          { "$ref": "#/components/parameters/atomic_mass_max" },
+          { "$ref": "#/components/parameters/electronegativity_min" },
+          { "$ref": "#/components/parameters/electronegativity_max" },
+          { "$ref": "#/components/parameters/first_ionization_energy_min" },
+          { "$ref": "#/components/parameters/first_ionization_energy_max" },
+          { "$ref": "#/components/parameters/electron_affinity_min" },
+          { "$ref": "#/components/parameters/electron_affinity_max" },
+          { "$ref": "#/components/parameters/atomic_radius_min" },
+          { "$ref": "#/components/parameters/atomic_radius_max" },
+          { "$ref": "#/components/parameters/covalent_radius_min" },
+          { "$ref": "#/components/parameters/covalent_radius_max" },
+          { "$ref": "#/components/parameters/van_der_waals_radius_min" },
+          { "$ref": "#/components/parameters/van_der_waals_radius_max" },
+          { "$ref": "#/components/parameters/melting_point_min" },
+          { "$ref": "#/components/parameters/melting_point_max" },
+          { "$ref": "#/components/parameters/boiling_point_min" },
+          { "$ref": "#/components/parameters/boiling_point_max" },
+          { "$ref": "#/components/parameters/density_min" },
+          { "$ref": "#/components/parameters/density_max" },
+          { "$ref": "#/components/parameters/fusion_enthalpy_min" },
+          { "$ref": "#/components/parameters/fusion_enthalpy_max" },
+          { "$ref": "#/components/parameters/vaporization_enthalpy_min" },
+          { "$ref": "#/components/parameters/vaporization_enthalpy_max" },
+          { "$ref": "#/components/parameters/specific_heat_min" },
+          { "$ref": "#/components/parameters/specific_heat_max" },
+          { "$ref": "#/components/parameters/molar_heat_capacity_min" },
+          { "$ref": "#/components/parameters/molar_heat_capacity_max" },
+          { "$ref": "#/components/parameters/bulk_modulus_min" },
+          { "$ref": "#/components/parameters/bulk_modulus_max" },
+          { "$ref": "#/components/parameters/youngs_modulus_min" },
+          { "$ref": "#/components/parameters/youngs_modulus_max" },
+          { "$ref": "#/components/parameters/shear_modulus_min" },
+          { "$ref": "#/components/parameters/shear_modulus_max" },
+          { "$ref": "#/components/parameters/thermal_conductivity_min" },
+          { "$ref": "#/components/parameters/thermal_conductivity_max" },
+          { "$ref": "#/components/parameters/crust_abundance_min" },
+          { "$ref": "#/components/parameters/crust_abundance_max" },
+          { "$ref": "#/components/parameters/ocean_abundance_min" },
+          { "$ref": "#/components/parameters/ocean_abundance_max" },
+          { "$ref": "#/components/parameters/discovered_year_min" },
+          { "$ref": "#/components/parameters/discovered_year_max" },
+          { "$ref": "#/components/parameters/SortElements" },
           { "$ref": "#/components/parameters/Page" },
-          { "$ref": "#/components/parameters/PageSize" }
+          { "$ref": "#/components/parameters/PageSize" },
+          { "$ref": "#/components/parameters/Format" }
         ],
         "responses": {
-          "200": {
-            "description": "{ info, results }. Default view is summary.",
-            "headers": {
-              "ETag": { "$ref": "#/components/headers/ETag" },
-              "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
-            },
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/ListEnvelope" }
-              }
-            }
-          },
+          "200": { "$ref": "#/components/responses/ElementList" },
           "304": { "$ref": "#/components/responses/NotModified" },
           "400": { "$ref": "#/components/responses/InvalidQuery" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
         }
       }
     },
     "/api/v2/elements/{identifier}": {
       "get": {
+        "tags": ["Elements"],
         "summary": "Read one element",
         "operationId": "getElement",
-        "description": "identifier: symbol (fe, case-insensitive), atomic number (26) or id (fe-26). Default view is full.",
+        "description": "Default view is full.",
         "parameters": [
-          {
-            "name": "identifier",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string" },
-            "example": "fe"
-          },
           { "$ref": "#/components/parameters/IfNoneMatch" },
+          { "$ref": "#/components/parameters/ElementIdentifier" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" }
         ],
         "responses": {
-          "200": {
-            "description": "Projected record.",
-            "headers": {
-              "ETag": { "$ref": "#/components/headers/ETag" },
-              "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
-            },
-            "content": {
-              "application/json": { "schema": { "type": "object" } }
-            }
-          },
+          "200": { "$ref": "#/components/responses/ElementRecord" },
           "304": { "$ref": "#/components/responses/NotModified" },
           "400": { "$ref": "#/components/responses/InvalidQuery" },
           "404": { "$ref": "#/components/responses/RecordNotFound" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/elements/{identifier}/neighbors": {
+      "get": {
+        "tags": ["Elements"],
+        "summary": "Neighbours in the periodic table",
+        "operationId": "getElementNeighbors",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          { "$ref": "#/components/parameters/ElementIdentifier" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The element and the ones around it.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Neighbors" },
+                "example": {
+                  "element": { "atomic_number": 26, "symbol": "Fe", "names": { "tr": "Demir", "en": "Iron" } },
+                  "previous": { "atomic_number": 25, "symbol": "Mn", "names": { "tr": "Manganez", "en": "Manganese" } },
+                  "next": { "atomic_number": 27, "symbol": "Co", "names": { "tr": "Kobalt", "en": "Cobalt" } },
+                  "above": null,
+                  "below": { "atomic_number": 44, "symbol": "Ru", "names": { "tr": "Rutenyum", "en": "Ruthenium" } },
+                  "same_group": [
+                    { "atomic_number": 44, "symbol": "Ru", "names": { "tr": "Rutenyum", "en": "Ruthenium" } },
+                    { "atomic_number": 76, "symbol": "Os", "names": { "tr": "Osmiyum", "en": "Osmium" } }
+                  ],
+                  "same_period": [
+                    { "atomic_number": 19, "symbol": "K", "names": { "tr": "Potasyum", "en": "Potassium" } },
+                    { "atomic_number": 20, "symbol": "Ca", "names": { "tr": "Kalsiyum", "en": "Calcium" } }
+                  ]
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "404": { "$ref": "#/components/responses/RecordNotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/elements/{identifier}/compounds": {
+      "get": {
+        "tags": ["Elements"],
+        "summary": "Compounds of one element",
+        "operationId": "listElementCompounds",
+        "description": "The compound list with contains set to this element; every compound list parameter applies.",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          { "$ref": "#/components/parameters/ElementIdentifier" },
+          { "$ref": "#/components/parameters/View" },
+          { "$ref": "#/components/parameters/Include" },
+          { "$ref": "#/components/parameters/Fields" },
+          { "$ref": "#/components/parameters/Q" },
+          { "$ref": "#/components/parameters/CompoundIds" },
+          { "$ref": "#/components/parameters/Contains" },
+          { "$ref": "#/components/parameters/MadeOf" },
+          { "$ref": "#/components/parameters/Hazard" },
+          { "$ref": "#/components/parameters/Has" },
+          { "$ref": "#/components/parameters/molecular_weight_min" },
+          { "$ref": "#/components/parameters/molecular_weight_max" },
+          { "$ref": "#/components/parameters/exact_mass_min" },
+          { "$ref": "#/components/parameters/exact_mass_max" },
+          { "$ref": "#/components/parameters/xlogp_min" },
+          { "$ref": "#/components/parameters/xlogp_max" },
+          { "$ref": "#/components/parameters/polar_surface_area_min" },
+          { "$ref": "#/components/parameters/polar_surface_area_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_max" },
+          { "$ref": "#/components/parameters/rotatable_bonds_min" },
+          { "$ref": "#/components/parameters/rotatable_bonds_max" },
+          { "$ref": "#/components/parameters/complexity_min" },
+          { "$ref": "#/components/parameters/complexity_max" },
+          { "$ref": "#/components/parameters/formal_charge_min" },
+          { "$ref": "#/components/parameters/formal_charge_max" },
+          { "$ref": "#/components/parameters/SortCompounds" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/PageSize" },
+          { "$ref": "#/components/parameters/Format" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/CompoundList" },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "404": { "$ref": "#/components/responses/RecordNotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/elements/random": {
+      "get": {
+        "tags": ["Elements"],
+        "summary": "One random element",
+        "operationId": "getRandomElement",
+        "description": "Every element list filter applies. Default view is full. Not cacheable.",
+        "parameters": [
+          { "$ref": "#/components/parameters/View" },
+          { "$ref": "#/components/parameters/Include" },
+          { "$ref": "#/components/parameters/Fields" },
+          { "$ref": "#/components/parameters/Q" },
+          { "$ref": "#/components/parameters/Ids" },
+          { "$ref": "#/components/parameters/Category" },
+          { "$ref": "#/components/parameters/Block" },
+          { "$ref": "#/components/parameters/Group" },
+          { "$ref": "#/components/parameters/Period" },
+          { "$ref": "#/components/parameters/State" },
+          { "$ref": "#/components/parameters/Has" },
+          { "$ref": "#/components/parameters/atomic_number_min" },
+          { "$ref": "#/components/parameters/atomic_number_max" },
+          { "$ref": "#/components/parameters/atomic_mass_min" },
+          { "$ref": "#/components/parameters/atomic_mass_max" },
+          { "$ref": "#/components/parameters/electronegativity_min" },
+          { "$ref": "#/components/parameters/electronegativity_max" },
+          { "$ref": "#/components/parameters/first_ionization_energy_min" },
+          { "$ref": "#/components/parameters/first_ionization_energy_max" },
+          { "$ref": "#/components/parameters/electron_affinity_min" },
+          { "$ref": "#/components/parameters/electron_affinity_max" },
+          { "$ref": "#/components/parameters/atomic_radius_min" },
+          { "$ref": "#/components/parameters/atomic_radius_max" },
+          { "$ref": "#/components/parameters/covalent_radius_min" },
+          { "$ref": "#/components/parameters/covalent_radius_max" },
+          { "$ref": "#/components/parameters/van_der_waals_radius_min" },
+          { "$ref": "#/components/parameters/van_der_waals_radius_max" },
+          { "$ref": "#/components/parameters/melting_point_min" },
+          { "$ref": "#/components/parameters/melting_point_max" },
+          { "$ref": "#/components/parameters/boiling_point_min" },
+          { "$ref": "#/components/parameters/boiling_point_max" },
+          { "$ref": "#/components/parameters/density_min" },
+          { "$ref": "#/components/parameters/density_max" },
+          { "$ref": "#/components/parameters/fusion_enthalpy_min" },
+          { "$ref": "#/components/parameters/fusion_enthalpy_max" },
+          { "$ref": "#/components/parameters/vaporization_enthalpy_min" },
+          { "$ref": "#/components/parameters/vaporization_enthalpy_max" },
+          { "$ref": "#/components/parameters/specific_heat_min" },
+          { "$ref": "#/components/parameters/specific_heat_max" },
+          { "$ref": "#/components/parameters/molar_heat_capacity_min" },
+          { "$ref": "#/components/parameters/molar_heat_capacity_max" },
+          { "$ref": "#/components/parameters/bulk_modulus_min" },
+          { "$ref": "#/components/parameters/bulk_modulus_max" },
+          { "$ref": "#/components/parameters/youngs_modulus_min" },
+          { "$ref": "#/components/parameters/youngs_modulus_max" },
+          { "$ref": "#/components/parameters/shear_modulus_min" },
+          { "$ref": "#/components/parameters/shear_modulus_max" },
+          { "$ref": "#/components/parameters/thermal_conductivity_min" },
+          { "$ref": "#/components/parameters/thermal_conductivity_max" },
+          { "$ref": "#/components/parameters/crust_abundance_min" },
+          { "$ref": "#/components/parameters/crust_abundance_max" },
+          { "$ref": "#/components/parameters/ocean_abundance_min" },
+          { "$ref": "#/components/parameters/ocean_abundance_max" },
+          { "$ref": "#/components/parameters/discovered_year_min" },
+          { "$ref": "#/components/parameters/discovered_year_max" }
+        ],
+        "responses": {
+          "200": {
+            "description": "One element, projected by view, include or fields.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Element" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "404": { "$ref": "#/components/responses/NoMatch" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
         }
       }
     },
     "/api/v2/compounds": {
       "get": {
+        "tags": ["Compounds"],
         "summary": "List compounds",
         "operationId": "listCompounds",
-        "description": "category/block/group/period are elements-only and return 400 here.",
+        "description": "Filters combine with AND. category, block, group, period and state are element filters and return 400 here.",
         "parameters": [
           { "$ref": "#/components/parameters/IfNoneMatch" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" },
           { "$ref": "#/components/parameters/Q" },
+          { "$ref": "#/components/parameters/CompoundIds" },
+          { "$ref": "#/components/parameters/Contains" },
+          { "$ref": "#/components/parameters/MadeOf" },
+          { "$ref": "#/components/parameters/Hazard" },
+          { "$ref": "#/components/parameters/Has" },
+          { "$ref": "#/components/parameters/molecular_weight_min" },
+          { "$ref": "#/components/parameters/molecular_weight_max" },
+          { "$ref": "#/components/parameters/exact_mass_min" },
+          { "$ref": "#/components/parameters/exact_mass_max" },
+          { "$ref": "#/components/parameters/xlogp_min" },
+          { "$ref": "#/components/parameters/xlogp_max" },
+          { "$ref": "#/components/parameters/polar_surface_area_min" },
+          { "$ref": "#/components/parameters/polar_surface_area_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_max" },
+          { "$ref": "#/components/parameters/rotatable_bonds_min" },
+          { "$ref": "#/components/parameters/rotatable_bonds_max" },
+          { "$ref": "#/components/parameters/complexity_min" },
+          { "$ref": "#/components/parameters/complexity_max" },
+          { "$ref": "#/components/parameters/formal_charge_min" },
+          { "$ref": "#/components/parameters/formal_charge_max" },
+          { "$ref": "#/components/parameters/SortCompounds" },
           { "$ref": "#/components/parameters/Page" },
-          { "$ref": "#/components/parameters/PageSize" }
+          { "$ref": "#/components/parameters/PageSize" },
+          { "$ref": "#/components/parameters/Format" }
         ],
         "responses": {
-          "200": {
-            "description": "{ info, results }. Default view is summary.",
-            "headers": {
-              "ETag": { "$ref": "#/components/headers/ETag" },
-              "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
-            },
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/ListEnvelope" }
-              }
-            }
-          },
+          "200": { "$ref": "#/components/responses/CompoundList" },
           "304": { "$ref": "#/components/responses/NotModified" },
           "400": { "$ref": "#/components/responses/InvalidQuery" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
         }
       }
     },
     "/api/v2/compounds/{identifier}": {
       "get": {
+        "tags": ["Compounds"],
         "summary": "Read one compound",
         "operationId": "getCompound",
-        "description": "identifier: id, slug (h2o, nacl, aspirin) or PubChem CID (2244), case-insensitive. Default view is full.",
+        "description": "Default view is full.",
         "parameters": [
-          {
-            "name": "identifier",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "string" },
-            "example": "h2o"
-          },
           { "$ref": "#/components/parameters/IfNoneMatch" },
+          { "$ref": "#/components/parameters/CompoundIdentifier" },
           { "$ref": "#/components/parameters/View" },
           { "$ref": "#/components/parameters/Include" },
           { "$ref": "#/components/parameters/Fields" }
         ],
         "responses": {
+          "200": { "$ref": "#/components/responses/CompoundRecord" },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "404": { "$ref": "#/components/responses/RecordNotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/compounds/random": {
+      "get": {
+        "tags": ["Compounds"],
+        "summary": "One random compound",
+        "operationId": "getRandomCompound",
+        "description": "Every compound list filter applies. Default view is full. Not cacheable.",
+        "parameters": [
+          { "$ref": "#/components/parameters/View" },
+          { "$ref": "#/components/parameters/Include" },
+          { "$ref": "#/components/parameters/Fields" },
+          { "$ref": "#/components/parameters/Q" },
+          { "$ref": "#/components/parameters/CompoundIds" },
+          { "$ref": "#/components/parameters/Contains" },
+          { "$ref": "#/components/parameters/MadeOf" },
+          { "$ref": "#/components/parameters/Hazard" },
+          { "$ref": "#/components/parameters/Has" },
+          { "$ref": "#/components/parameters/molecular_weight_min" },
+          { "$ref": "#/components/parameters/molecular_weight_max" },
+          { "$ref": "#/components/parameters/exact_mass_min" },
+          { "$ref": "#/components/parameters/exact_mass_max" },
+          { "$ref": "#/components/parameters/xlogp_min" },
+          { "$ref": "#/components/parameters/xlogp_max" },
+          { "$ref": "#/components/parameters/polar_surface_area_min" },
+          { "$ref": "#/components/parameters/polar_surface_area_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_donors_max" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_min" },
+          { "$ref": "#/components/parameters/hydrogen_bond_acceptors_max" },
+          { "$ref": "#/components/parameters/rotatable_bonds_min" },
+          { "$ref": "#/components/parameters/rotatable_bonds_max" },
+          { "$ref": "#/components/parameters/complexity_min" },
+          { "$ref": "#/components/parameters/complexity_max" },
+          { "$ref": "#/components/parameters/formal_charge_min" },
+          { "$ref": "#/components/parameters/formal_charge_max" }
+        ],
+        "responses": {
           "200": {
-            "description": "Projected record.",
+            "description": "One compound, projected by view, include or fields.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Compound" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "404": { "$ref": "#/components/responses/NoMatch" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/search": {
+      "get": {
+        "tags": ["Search"],
+        "summary": "Search elements and compounds together",
+        "operationId": "search",
+        "description": "Finds the records that q finds on the two lists. Best match first: exact (symbol, slug, atomic number, CID, formula or a full name), then prefix (the start of a word or formula), then contains (inside a word, or the words apart from each other).",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "description": "Search text.",
+            "required": true,
+            "example": "demir"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+            "description": "Maximum results.",
+            "example": 5
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked matches from both catalogues.",
             "headers": {
               "ETag": { "$ref": "#/components/headers/ETag" },
-              "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
             },
             "content": {
-              "application/json": { "schema": { "type": "object" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SearchResults" },
+                "example": {
+                  "query": "demir",
+                  "count": 7,
+                  "results": [
+                    {
+                      "type": "element",
+                      "id": "fe-26",
+                      "symbol": "Fe",
+                      "names": { "tr": "Demir", "en": "Iron" },
+                      "match": "exact",
+                      "href": "/api/v2/elements/fe"
+                    },
+                    {
+                      "type": "compound",
+                      "id": "fe2o3",
+                      "slug": "fe2o3",
+                      "names": { "tr": "Demir(III) oksit", "en": "Iron(III) oxide" },
+                      "formula": "Fe2O3",
+                      "match": "prefix",
+                      "href": "/api/v2/compounds/fe2o3"
+                    }
+                  ]
+                }
+              }
             }
           },
           "304": { "$ref": "#/components/responses/NotModified" },
           "400": { "$ref": "#/components/responses/InvalidQuery" },
-          "404": { "$ref": "#/components/responses/RecordNotFound" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/classifications": {
+      "get": {
+        "tags": ["Search"],
+        "summary": "Filter values with their elements",
+        "operationId": "listClassifications",
+        "description": "Every category, block, group, period and standard state in table order, with the link to the filtered list.",
+        "parameters": [{ "$ref": "#/components/parameters/IfNoneMatch" }],
+        "responses": {
+          "200": {
+            "description": "Classification values.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Classifications" },
+                "example": {
+                  "categories": [
+                    {
+                      "value": "actinide",
+                      "name": { "tr": "Aktinit", "en": "Actinide" },
+                      "count": 15,
+                      "symbols": ["Ac", "Th", "Pa"],
+                      "href": "/api/v2/elements?category=actinide"
+                    }
+                  ],
+                  "blocks": [
+                    {
+                      "value": "f",
+                      "name": { "tr": "f bloğu", "en": "f-block" },
+                      "count": 30,
+                      "symbols": ["La", "Ce", "Pr"],
+                      "href": "/api/v2/elements?block=f"
+                    }
+                  ],
+                  "groups": [
+                    {
+                      "value": 18,
+                      "count": 7,
+                      "symbols": ["He", "Ne", "Ar"],
+                      "href": "/api/v2/elements?group=18"
+                    }
+                  ],
+                  "periods": [
+                    {
+                      "value": 7,
+                      "count": 32,
+                      "symbols": ["Fr", "Ra", "Ac"],
+                      "href": "/api/v2/elements?period=7"
+                    }
+                  ],
+                  "states": [
+                    {
+                      "value": "expected",
+                      "name": { "tr": "Beklenen (ölçülmemiş)", "en": "Expected (not measured)" },
+                      "count": 9,
+                      "symbols": ["Ds", "Rg", "Cn"],
+                      "href": "/api/v2/elements?state=expected"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/properties": {
+      "get": {
+        "tags": ["Properties"],
+        "summary": "Numeric element properties",
+        "operationId": "listProperties",
+        "description": "What can be sorted, filtered by range, compared and summarised, with how many elements have a value.",
+        "parameters": [{ "$ref": "#/components/parameters/IfNoneMatch" }],
+        "responses": {
+          "200": {
+            "description": "Property list.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PropertyList" },
+                "example": {
+                  "info": { "count": 22 },
+                  "results": [
+                    {
+                      "key": "density",
+                      "name": { "tr": "Yoğunluk", "en": "Density" },
+                      "path": "thermodynamic_properties.density_g_cm3.reported",
+                      "unit": "g/cm³",
+                      "available": 96,
+                      "missing": 22,
+                      "min": { "symbol": "H", "value": 0.00008988 },
+                      "max": { "symbol": "Os", "value": 22.57 },
+                      "href": "/api/v2/properties/density"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/properties/{key}": {
+      "get": {
+        "tags": ["Properties"],
+        "summary": "Statistics and ranking of one property",
+        "operationId": "getProperty",
+        "description": "format=csv returns the values table; group_by then adds the group as a column.",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": { "$ref": "#/components/schemas/ElementProperty" },
+            "example": "density"
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["category", "block", "group", "period", "state"] },
+            "description": "Adds groups: count, mean, median, min and max per value.",
+            "example": "block"
+          },
+          { "$ref": "#/components/parameters/Format" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statistics and all 118 values.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" },
+              "Content-Disposition": { "$ref": "#/components/headers/ContentDisposition" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PropertyReport" },
+                "example": {
+                  "key": "density",
+                  "name": { "tr": "Yoğunluk", "en": "Density" },
+                  "unit": "g/cm³",
+                  "path": "thermodynamic_properties.density_g_cm3.reported",
+                  "statistics": {
+                    "count": 96,
+                    "missing": 22,
+                    "min": 0.00008988,
+                    "max": 22.57,
+                    "mean": 7.608000954,
+                    "median": 7.072,
+                    "standard_deviation": 5.847993453
+                  },
+                  "values": [
+                    { "atomic_number": 26, "symbol": "Fe", "value": 7.874, "rank": 41 },
+                    { "atomic_number": 27, "symbol": "Co", "value": 8.86, "rank": 34 }
+                  ],
+                  "groups": [
+                    {
+                      "value": "s",
+                      "count": 13,
+                      "mean": 1.711097568,
+                      "median": 1.54,
+                      "min": 0.00008988,
+                      "max": 5
+                    }
+                  ]
+                }
+              },
+              "text/csv": {
+                "schema": { "type": "string" },
+                "example": "atomic_number,symbol,value,rank\r\n1,H,0.00008988,96\r\n2,He,0.0001785,95\r\n"
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "404": { "$ref": "#/components/responses/PropertyNotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/elements/compare": {
+      "get": {
+        "tags": ["Properties"],
+        "summary": "Compare 2-10 elements",
+        "operationId": "compareElements",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          {
+            "name": "ids",
+            "in": "query",
+            "style": "form",
+            "explode": false,
+            "schema": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 10 },
+            "description": "2-10 elements by symbol, atomic number or id.",
+            "example": ["fe", "cu"],
+            "required": true
+          },
+          {
+            "name": "properties",
+            "in": "query",
+            "style": "form",
+            "explode": false,
+            "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ElementProperty" } },
+            "description": "Only these properties. Default: all.",
+            "example": ["density", "melting_point"]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Values side by side, with the highest and lowest element per property.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Comparison" },
+                "example": {
+                  "elements": [
+                    { "atomic_number": 26, "symbol": "Fe", "names": { "tr": "Demir", "en": "Iron" } },
+                    { "atomic_number": 29, "symbol": "Cu", "names": { "tr": "Bakır", "en": "Copper" } }
+                  ],
+                  "properties": [
+                    {
+                      "key": "density",
+                      "name": { "tr": "Yoğunluk", "en": "Density" },
+                      "unit": "g/cm³",
+                      "values": [{ "symbol": "Fe", "value": 7.874 }, { "symbol": "Cu", "value": 8.933 }],
+                      "highest": "Cu",
+                      "lowest": "Fe"
+                    },
+                    {
+                      "key": "melting_point",
+                      "name": { "tr": "Erime noktası", "en": "Melting point" },
+                      "unit": "K",
+                      "values": [{ "symbol": "Fe", "value": 1811 }, { "symbol": "Cu", "value": 1357.77 }],
+                      "highest": "Fe",
+                      "lowest": "Cu"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidQuery" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/tools/molar-mass": {
+      "get": {
+        "tags": ["Tools"],
+        "summary": "Molar mass and composition of a formula",
+        "operationId": "calculateMolarMass",
+        "description": "Reads nested brackets, subscript digits, hydrates (CuSO4·5H2O) and charges (SO4^2-, Fe^3+, NH4+). A charge that could also be a count (SO42-, Fe2+) is a 400 that shows both spellings. Case matters: Co is cobalt, CO is carbon monoxide. Limits: 16 bracket levels, 1,000,000 atoms. Send mass_g or moles to convert, not both.",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          {
+            "name": "formula",
+            "in": "query",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "description": "Chemical formula. Percent-encode it: a raw + arrives as a blank (NH4+ is NH4%2B).",
+            "required": true,
+            "example": "CuSO4·5H2O"
+          },
+          {
+            "name": "mass_g",
+            "in": "query",
+            "schema": { "type": "number", "minimum": 0, "exclusiveMinimum": true, "maximum": 1000000000000 },
+            "description": "Mass in grams to convert to moles and particles.",
+            "example": 10
+          },
+          {
+            "name": "moles",
+            "in": "query",
+            "schema": { "type": "number", "minimum": 0, "exclusiveMinimum": true, "maximum": 1000000000000 },
+            "description": "Amount in moles to convert to grams and particles.",
+            "example": 0.5
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Molar mass with the share of each element.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MolarMass" },
+                "example": {
+                  "input": "CuSO4·5H2O",
+                  "formula": "CuSO4.5H2O",
+                  "hill_formula": "CuH10O9S",
+                  "charge": 0,
+                  "molar_mass_g_mol": 249.677,
+                  "atom_count": 21,
+                  "composition": [
+                    {
+                      "symbol": "Cu",
+                      "atomic_number": 29,
+                      "names": { "tr": "Bakır", "en": "Copper" },
+                      "count": 1,
+                      "atomic_mass": 63.546,
+                      "mass_g_mol": 63.546,
+                      "mass_percent": 25.4513,
+                      "atom_percent": 4.7619
+                    },
+                    {
+                      "symbol": "H",
+                      "atomic_number": 1,
+                      "names": { "tr": "Hidrojen", "en": "Hydrogen" },
+                      "count": 10,
+                      "atomic_mass": 1.008,
+                      "mass_g_mol": 10.08,
+                      "mass_percent": 4.0372,
+                      "atom_percent": 47.619
+                    },
+                    {
+                      "symbol": "O",
+                      "atomic_number": 8,
+                      "names": { "tr": "Oksijen", "en": "Oxygen" },
+                      "count": 9,
+                      "atomic_mass": 15.999,
+                      "mass_g_mol": 143.991,
+                      "mass_percent": 57.6709,
+                      "atom_percent": 42.8571
+                    },
+                    {
+                      "symbol": "S",
+                      "atomic_number": 16,
+                      "names": { "tr": "Kükürt", "en": "Sulfur" },
+                      "count": 1,
+                      "atomic_mass": 32.06,
+                      "mass_g_mol": 32.06,
+                      "mass_percent": 12.8406,
+                      "atom_percent": 4.7619
+                    }
+                  ],
+                  "conversion": { "mass_g": 10, "moles": 0.04005174686, "particles": 2.411972573e+22 },
+                  "known_compounds": [],
+                  "note": null
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/tools/balance": {
+      "get": {
+        "tags": ["Tools"],
+        "summary": "Balance a chemical equation",
+        "operationId": "balanceEquation",
+        "description": "Arrows ->, =>, =, →, ⟶, <->, <=>, ↔ and ⇌ work. Charge is balanced too and e- is the electron. Coefficients in the input are ignored; state labels such as (aq) are accepted. The answer uses the smallest whole numbers, up to 1,000,000,000.",
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          {
+            "name": "equation",
+            "in": "query",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "description": "Unbalanced equation, at most 20 species. Percent-encode it: the + of a charge must be %2B.",
+            "required": true,
+            "example": "Fe + O2 -> Fe2O3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The balanced equation.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BalancedEquation" },
+                "example": {
+                  "input": "Fe + O2 -> Fe2O3",
+                  "balanced": "4 Fe + 3 O2 -> 2 Fe2O3",
+                  "already_balanced": false,
+                  "reactants": [{ "formula": "Fe", "coefficient": 4 }, { "formula": "O2", "coefficient": 3 }],
+                  "products": [{ "formula": "Fe2O3", "coefficient": 2 }],
+                  "elements": [{ "symbol": "Fe", "count": 4 }, { "symbol": "O", "count": 6 }],
+                  "charge": 0
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "422": { "$ref": "#/components/responses/NoSolution" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2": {
+      "get": {
+        "tags": ["Service"],
+        "summary": "Entry point",
+        "operationId": "getIndex",
+        "description": "Record counts, data date and the list of endpoints. Paths are relative.",
+        "parameters": [{ "$ref": "#/components/parameters/IfNoneMatch" }],
+        "responses": {
+          "200": {
+            "description": "Index.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Index" },
+                "example": {
+                  "name": "ElementAPI",
+                  "version": "2.0",
+                  "data": { "elements": 118, "compounds": 214, "retrieved_at": "2026-12-23" },
+                  "documentation": "https://github.com/MihrimatriX/element-api/blob/main/docs/kilavuz/science.md",
+                  "openapi": "/api/v2/openapi.json",
+                  "terms": "https://github.com/MihrimatriX/element-api/blob/main/docs/API-TERMS.md",
+                  "endpoints": [
+                    {
+                      "path": "/api/v2/elements",
+                      "description": "118 elements: filter, sort, page, choose fields, JSON or CSV."
+                    },
+                    {
+                      "path": "/api/v2/elements/{identifier}",
+                      "description": "One element by symbol, atomic number or id."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
         }
       }
     },
     "/api/v2/coverage": {
       "get": {
+        "tags": ["Service"],
         "summary": "Snapshot coverage",
         "operationId": "getCoverage",
-        "description": "Atlas host only (:5080); the gateway (:5000) does not proxy this path. Behind the gateway read info.count from the list endpoints instead.",
+        "parameters": [{ "$ref": "#/components/parameters/IfNoneMatch" }],
         "responses": {
           "200": {
             "description": "Counts and empty sections.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Coverage" }
+                "schema": { "$ref": "#/components/schemas/Coverage" },
+                "example": {
+                  "schemaVersion": "2.0",
+                  "elements": 118,
+                  "compounds": 214,
+                  "retrievedAt": "2026-12-23",
+                  "unavailableElementSections": [],
+                  "nullMeaning": "Not available in this snapshot; not zero."
+                }
               }
             }
           },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
+        }
+      }
+    },
+    "/api/v2/openapi.json": {
+      "get": {
+        "tags": ["Service"],
+        "summary": "This document",
+        "operationId": "getOpenApi",
+        "parameters": [{ "$ref": "#/components/parameters/IfNoneMatch" }],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.0 document.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+              "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/ServiceFull" }
         }
       }
     }
   },
   "components": {
     "parameters": {
+      "ElementIdentifier": {
+        "name": "identifier",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" },
+        "example": "fe",
+        "description": "Symbol (fe), atomic number (26) or id (fe-26). Case-insensitive."
+      },
+      "CompoundIdentifier": {
+        "name": "identifier",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" },
+        "example": "h2o",
+        "description": "Slug (h2o, aspirin), PubChem CID (2244) or id. Case-insensitive."
+      },
       "IfNoneMatch": {
         "name": "If-None-Match",
         "in": "header",
@@ -181,157 +1073,1905 @@
         "name": "view",
         "in": "query",
         "schema": { "type": "string", "enum": ["summary", "full"] },
-        "description": "summary on lists, full on single records by default. Anything else is 400."
+        "description": "Default: summary on lists, full on single and random records. Anything else is 400."
       },
       "Include": {
         "name": "include",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "Comma-separated sections added onto summary (e.g. isotopes,provenance,editorial,media). Ignored when fields is present. Unknown path is 400."
+        "description": "Comma-separated sections added onto summary (e.g. provenance,editorial; isotopes on elements, safety on compounds). Ignored when fields is present. Unknown path is 400.",
+        "example": "provenance"
       },
       "Fields": {
         "name": "fields",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "1-32 dot paths (max 6 levels, arrays whole). Overrides view and include. Unknown path is 400."
+        "description": "1-32 dot paths (max 6 levels, arrays whole). Overrides view and include. Unknown path is 400.",
+        "example": "names.tr"
       },
       "Q": {
         "name": "q",
         "in": "query",
         "schema": { "type": "string", "maxLength": 120 },
-        "description": "Name, symbol, atomic number, formula or PubChem CID. Diacritics and subscript digits are folded (H₂O matches H2O)."
+        "description": "Name, symbol, atomic number, formula or PubChem CID. A record must hold every word, in any order (demir oksit finds Demir(III) oksit). Case, diacritics and subscript digits are folded (H₂O matches H2O).",
+        "example": "demir"
+      },
+      "Ids": {
+        "name": "ids",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Only these records, in the order given (unless sort is set). Any identifier the single-record route takes; duplicates collapse. Unknown ids are a 400 that names them.",
+        "example": ["fe", "cu", "29"]
+      },
+      "CompoundIds": {
+        "name": "ids",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Only these records, in the order given (unless sort is set). Any identifier the single-record route takes; duplicates collapse. Unknown ids are a 400 that names them.",
+        "example": ["h2o", "aspirin", "2519"]
       },
       "Category": {
         "name": "category",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "Elements list only; intersected against classification."
+        "description": "Comma-separated classification.category values, any of them. The values are listed by /api/v2/classifications.",
+        "example": "transition,noble"
       },
       "Block": {
         "name": "block",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "Elements list only."
+        "description": "Comma-separated blocks (s, p, d, f), any of them.",
+        "example": "d"
       },
       "Group": {
         "name": "group",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "Elements list only."
+        "description": "Comma-separated group numbers (1-18), any of them. Most lanthanides and actinides have no group.",
+        "example": "8"
       },
       "Period": {
         "name": "period",
         "in": "query",
         "schema": { "type": "string" },
-        "description": "Elements list only."
+        "description": "Comma-separated period numbers (1-7), any of them.",
+        "example": "4"
+      },
+      "State": {
+        "name": "state",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string", "enum": ["solid", "liquid", "gas", "expected"] } },
+        "description": "Standard state, any of these. expected = the source only predicts the state (superheavy elements); those are not matched by solid or gas.",
+        "example": ["liquid"]
+      },
+      "Contains": {
+        "name": "contains",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Compounds that contain all of these elements (symbol, atomic number or id).",
+        "example": ["fe", "o"]
+      },
+      "MadeOf": {
+        "name": "made_of",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Compounds with no element outside this set.",
+        "example": ["h", "c", "o"]
+      },
+      "Hazard": {
+        "name": "hazard",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Compounds reported with any of these GHS hazard codes. A compound without codes is not proven safe: the source may not report any.",
+        "example": ["H314", "H319"]
+      },
+      "Has": {
+        "name": "has",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": { "type": "array", "items": { "type": "string" } },
+        "description": "Only records where every one of these dot paths holds data (not null, empty text, an empty array or an object with nothing inside).",
+        "example": ["media"]
+      },
+      "SortElements": {
+        "name": "sort",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^-?[a-z_]+$" },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "description": "1-3 keys, - for descending. Keys: every ElementProperty, name (Turkish order), name_en, symbol. Records without a value come last in both directions.",
+        "example": ["-density", "name"]
+      },
+      "SortCompounds": {
+        "name": "sort",
+        "in": "query",
+        "style": "form",
+        "explode": false,
+        "schema": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^-?[a-z_]+$" },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "description": "1-3 keys, - for descending. Keys: every CompoundProperty, name (Turkish order), name_en, slug. Records without a value come last in both directions.",
+        "example": ["-molecular_weight", "name"]
       },
       "Page": {
         "name": "page",
         "in": "query",
-        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+        "schema": { "type": "integer", "minimum": 1, "default": 1 },
+        "description": "A page past the end has empty results."
       },
       "PageSize": {
         "name": "pageSize",
         "in": "query",
-        "schema": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "default": 30
-        }
+        "schema": { "type": "integer", "minimum": 1, "maximum": 250, "default": 30 },
+        "description": "250 returns either catalogue in one response."
+      },
+      "Format": {
+        "name": "format",
+        "in": "query",
+        "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" },
+        "description": "csv returns the same page as RFC 4180 text: one column per dot path, arrays of scalars joined with ;, arrays of objects as JSON text, null as an empty cell.",
+        "example": "csv"
+      },
+      "atomic_number_min": {
+        "name": "atomic_number_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_number is this or more."
+      },
+      "atomic_number_max": {
+        "name": "atomic_number_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_number is this or less."
+      },
+      "atomic_mass_min": {
+        "name": "atomic_mass_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.atomic_mass is this (u) or more."
+      },
+      "atomic_mass_max": {
+        "name": "atomic_mass_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.atomic_mass is this (u) or less."
+      },
+      "electronegativity_min": {
+        "name": "electronegativity_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.electronegativity.pauling is this or more."
+      },
+      "electronegativity_max": {
+        "name": "electronegativity_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.electronegativity.pauling is this or less."
+      },
+      "first_ionization_energy_min": {
+        "name": "first_ionization_energy_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.ionization_energies_kj_mol[0] is this (kJ/mol) or more."
+      },
+      "first_ionization_energy_max": {
+        "name": "first_ionization_energy_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.ionization_energies_kj_mol[0] is this (kJ/mol) or less."
+      },
+      "electron_affinity_min": {
+        "name": "electron_affinity_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.electron_affinity_kj_mol is this (kJ/mol) or more."
+      },
+      "electron_affinity_max": {
+        "name": "electron_affinity_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.electron_affinity_kj_mol is this (kJ/mol) or less."
+      },
+      "atomic_radius_min": {
+        "name": "atomic_radius_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.atomic_empirical is this (pm) or more."
+      },
+      "atomic_radius_max": {
+        "name": "atomic_radius_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.atomic_empirical is this (pm) or less."
+      },
+      "covalent_radius_min": {
+        "name": "covalent_radius_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.covalent_single_bond is this (pm) or more."
+      },
+      "covalent_radius_max": {
+        "name": "covalent_radius_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.covalent_single_bond is this (pm) or less."
+      },
+      "van_der_waals_radius_min": {
+        "name": "van_der_waals_radius_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.van_der_waals is this (pm) or more."
+      },
+      "van_der_waals_radius_max": {
+        "name": "van_der_waals_radius_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "atomic_properties.radii_pm.van_der_waals is this (pm) or less."
+      },
+      "melting_point_min": {
+        "name": "melting_point_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.melting_point.k is this (K) or more."
+      },
+      "melting_point_max": {
+        "name": "melting_point_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.melting_point.k is this (K) or less."
+      },
+      "boiling_point_min": {
+        "name": "boiling_point_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.boiling_point.k is this (K) or more."
+      },
+      "boiling_point_max": {
+        "name": "boiling_point_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.boiling_point.k is this (K) or less."
+      },
+      "density_min": {
+        "name": "density_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.density_g_cm3.reported is this (g/cm³) or more."
+      },
+      "density_max": {
+        "name": "density_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.density_g_cm3.reported is this (g/cm³) or less."
+      },
+      "fusion_enthalpy_min": {
+        "name": "fusion_enthalpy_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.enthalpy_of_fusion_kj_mol is this (kJ/mol) or more."
+      },
+      "fusion_enthalpy_max": {
+        "name": "fusion_enthalpy_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.enthalpy_of_fusion_kj_mol is this (kJ/mol) or less."
+      },
+      "vaporization_enthalpy_min": {
+        "name": "vaporization_enthalpy_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.enthalpy_of_vaporization_kj_mol is this (kJ/mol) or more."
+      },
+      "vaporization_enthalpy_max": {
+        "name": "vaporization_enthalpy_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.enthalpy_of_vaporization_kj_mol is this (kJ/mol) or less."
+      },
+      "specific_heat_min": {
+        "name": "specific_heat_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.specific_heat_capacity_j_g_k is this (J/(g·K)) or more."
+      },
+      "specific_heat_max": {
+        "name": "specific_heat_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.specific_heat_capacity_j_g_k is this (J/(g·K)) or less."
+      },
+      "molar_heat_capacity_min": {
+        "name": "molar_heat_capacity_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.molar_heat_capacity_j_mol_k is this (J/(mol·K)) or more."
+      },
+      "molar_heat_capacity_max": {
+        "name": "molar_heat_capacity_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "thermodynamic_properties.molar_heat_capacity_j_mol_k is this (J/(mol·K)) or less."
+      },
+      "bulk_modulus_min": {
+        "name": "bulk_modulus_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.bulk_modulus_gpa is this (GPa) or more."
+      },
+      "bulk_modulus_max": {
+        "name": "bulk_modulus_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.bulk_modulus_gpa is this (GPa) or less."
+      },
+      "youngs_modulus_min": {
+        "name": "youngs_modulus_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.youngs_modulus_gpa is this (GPa) or more."
+      },
+      "youngs_modulus_max": {
+        "name": "youngs_modulus_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.youngs_modulus_gpa is this (GPa) or less."
+      },
+      "shear_modulus_min": {
+        "name": "shear_modulus_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.shear_modulus_gpa is this (GPa) or more."
+      },
+      "shear_modulus_max": {
+        "name": "shear_modulus_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "mechanical_properties.shear_modulus_gpa is this (GPa) or less."
+      },
+      "thermal_conductivity_min": {
+        "name": "thermal_conductivity_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "electromagnetic_and_optical.thermal_conductivity_w_m_k is this (W/(m·K)) or more."
+      },
+      "thermal_conductivity_max": {
+        "name": "thermal_conductivity_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "electromagnetic_and_optical.thermal_conductivity_w_m_k is this (W/(m·K)) or less."
+      },
+      "crust_abundance_min": {
+        "name": "crust_abundance_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "abundance.crust_mg_kg is this (mg/kg) or more."
+      },
+      "crust_abundance_max": {
+        "name": "crust_abundance_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "abundance.crust_mg_kg is this (mg/kg) or less."
+      },
+      "ocean_abundance_min": {
+        "name": "ocean_abundance_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "abundance.ocean_mg_l is this (mg/L) or more."
+      },
+      "ocean_abundance_max": {
+        "name": "ocean_abundance_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "abundance.ocean_mg_l is this (mg/L) or less."
+      },
+      "discovered_year_min": {
+        "name": "discovered_year_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "history.discovered_year is this or more."
+      },
+      "discovered_year_max": {
+        "name": "discovered_year_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "history.discovered_year is this or less."
+      },
+      "molecular_weight_min": {
+        "name": "molecular_weight_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.molecular_weight_g_mol is this (g/mol) or more."
+      },
+      "molecular_weight_max": {
+        "name": "molecular_weight_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.molecular_weight_g_mol is this (g/mol) or less."
+      },
+      "exact_mass_min": {
+        "name": "exact_mass_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.exact_mass_da is this (Da) or more."
+      },
+      "exact_mass_max": {
+        "name": "exact_mass_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.exact_mass_da is this (Da) or less."
+      },
+      "xlogp_min": {
+        "name": "xlogp_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.xlogp is this or more."
+      },
+      "xlogp_max": {
+        "name": "xlogp_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.xlogp is this or less."
+      },
+      "polar_surface_area_min": {
+        "name": "polar_surface_area_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.topological_polar_surface_area_a2 is this (Å²) or more."
+      },
+      "polar_surface_area_max": {
+        "name": "polar_surface_area_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.topological_polar_surface_area_a2 is this (Å²) or less."
+      },
+      "hydrogen_bond_donors_min": {
+        "name": "hydrogen_bond_donors_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.hydrogen_bond_donors is this or more."
+      },
+      "hydrogen_bond_donors_max": {
+        "name": "hydrogen_bond_donors_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.hydrogen_bond_donors is this or less."
+      },
+      "hydrogen_bond_acceptors_min": {
+        "name": "hydrogen_bond_acceptors_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.hydrogen_bond_acceptors is this or more."
+      },
+      "hydrogen_bond_acceptors_max": {
+        "name": "hydrogen_bond_acceptors_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.hydrogen_bond_acceptors is this or less."
+      },
+      "rotatable_bonds_min": {
+        "name": "rotatable_bonds_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.rotatable_bonds is this or more."
+      },
+      "rotatable_bonds_max": {
+        "name": "rotatable_bonds_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.rotatable_bonds is this or less."
+      },
+      "complexity_min": {
+        "name": "complexity_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.complexity is this or more."
+      },
+      "complexity_max": {
+        "name": "complexity_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.complexity is this or less."
+      },
+      "formal_charge_min": {
+        "name": "formal_charge_min",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.formal_charge is this or more."
+      },
+      "formal_charge_max": {
+        "name": "formal_charge_max",
+        "in": "query",
+        "schema": { "type": "number" },
+        "description": "molecular_properties.formal_charge is this or less."
       }
     },
     "headers": {
       "ETag": {
+        "required": true,
         "schema": { "type": "string" },
         "description": "Weak tag of this exact body; send back as If-None-Match for 304."
       },
       "CacheControl": {
+        "required": true,
         "schema": { "type": "string" },
-        "description": "Always public, max-age=3600 on successful v2 reads."
-      }
+        "description": "public, max-age=3600 on cacheable v2 reads; no-store on random records and errors."
+      },
+      "RequestId": {
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "The X-Request-Id you sent, or a new one. Quote it when you report a problem; scripts on other sites can read it."
+      },
+      "TotalCount": {
+        "required": true,
+        "schema": { "type": "integer" },
+        "description": "Matching records before paging; same number as info.count."
+      },
+      "Link": {
+        "schema": { "type": "string" },
+        "description": "RFC 8288 links to the next and previous page: <...>; rel=\"next\", <...>; rel=\"prev\". Absent when there is only one page."
+      },
+      "ContentDisposition": { "schema": { "type": "string" }, "description": "Only with format=csv: the file name to save under." }
     },
     "responses": {
+      "ElementRecord": {
+        "description": "The element, projected by view, include or fields.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Element" },
+            "example": {
+              "id": "fe-26",
+              "atomic_number": 26,
+              "symbol": "Fe",
+              "names": { "tr": "Demir", "en": "Iron", "la": "Ferrum", "de": "Eisen" },
+              "classification": {
+                "period": 4,
+                "group": 8,
+                "block": "d",
+                "series": "Transition metal",
+                "category": "transition",
+                "cas_number": "7439-89-6",
+                "appearance": null
+              },
+              "layout": { "row": 4, "column": 8 },
+              "atomic_properties": {
+                "atomic_mass": 55.845,
+                "electron_configuration": { "short": "[Ar]4s2 3d6" },
+                "electronegativity": { "pauling": 1.83 }
+              },
+              "thermodynamic_properties": {
+                "standard_state": "solid",
+                "melting_point": { "k": 1811, "c": 1537.85 },
+                "boiling_point": { "k": 3134, "c": 2860.85 },
+                "density_g_cm3": {
+                  "reported": 7.874,
+                  "conditions": "PubChem periodic-table reference conditions; not asserted to be STP.",
+                  "stp": null,
+                  "liquid_at_mp": 7.035
+                }
+              },
+              "history": { "discovered_year": null }
+            }
+          }
+        }
+      },
+      "CompoundRecord": {
+        "description": "The compound, projected by view, include or fields.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Compound" },
+            "example": {
+              "id": "h2o",
+              "slug": "h2o",
+              "names": { "tr": "Su", "en": "Water", "iupac": "oxidane" },
+              "display_formula": "H2O",
+              "composition": [{ "symbol": "H", "count": 2 }, { "symbol": "O", "count": 1 }],
+              "media": {
+                "photo": null,
+                "structure": {
+                  "url": "/media/atlas/h2o-structure.png",
+                  "caption": "Su · PubChem 2D yapı gösterimi",
+                  "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/962",
+                  "creator": "PubChem / NCBI",
+                  "license": "PubChem generated structure depiction",
+                  "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
+                  "retrieved_at": "2026-09-06"
+                }
+              },
+              "identifiers": { "pubchem_cid": 962 },
+              "molecular_properties": { "molecular_formula": "H2O", "molecular_weight_g_mol": 18.015 },
+              "editorial": {
+                "summary": "Su, iki hidrojen ile bir oksijen atomunun oluşturduğu moleküldür. Moleküller arası hidrojen bağları, sıvı suyun pek çok özelliğine katkı verir."
+              }
+            }
+          }
+        }
+      },
+      "ElementList": {
+        "description": "One page of elements. The default view is summary.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" },
+          "X-Total-Count": { "$ref": "#/components/headers/TotalCount" },
+          "Link": { "$ref": "#/components/headers/Link" },
+          "Content-Disposition": { "$ref": "#/components/headers/ContentDisposition" }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ElementList" },
+            "example": {
+              "info": {
+                "count": 118,
+                "pages": 59,
+                "page": 1,
+                "page_size": 2,
+                "next": "/api/v2/elements?sort=-density&fields=symbol,names.tr,thermodynamic_properties.density_g_cm3.reported&page=2&pageSize=2",
+                "prev": null
+              },
+              "results": [
+                {
+                  "symbol": "Os",
+                  "names": { "tr": "Osmiyum" },
+                  "thermodynamic_properties": { "density_g_cm3": { "reported": 22.57 } }
+                },
+                {
+                  "symbol": "Ir",
+                  "names": { "tr": "İridyum" },
+                  "thermodynamic_properties": { "density_g_cm3": { "reported": 22.42 } }
+                }
+              ]
+            }
+          },
+          "text/csv": {
+            "schema": { "type": "string" },
+            "example": "symbol,names.tr,thermodynamic_properties.density_g_cm3.reported\r\nOs,Osmiyum,22.57\r\nIr,İridyum,22.42\r\n"
+          }
+        }
+      },
+      "CompoundList": {
+        "description": "One page of compounds. The default view is summary.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" },
+          "X-Total-Count": { "$ref": "#/components/headers/TotalCount" },
+          "Link": { "$ref": "#/components/headers/Link" },
+          "Content-Disposition": { "$ref": "#/components/headers/ContentDisposition" }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/CompoundList" },
+            "example": {
+              "info": {
+                "count": 4,
+                "pages": 2,
+                "page": 1,
+                "page_size": 2,
+                "next": "/api/v2/compounds?contains=fe,o&fields=slug,names.tr,display_formula&page=2&pageSize=2",
+                "prev": null
+              },
+              "results": [
+                { "slug": "fe2o3", "display_formula": "Fe2O3", "names": { "tr": "Demir(III) oksit" } },
+                { "slug": "fe3o4", "display_formula": "Fe3O4", "names": { "tr": "Manyetit" } }
+              ]
+            }
+          },
+          "text/csv": {
+            "schema": { "type": "string" },
+            "example": "slug,names.tr,display_formula\r\nfe2o3,Demir(III) oksit,Fe2O3\r\nfe3o4,Manyetit,Fe3O4\r\n"
+          }
+        }
+      },
       "NotModified": {
         "description": "ETag matched. Reuse your cached body.",
         "headers": {
           "ETag": { "$ref": "#/components/headers/ETag" },
-          "Cache-Control": { "$ref": "#/components/headers/CacheControl" }
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
         }
       },
       "InvalidQuery": {
-        "description": "title: Invalid scientific query.",
+        "description": "The query is wrong; detail says how to fix it.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
         "content": {
           "application/problem+json": {
-            "schema": { "$ref": "#/components/schemas/Problem" }
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Invalid scientific query",
+              "status": 400,
+              "detail": "Unknown field 'not_a_field'. Use dot paths to object properties; arrays are selected as a whole.",
+              "instance": "/api/v2/elements"
+            }
           }
         }
       },
       "RecordNotFound": {
-        "description": "title: Scientific record not found; detail is the requested identifier.",
+        "description": "No such record; detail names the identifier, the accepted forms and the search that may find it.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
         "content": {
           "application/problem+json": {
-            "schema": { "$ref": "#/components/schemas/Problem" }
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Scientific record not found",
+              "status": 404,
+              "detail": "'xx' is unknown. Use a symbol (fe), atomic number (26) or id (fe-26), or look for it with /api/v2/search?q=xx",
+              "instance": "/api/v2/elements/xx"
+            }
+          }
+        }
+      },
+      "NoMatch": {
+        "description": "No record matches the filters.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "No matching record",
+              "status": 404,
+              "detail": "No record matches all of these filters. Remove one or widen it.",
+              "instance": "/api/v2/elements/random"
+            }
+          }
+        }
+      },
+      "PropertyNotFound": {
+        "description": "Unknown property key; detail lists the keys.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Unknown property",
+              "status": 404,
+              "detail": "'colour' is not a property. Use one of: atomic_number, atomic_mass, electronegativity, first_ionization_energy, electron_affinity, atomic_radius, covalent_radius, van_der_waals_radius, melting_point, boiling_point, density, fusion_enthalpy, vaporization_enthalpy, specific_heat, molar_heat_capacity, thermal_conductivity, bulk_modulus, youngs_modulus, shear_modulus, crust_abundance, ocean_abundance, discovered_year.",
+              "instance": "/api/v2/properties/colour"
+            }
+          }
+        }
+      },
+      "InvalidInput": {
+        "description": "The formula or equation cannot be read; detail gives the position and the reason.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Invalid formula",
+              "status": 400,
+              "detail": "Position 7: found the end of the text, expected ')' to close the '(' at position 3.",
+              "instance": "/api/v2/tools/molar-mass"
+            }
+          }
+        }
+      },
+      "NoSolution": {
+        "description": "A readable equation without one answer: it cannot be balanced, or it has more than one independent solution.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Equation cannot be balanced",
+              "status": 422,
+              "detail": "These elements are on one side only: C, H.",
+              "instance": "/api/v2/tools/balance"
+            }
           }
         }
       },
       "RateLimited": {
-        "description": "Per-IP request limit reached. Wait before retrying.",
+        "description": "Too many requests from this address: the request limit is reached, or 40 of its answers are still open. An answer is open until it has been read. Wait before retrying.",
         "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" },
           "Retry-After": {
+            "required": true,
             "description": "Minimum wait in seconds.",
             "schema": { "type": "integer", "minimum": 1 }
           }
         },
         "content": {
           "application/problem+json": {
-            "schema": { "$ref": "#/components/schemas/Problem" }
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Rate Limit Exceeded",
+              "status": 429,
+              "detail": "Too many requests. Wait for Retry-After before retrying.",
+              "instance": "/api/v2/elements"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "The service failed. Retry later.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "title": "Scientific catalog unavailable",
+              "status": 500,
+              "detail": "The request could not be answered. Try again; if it keeps failing, report the X-Request-Id of this response.",
+              "instance": "/api/v2/elements"
+            }
+          }
+        }
+      },
+      "BadGateway": {
+        "description": "Only behind the platform gateway: the scientific service is down or restarting. Retry in a few seconds. A service that stays silent for 30 seconds is answered with 504 in the same shape.",
+        "headers": {
+          "Retry-After": {
+            "required": true,
+            "description": "Minimum wait in seconds.",
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3",
+              "title": "Bad Gateway",
+              "status": 502,
+              "detail": "The scientific API did not answer. Try again in a few seconds.",
+              "instance": "/api/v2/elements/fe"
+            }
+          }
+        }
+      },
+      "ServiceFull": {
+        "description": "The service is sending as many answers as it can carry, to everybody together. The refusal comes at once. Wait for Retry-After, then ask again. Small and compressed answers get through more often than full lists. A client that reads less than about 4 KB per second on average is disconnected before its answer is complete.",
+        "headers": {
+          "Cache-Control": { "$ref": "#/components/headers/CacheControl" },
+          "X-Request-Id": { "$ref": "#/components/headers/RequestId" },
+          "Retry-After": {
+            "required": true,
+            "description": "Minimum wait in seconds.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+              "title": "Too many answers at once",
+              "status": 503,
+              "detail": "The service is sending as much as it can. Wait for Retry-After, then ask again; smaller pages and compression (Accept-Encoding: br, gzip) help.",
+              "instance": "/api/v2/compounds"
+            }
           }
         }
       }
     },
     "schemas": {
-      "ListEnvelope": {
+      "Problem": {
+        "type": "object",
+        "required": ["status", "title"],
+        "properties": {
+          "type": { "type": "string", "format": "uri-reference" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" },
+          "instance": { "type": "string" },
+          "traceId": { "type": "string" }
+        },
+        "description": "RFC 9457 problem details."
+      },
+      "Names": {
+        "type": "object",
+        "required": ["tr", "en"],
+        "properties": { "tr": { "type": "string" }, "en": { "type": "string" } },
+        "description": "Turkish and English name."
+      },
+      "MiniElement": {
+        "type": "object",
+        "required": ["atomic_number", "symbol", "names"],
+        "properties": {
+          "atomic_number": { "type": "integer" },
+          "symbol": { "type": "string" },
+          "names": { "$ref": "#/components/schemas/Names" }
+        }
+      },
+      "OptionalMiniElement": {
+        "type": "object",
+        "required": ["atomic_number", "symbol", "names"],
+        "properties": {
+          "atomic_number": { "type": "integer" },
+          "symbol": { "type": "string" },
+          "names": { "$ref": "#/components/schemas/Names" }
+        },
+        "nullable": true
+      },
+      "ElementProperty": {
+        "type": "string",
+        "enum": [
+          "atomic_number",
+          "atomic_mass",
+          "electronegativity",
+          "first_ionization_energy",
+          "electron_affinity",
+          "atomic_radius",
+          "covalent_radius",
+          "van_der_waals_radius",
+          "melting_point",
+          "boiling_point",
+          "density",
+          "fusion_enthalpy",
+          "vaporization_enthalpy",
+          "specific_heat",
+          "molar_heat_capacity",
+          "bulk_modulus",
+          "youngs_modulus",
+          "shear_modulus",
+          "thermal_conductivity",
+          "crust_abundance",
+          "ocean_abundance",
+          "discovered_year"
+        ],
+        "description": "Numeric element properties for sort, _min/_max ranges, comparison and statistics."
+      },
+      "CompoundProperty": {
+        "type": "string",
+        "enum": [
+          "molecular_weight",
+          "exact_mass",
+          "xlogp",
+          "polar_surface_area",
+          "hydrogen_bond_donors",
+          "hydrogen_bond_acceptors",
+          "rotatable_bonds",
+          "complexity",
+          "formal_charge"
+        ],
+        "description": "Numeric compound properties for sort and _min/_max ranges."
+      },
+      "ListInfo": {
+        "type": "object",
+        "required": ["count", "pages", "page", "page_size", "next", "prev"],
+        "properties": {
+          "count": { "type": "integer", "description": "Matching records, not page size." },
+          "pages": { "type": "integer" },
+          "page": { "type": "integer" },
+          "page_size": { "type": "integer" },
+          "next": {
+            "type": "string",
+            "description": "Relative URL of the next page with every filter kept; null on the last page.",
+            "nullable": true
+          },
+          "prev": { "type": "string", "nullable": true }
+        }
+      },
+      "ElementList": {
         "type": "object",
         "required": ["info", "results"],
         "properties": {
-          "info": {
+          "info": { "$ref": "#/components/schemas/ListInfo" },
+          "results": { "type": "array", "items": { "$ref": "#/components/schemas/Element" } }
+        }
+      },
+      "CompoundList": {
+        "type": "object",
+        "required": ["info", "results"],
+        "properties": {
+          "info": { "$ref": "#/components/schemas/ListInfo" },
+          "results": { "type": "array", "items": { "$ref": "#/components/schemas/Compound" } }
+        }
+      },
+      "Element": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "atomic_number": { "type": "integer" },
+          "symbol": { "type": "string" },
+          "names": {
             "type": "object",
             "properties": {
-              "count": {
-                "type": "integer",
-                "description": "Matching records, not page size."
-              },
-              "pages": { "type": "integer" },
-              "page": { "type": "integer" },
-              "page_size": { "type": "integer" },
-              "next": { "type": "string", "nullable": true },
-              "prev": { "type": "string", "nullable": true }
+              "tr": { "type": "string" },
+              "en": { "type": "string" },
+              "la": { "type": "string", "nullable": true },
+              "de": { "type": "string", "nullable": true }
             }
           },
-          "results": { "type": "array", "items": { "type": "object" } }
+          "classification": {
+            "type": "object",
+            "properties": {
+              "period": { "type": "integer" },
+              "group": { "type": "integer", "nullable": true },
+              "block": { "type": "string", "enum": ["s", "p", "d", "f"] },
+              "series": { "type": "string" },
+              "category": { "type": "string" },
+              "cas_number": { "type": "string" },
+              "appearance": { "type": "string", "nullable": true }
+            }
+          },
+          "layout": {
+            "type": "object",
+            "properties": { "row": { "type": "integer" }, "column": { "type": "integer" } }
+          },
+          "atomic_properties": {
+            "type": "object",
+            "properties": {
+              "atomic_mass": { "type": "number" },
+              "standard_atomic_weight_reported": {
+                "type": "string",
+                "description": "Null for elements without a standard atomic weight.",
+                "nullable": true
+              },
+              "standard_atomic_weight_uncertainty": { "type": "number", "nullable": true },
+              "electron_configuration": {
+                "type": "object",
+                "properties": { "short": { "type": "string" }, "full": { "type": "string" } }
+              },
+              "term_symbol": { "type": "string", "nullable": true },
+              "electrons_per_shell": { "type": "array", "items": { "type": "integer" } },
+              "valence_electrons": { "type": "integer", "nullable": true },
+              "oxidation_states": {
+                "type": "object",
+                "properties": {
+                  "common": { "type": "array", "items": { "type": "integer" }, "nullable": true },
+                  "rare": { "type": "array", "items": { "type": "integer" }, "nullable": true }
+                }
+              },
+              "electronegativity": {
+                "type": "object",
+                "properties": {
+                  "pauling": { "type": "number", "nullable": true },
+                  "allen": { "type": "number", "nullable": true },
+                  "allred_rochow": { "type": "number", "nullable": true },
+                  "mulliken": { "type": "number", "nullable": true }
+                }
+              },
+              "ionization_energies_kj_mol": { "type": "array", "items": { "type": "number" }, "nullable": true },
+              "electron_affinity_kj_mol": { "type": "number", "nullable": true },
+              "radii_pm": {
+                "type": "object",
+                "properties": {
+                  "atomic_empirical": { "type": "number", "nullable": true },
+                  "atomic_calculated": { "type": "number", "nullable": true },
+                  "covalent_single_bond": { "type": "number", "nullable": true },
+                  "covalent_double_bond": { "type": "number", "nullable": true },
+                  "covalent_triple_bond": { "type": "number", "nullable": true },
+                  "van_der_waals": { "type": "number", "nullable": true }
+                }
+              }
+            }
+          },
+          "thermodynamic_properties": {
+            "type": "object",
+            "properties": {
+              "standard_state": { "type": "string" },
+              "melting_point": {
+                "type": "object",
+                "properties": { "k": { "type": "number", "nullable": true }, "c": { "type": "number", "nullable": true } }
+              },
+              "boiling_point": {
+                "type": "object",
+                "properties": { "k": { "type": "number", "nullable": true }, "c": { "type": "number", "nullable": true } }
+              },
+              "triple_point": {
+                "type": "object",
+                "properties": {
+                  "temperature_k": { "type": "number", "nullable": true },
+                  "pressure_kpa": { "type": "number", "nullable": true }
+                }
+              },
+              "critical_point": {
+                "type": "object",
+                "properties": {
+                  "temperature_k": { "type": "number", "nullable": true },
+                  "pressure_mpa": { "type": "number", "nullable": true }
+                }
+              },
+              "density_g_cm3": {
+                "type": "object",
+                "properties": {
+                  "reported": { "type": "number", "nullable": true },
+                  "conditions": { "type": "string" },
+                  "stp": { "type": "number", "nullable": true },
+                  "liquid_at_mp": { "type": "number", "nullable": true }
+                }
+              },
+              "enthalpy_of_fusion_kj_mol": { "type": "number", "nullable": true },
+              "enthalpy_of_vaporization_kj_mol": { "type": "number", "nullable": true },
+              "specific_heat_capacity_j_g_k": { "type": "number", "nullable": true },
+              "molar_heat_capacity_j_mol_k": { "type": "number", "nullable": true }
+            }
+          },
+          "mechanical_properties": {
+            "type": "object",
+            "properties": {
+              "mohs_hardness": { "type": "number", "nullable": true },
+              "vickers_hardness_mpa": { "type": "number", "nullable": true },
+              "brinell_hardness_mpa": { "type": "number", "nullable": true },
+              "youngs_modulus_gpa": { "type": "number", "nullable": true },
+              "youngs_modulus_reported": { "type": "string", "nullable": true, "description": "null in this release: the source does not allow its text to be reused commercially." },
+              "shear_modulus_gpa": { "type": "number", "nullable": true },
+              "shear_modulus_reported": { "type": "string", "nullable": true, "description": "null in this release, as youngs_modulus_reported." },
+              "bulk_modulus_gpa": { "type": "number", "nullable": true },
+              "poissons_ratio": { "type": "number", "nullable": true },
+              "speed_of_sound_m_s": { "type": "number", "nullable": true }
+            }
+          },
+          "electromagnetic_and_optical": {
+            "type": "object",
+            "properties": {
+              "electrical_resistivity_ohm_m": { "type": "number", "nullable": true },
+              "electrical_conductivity_s_m": { "type": "number", "nullable": true },
+              "thermal_conductivity_w_m_k": { "type": "number", "nullable": true },
+              "thermal_expansion_coefficient_um_m_k": { "type": "number", "nullable": true },
+              "magnetic_ordering": { "type": "string", "nullable": true },
+              "curie_temperature_k": { "type": "number", "nullable": true },
+              "refractive_index": { "type": "number", "nullable": true }
+            }
+          },
+          "crystallography": {
+            "type": "object",
+            "properties": {
+              "structure_name": { "type": "string", "nullable": true },
+              "space_group_number": { "type": "integer", "nullable": true },
+              "space_group_symbol": { "type": "string", "nullable": true },
+              "lattice_parameters_pm": {
+                "type": "object",
+                "properties": {
+                  "a": { "type": "number", "nullable": true },
+                  "b": { "type": "number", "nullable": true },
+                  "c": { "type": "number", "nullable": true },
+                  "alpha": { "type": "number", "nullable": true },
+                  "beta": { "type": "number", "nullable": true },
+                  "gamma": { "type": "number", "nullable": true }
+                }
+              },
+              "conditions": {
+                "type": "string",
+                "description": "Temperature of the structure measurement, and the axes when they are hexagonal.",
+                "nullable": true
+              }
+            }
+          },
+          "abundance": {
+            "type": "object",
+            "properties": {
+              "universe_mass_percent": { "type": "number", "nullable": true },
+              "solar_system_mass_percent": { "type": "number", "nullable": true },
+              "crust_mg_kg": { "type": "number", "nullable": true },
+              "ocean_mg_l": { "type": "number", "nullable": true },
+              "human_body_mass_percent": { "type": "number", "nullable": true }
+            }
+          },
+          "history": {
+            "type": "object",
+            "properties": {
+              "discovered_year": { "type": "integer", "nullable": true },
+              "discovery_reported": { "type": "string", "nullable": true },
+              "discoverers": { "type": "array", "items": { "type": "string" }, "nullable": true },
+              "etymology": { "type": "string", "nullable": true }
+            }
+          },
+          "isotopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mass_number": { "type": "integer" },
+                "exact_mass_da": { "type": "number" },
+                "exact_mass_reported": { "type": "string" },
+                "abundance_percent": { "type": "number", "nullable": true },
+                "abundance_fraction_reported": { "type": "string", "nullable": true },
+                "half_life": { "type": "string", "nullable": true },
+                "spin_parity": { "type": "string", "nullable": true },
+                "decay_mode": { "type": "string", "nullable": true }
+              }
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "schema_version": { "type": "string" },
+              "retrieved_at": { "type": "string" },
+              "null_meaning": { "type": "string" },
+              "isotope_scope": { "type": "string" },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "url": { "type": "string" },
+                    "license": { "type": "string" },
+                    "license_url": { "type": "string" },
+                    "retrieved_at": { "type": "string" },
+                    "fields": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              },
+              "conversions": { "type": "array", "items": { "type": "string" } },
+              "editorial_fields": { "type": "array", "items": { "type": "string" } },
+              "measurement_policy": { "type": "string" },
+              "notes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "What the numbers of this record refer to: allotrope, temperature, per mole of molecules or atoms."
+              }
+            }
+          },
+          "editorial": {
+            "type": "object",
+            "properties": {
+              "summary": { "type": "string" },
+              "uses": { "type": "array", "items": { "type": "string" } },
+              "story": { "type": "string", "nullable": true },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "url"],
+                  "properties": { "name": { "type": "string" }, "url": { "type": "string", "format": "uri" } }
+                }
+              }
+            }
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "photo": { "$ref": "#/components/schemas/Image" },
+              "structure": { "$ref": "#/components/schemas/Image" }
+            }
+          },
+          "external_links": {
+            "type": "object",
+            "properties": {
+              "wikipedia": {
+                "type": "object",
+                "required": ["url", "language"],
+                "properties": { "url": { "type": "string" }, "language": { "type": "string" } },
+                "nullable": true
+              },
+              "pubchem": { "type": "string" }
+            }
+          }
+        },
+        "description": "Every section of a full record. No key is required because summary, include and fields leave keys out. JSON Schema of the unprojected record: /schema/elements.schema.json."
+      },
+      "Compound": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "names": {
+            "type": "object",
+            "properties": {
+              "tr": { "type": "string" },
+              "en": { "type": "string" },
+              "iupac": { "type": "string", "nullable": true }
+            }
+          },
+          "identifiers": {
+            "type": "object",
+            "properties": {
+              "pubchem_cid": { "type": "integer" },
+              "cas": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The compound's own CAS number, never those of its minerals, isotopes or mixtures. At most one; empty when the sources do not agree."
+              },
+              "inchi": { "type": "string", "nullable": true },
+              "inchi_key": { "type": "string", "nullable": true },
+              "smiles": { "type": "string", "nullable": true },
+              "connectivity_smiles": { "type": "string", "nullable": true }
+            }
+          },
+          "molecular_properties": {
+            "type": "object",
+            "properties": {
+              "molecular_formula": { "type": "string" },
+              "molecular_weight_g_mol": { "type": "number" },
+              "exact_mass_da": { "type": "number", "nullable": true },
+              "monoisotopic_mass_da": { "type": "number", "nullable": true },
+              "formal_charge": { "type": "integer" },
+              "xlogp": { "type": "number", "nullable": true },
+              "topological_polar_surface_area_a2": { "type": "number", "nullable": true },
+              "hydrogen_bond_donors": { "type": "integer", "nullable": true },
+              "hydrogen_bond_acceptors": { "type": "integer", "nullable": true },
+              "rotatable_bonds": { "type": "integer", "nullable": true },
+              "complexity": { "type": "number", "nullable": true }
+            }
+          },
+          "physical_properties": {
+            "type": "object",
+            "properties": {
+              "melting_point": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } },
+              "boiling_point": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } },
+              "density": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } },
+              "solubility": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } },
+              "dissociation_constants": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } }
+            }
+          },
+          "safety": {
+            "type": "object",
+            "properties": {
+              "ghs": {
+                "type": "object",
+                "description": "Licence: codes whose source is the European Chemicals Agency (ECHA) may be reused for non-commercial purposes only, with ECHA named. sources names ECHA when it is one of the sources; non_commercial lists what only ECHA reports.",
+                "properties": {
+                  "hazard_codes": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Every code a cited source reports. An empty list means that none was reported, not that the substance is safe."
+                  },
+                  "precautionary_codes": { "type": "array", "items": { "type": "string" } },
+                  "signal_words": { "type": "array", "items": { "type": "string" } },
+                  "pictograms": { "type": "array", "items": { "type": "string" } },
+                  "sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } },
+                  "non_commercial": {
+                    "type": "object",
+                    "description": "The entries of the four lists above that only a source with a non-commercial licence (ECHA) reports. A commercial client leaves these out; the substance keeps its hazards, so link to ECHA instead.",
+                    "properties": {
+                      "hazard_codes": { "type": "array", "items": { "type": "string" } },
+                      "precautionary_codes": { "type": "array", "items": { "type": "string" } },
+                      "signal_words": { "type": "array", "items": { "type": "string" } },
+                      "pictograms": { "type": "array", "items": { "type": "string" } }
+                    }
+                  },
+                  "note": { "type": "string" }
+                }
+              },
+              "nfpa_704": {
+                "type": "object",
+                "properties": {
+                  "health": { "type": "integer", "nullable": true },
+                  "flammability": { "type": "integer", "nullable": true },
+                  "instability": { "type": "integer", "nullable": true },
+                  "special": { "type": "string", "nullable": true },
+                  "sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } }
+                }
+              },
+              "toxicology": {
+                "type": "object",
+                "properties": {
+                  "ld50_oral_rat_mg_kg": { "type": "number", "nullable": true },
+                  "ld50_oral_mouse_mg_kg": { "type": "number", "nullable": true },
+                  "reported_values": { "type": "array", "items": { "$ref": "#/components/schemas/ReportedValue" } },
+                  "occupational_exposure_limits": {
+                    "type": "object",
+                    "properties": {
+                      "osha_pel_mg_m3": { "type": "number", "nullable": true },
+                      "acgih_tlv_mg_m3": { "type": "number", "nullable": true },
+                      "sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } }
+                    }
+                  },
+                  "sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } }
+                }
+              }
+            }
+          },
+          "bioactivity_and_pharmacology": {
+            "type": "object",
+            "properties": {
+              "target_proteins": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "uniprot_id": { "type": "string" },
+                    "action": { "type": "string" },
+                    "source_url": { "type": "string" }
+                  }
+                },
+                "nullable": true
+              },
+              "mechanism_of_action": { "type": "string", "nullable": true },
+              "metabolism": { "type": "string", "nullable": true },
+              "elimination_half_life_hours": { "type": "number", "nullable": true },
+              "mechanism_sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } },
+              "metabolism_sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } },
+              "half_life_sources": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } }
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "schema_version": { "type": "string" },
+              "retrieved_at": { "type": "string" },
+              "null_meaning": { "type": "string" },
+              "isotope_scope": { "type": "string" },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "url": { "type": "string" },
+                    "license": { "type": "string" },
+                    "license_url": { "type": "string" },
+                    "retrieved_at": { "type": "string" },
+                    "fields": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              },
+              "conversions": { "type": "array", "items": { "type": "string" } },
+              "editorial_fields": { "type": "array", "items": { "type": "string" } },
+              "measurement_policy": { "type": "string" },
+              "notes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "What a reader has to know about this record: properties PubChem has no usable value for, and values left out on purpose."
+              },
+              "quoted_sources": {
+                "type": "array",
+                "description": "The sources whose statements are in this record, with the licence to respect when you show them.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "description": "As in the source key of the quotes." },
+                    "license": { "type": "string" },
+                    "license_url": { "type": "string" },
+                    "commercial_use": { "type": "string", "enum": ["yes", "no", "unclear"], "description": "Whether the licence allows commercial use. no: only the GHS codes of ECHA, see safety.ghs. unclear: the terms do not say." }
+                  }
+                }
+              }
+            }
+          },
+          "editorial": {
+            "type": "object",
+            "properties": {
+              "summary": { "type": "string" },
+              "uses": { "type": "array", "items": { "type": "string" } },
+              "story": { "type": "string", "nullable": true },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "url"],
+                  "properties": { "name": { "type": "string" }, "url": { "type": "string", "format": "uri" } }
+                }
+              }
+            }
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "photo": { "$ref": "#/components/schemas/Image" },
+              "structure": { "$ref": "#/components/schemas/Image" }
+            }
+          },
+          "external_links": {
+            "type": "object",
+            "properties": {
+              "wikipedia": {
+                "type": "object",
+                "required": ["url", "language"],
+                "properties": { "url": { "type": "string" }, "language": { "type": "string" } },
+                "nullable": true
+              },
+              "pubchem": { "type": "string" }
+            }
+          },
+          "display_formula": { "type": "string" },
+          "composition": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["symbol", "count"],
+              "properties": { "symbol": { "type": "string" }, "count": { "type": "integer" } }
+            }
+          }
+        },
+        "description": "Every section of a full record. No key is required because summary, include and fields leave keys out. JSON Schema of the unprojected record: /schema/compounds.schema.json."
+      },
+      "Image": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" },
+          "caption": { "type": "string" },
+          "source_url": { "type": "string" },
+          "creator": { "type": "string", "nullable": true, "description": "null: the source names no author; source_url leads to its page." },
+          "license": { "type": "string" },
+          "license_url": { "type": "string", "nullable": true },
+          "retrieved_at": { "type": "string" }
+        },
+        "nullable": true
+      },
+      "Citation": {
+        "type": "object",
+        "properties": { "source": { "type": "string" }, "source_url": { "type": "string" } }
+      },
+      "ReportedValue": {
+        "type": "object",
+        "required": ["value", "source", "source_url"],
+        "properties": { "value": { "type": "string" }, "source": { "type": "string" }, "source_url": { "type": "string" } },
+        "description": "A measurement as the source wrote it, with its own unit and conditions."
+      },
+      "Neighbors": {
+        "type": "object",
+        "required": ["element", "previous", "next", "above", "below", "same_group", "same_period"],
+        "properties": {
+          "element": { "$ref": "#/components/schemas/MiniElement" },
+          "previous": { "$ref": "#/components/schemas/OptionalMiniElement" },
+          "next": { "$ref": "#/components/schemas/OptionalMiniElement" },
+          "above": { "$ref": "#/components/schemas/OptionalMiniElement" },
+          "below": { "$ref": "#/components/schemas/OptionalMiniElement" },
+          "same_group": { "type": "array", "items": { "$ref": "#/components/schemas/MiniElement" } },
+          "same_period": { "type": "array", "items": { "$ref": "#/components/schemas/MiniElement" } }
+        },
+        "description": "previous and next follow the atomic number; above and below follow the group and are null at the edge or without a group."
+      },
+      "Comparison": {
+        "type": "object",
+        "required": ["elements", "properties"],
+        "properties": {
+          "elements": { "type": "array", "items": { "$ref": "#/components/schemas/MiniElement" } },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "name", "unit", "values", "highest", "lowest"],
+              "properties": {
+                "key": { "$ref": "#/components/schemas/ElementProperty" },
+                "name": { "$ref": "#/components/schemas/Names" },
+                "unit": { "type": "string", "nullable": true },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["symbol", "value"],
+                    "properties": { "symbol": { "type": "string" }, "value": { "type": "number", "nullable": true } }
+                  }
+                },
+                "highest": {
+                  "type": "string",
+                  "description": "Symbol; null on a tie or with fewer than two values.",
+                  "nullable": true
+                },
+                "lowest": { "type": "string", "nullable": true }
+              }
+            }
+          }
+        }
+      },
+      "PropertyList": {
+        "type": "object",
+        "required": ["info", "results"],
+        "properties": {
+          "info": { "type": "object", "required": ["count"], "properties": { "count": { "type": "integer" } } },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "name", "path", "unit", "available", "missing", "min", "max", "href"],
+              "properties": {
+                "key": { "$ref": "#/components/schemas/ElementProperty" },
+                "name": { "$ref": "#/components/schemas/Names" },
+                "path": { "type": "string" },
+                "unit": { "type": "string", "nullable": true },
+                "available": { "type": "integer", "description": "Elements with a value." },
+                "missing": { "type": "integer" },
+                "min": {
+                  "type": "object",
+                  "required": ["value", "symbol"],
+                  "properties": { "value": { "type": "number" }, "symbol": { "type": "string" } },
+                  "description": "Value and the element that has it."
+                },
+                "max": {
+                  "type": "object",
+                  "required": ["value", "symbol"],
+                  "properties": { "value": { "type": "number" }, "symbol": { "type": "string" } },
+                  "description": "Value and the element that has it."
+                },
+                "href": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "PropertyReport": {
+        "type": "object",
+        "required": ["key", "name", "unit", "path", "statistics", "values"],
+        "properties": {
+          "key": { "$ref": "#/components/schemas/ElementProperty" },
+          "name": { "$ref": "#/components/schemas/Names" },
+          "unit": { "type": "string", "nullable": true },
+          "path": { "type": "string" },
+          "statistics": {
+            "type": "object",
+            "required": ["count", "missing", "min", "max", "mean", "median", "standard_deviation"],
+            "properties": {
+              "count": { "type": "integer" },
+              "missing": { "type": "integer" },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "mean": { "type": "number" },
+              "median": { "type": "number" },
+              "standard_deviation": { "type": "number", "description": "Population standard deviation." }
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["atomic_number", "symbol", "value", "rank"],
+              "properties": {
+                "atomic_number": { "type": "integer" },
+                "symbol": { "type": "string" },
+                "value": { "type": "number", "nullable": true },
+                "rank": {
+                  "type": "integer",
+                  "description": "1 = highest; equal values share a rank.",
+                  "nullable": true
+                }
+              }
+            },
+            "description": "All 118 elements in atomic number order; value is null when the snapshot has none."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["value", "count", "mean", "median", "min", "max"],
+              "properties": {
+                "value": {
+                  "oneOf": [{ "type": "string" }, { "type": "integer" }],
+                  "description": "What the list filter takes: a number for groups and periods, text for the rest."
+                },
+                "count": { "type": "integer", "description": "Elements of the group that have a value." },
+                "mean": { "type": "number", "nullable": true },
+                "median": { "type": "number", "nullable": true },
+                "min": { "type": "number", "nullable": true },
+                "max": { "type": "number", "nullable": true }
+              }
+            },
+            "description": "Only with group_by."
+          }
+        }
+      },
+      "Classifications": {
+        "type": "object",
+        "required": ["categories", "blocks", "groups", "periods", "states"],
+        "properties": {
+          "categories": { "type": "array", "items": { "$ref": "#/components/schemas/Classification" } },
+          "blocks": { "type": "array", "items": { "$ref": "#/components/schemas/Classification" } },
+          "groups": { "type": "array", "items": { "$ref": "#/components/schemas/Classification" } },
+          "periods": { "type": "array", "items": { "$ref": "#/components/schemas/Classification" } },
+          "states": { "type": "array", "items": { "$ref": "#/components/schemas/Classification" } }
+        }
+      },
+      "Classification": {
+        "type": "object",
+        "required": ["value", "count", "symbols", "href"],
+        "properties": {
+          "value": {
+            "oneOf": [{ "type": "string" }, { "type": "integer" }],
+            "description": "What the list filter takes: a number for groups and periods, text for the rest."
+          },
+          "name": { "$ref": "#/components/schemas/Names" },
+          "count": { "type": "integer" },
+          "symbols": { "type": "array", "items": { "type": "string" } },
+          "href": { "type": "string", "description": "The element list with this filter." }
+        },
+        "description": "name is absent for groups and periods."
+      },
+      "SearchResults": {
+        "type": "object",
+        "required": ["query", "count", "results"],
+        "properties": {
+          "query": { "type": "string" },
+          "count": { "type": "integer", "description": "All matches, not only the returned ones." },
+          "results": { "type": "array", "items": { "$ref": "#/components/schemas/SearchResult" } }
+        }
+      },
+      "SearchResult": {
+        "type": "object",
+        "required": ["type", "id", "names", "match", "href"],
+        "properties": {
+          "type": { "type": "string", "enum": ["element", "compound"] },
+          "id": { "type": "string" },
+          "symbol": { "type": "string", "description": "Elements only." },
+          "slug": { "type": "string", "description": "Compounds only." },
+          "names": { "$ref": "#/components/schemas/Names" },
+          "formula": { "type": "string", "description": "Compounds only." },
+          "match": { "type": "string", "enum": ["exact", "prefix", "contains"] },
+          "href": { "type": "string" }
+        }
+      },
+      "MolarMass": {
+        "type": "object",
+        "required": [
+          "input",
+          "formula",
+          "hill_formula",
+          "charge",
+          "molar_mass_g_mol",
+          "atom_count",
+          "composition",
+          "known_compounds",
+          "note"
+        ],
+        "properties": {
+          "input": { "type": "string" },
+          "formula": { "type": "string", "description": "As read, in ASCII: CuSO4.5H2O, NH4^+, SO4^2-, Na+." },
+          "hill_formula": { "type": "string", "description": "C, H, then alphabetical; without the charge." },
+          "charge": { "type": "integer" },
+          "molar_mass_g_mol": { "type": "number" },
+          "atom_count": { "type": "integer" },
+          "composition": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "symbol",
+                "atomic_number",
+                "names",
+                "count",
+                "atomic_mass",
+                "mass_g_mol",
+                "mass_percent",
+                "atom_percent"
+              ],
+              "properties": {
+                "symbol": { "type": "string" },
+                "atomic_number": { "type": "integer" },
+                "names": { "$ref": "#/components/schemas/Names" },
+                "count": { "type": "integer" },
+                "atomic_mass": { "type": "number" },
+                "mass_g_mol": { "type": "number" },
+                "mass_percent": { "type": "number" },
+                "atom_percent": { "type": "number" }
+              }
+            }
+          },
+          "conversion": {
+            "type": "object",
+            "required": ["mass_g", "moles", "particles"],
+            "properties": {
+              "mass_g": { "type": "number" },
+              "moles": { "type": "number" },
+              "particles": { "type": "number" }
+            },
+            "description": "Only with mass_g or moles."
+          },
+          "known_compounds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["slug", "names", "href"],
+              "properties": {
+                "slug": { "type": "string" },
+                "names": { "$ref": "#/components/schemas/Names" },
+                "href": { "type": "string" }
+              }
+            },
+            "description": "Compound records with the same composition."
+          },
+          "note": {
+            "type": "string",
+            "description": "How the input was read or what the result leaves out: a dot between digits taken as a hydrate dot, the mass of the electrons of a charge, an element without a standard atomic weight. null when there is nothing to say.",
+            "nullable": true
+          }
+        }
+      },
+      "BalancedEquation": {
+        "type": "object",
+        "required": ["input", "balanced", "already_balanced", "reactants", "products", "elements", "charge"],
+        "properties": {
+          "input": { "type": "string" },
+          "balanced": { "type": "string" },
+          "already_balanced": { "type": "boolean" },
+          "reactants": { "type": "array", "items": { "$ref": "#/components/schemas/Species" } },
+          "products": { "type": "array", "items": { "$ref": "#/components/schemas/Species" } },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["symbol", "count"],
+              "properties": { "symbol": { "type": "string" }, "count": { "type": "integer" } }
+            },
+            "description": "Atoms of each element on either side."
+          },
+          "charge": { "type": "integer", "description": "Total charge of either side." }
+        }
+      },
+      "Species": {
+        "type": "object",
+        "required": ["formula", "coefficient"],
+        "properties": { "formula": { "type": "string" }, "coefficient": { "type": "integer" } }
+      },
+      "Index": {
+        "type": "object",
+        "required": ["name", "version", "data", "documentation", "openapi", "terms", "endpoints"],
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "data": {
+            "type": "object",
+            "required": ["elements", "compounds", "retrieved_at"],
+            "properties": {
+              "elements": { "type": "integer" },
+              "compounds": { "type": "integer" },
+              "retrieved_at": { "type": "string" }
+            }
+          },
+          "documentation": { "type": "string" },
+          "openapi": { "type": "string" },
+          "terms": { "type": "string" },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "description"],
+              "properties": { "path": { "type": "string" }, "description": { "type": "string" } }
+            }
+          }
         }
       },
       "Coverage": {
         "type": "object",
+        "required": ["schemaVersion", "elements", "compounds", "retrievedAt", "unavailableElementSections", "nullMeaning"],
         "properties": {
           "schemaVersion": { "type": "string", "example": "2.0" },
           "elements": { "type": "integer", "example": 118 },
           "compounds": { "type": "integer" },
           "retrievedAt": { "type": "string" },
-          "unavailableElementSections": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
+          "unavailableElementSections": { "type": "array", "items": { "type": "string" } },
           "nullMeaning": { "type": "string" }
-        }
-      },
-      "Problem": {
-        "type": "object",
-        "properties": {
-          "status": { "type": "integer" },
-          "title": { "type": "string" },
-          "detail": { "type": "string" }
         }
       }
     }

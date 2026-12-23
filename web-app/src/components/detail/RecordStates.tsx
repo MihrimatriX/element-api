@@ -20,10 +20,10 @@ const backLink = (kind: Kind) =>
     ? { label: "Periyodik tablo", to: "/periodic" }
     : { label: "Bileşikler", to: "/compounds" };
 
-/** Loading view shaped like the hero: breadcrumb, mark and title, lead, facts and media. */
+/** Loading view shaped like the hero; a full screen tall, so the footer does not jump when the record arrives. */
 export function RecordSkeleton({ kind, path }: { kind: Kind; path: string }) {
   return (
-    <main aria-busy="true" className={pageClass}>
+    <main aria-busy="true" className={`${pageClass} min-h-svh`}>
       <Seo
         title="Bilimsel kayıt · ElementAPI"
         description="Kaynaklı bilimsel özellikler yükleniyor."

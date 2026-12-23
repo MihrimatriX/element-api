@@ -1,7 +1,4 @@
-using Element.Services.Element.Core.Domain;
-using Element.Services.Element.Infrastructure.Inventory;
-using Element.Services.Element.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Element.Services.Element.Core.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -9,25 +6,14 @@ using Microsoft.Extensions.Logging;
 namespace Element.Services.Element.Infrastructure.Services;
 
 /// <summary>
-/// Background job that reads the whole shelf from inventory-service and copies it into the element rows: once
-/// at startup, then every few minutes. Events keep the copy current between reads (see
-/// <see cref="Messaging.Consumers.StockLevelsChangedConsumer"/>); the read covers what events cannot: the first
-/// start, symbols whose stock never changed, and an event that was parked after its retries.
+/// Calls <see cref="CopyStockShelf"/> once at startup and then every few minutes. Announced levels keep the copy
+/// current in between (see <see cref="Messaging.Consumers.StockLevelsChangedConsumer"/>).
 /// It never blocks startup: while inventory-service is unreachable the catalogue shows its last copy.
 /// </summary>
-public class StockShelfSync : BackgroundService
+public sealed class StockShelfSync(IServiceScopeFactory scopes, TimeProvider clock, ILogger<StockShelfSync> logger) : BackgroundService
 {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(15);
-
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ILogger<StockShelfSync> _logger;
-
-    public StockShelfSync(IServiceScopeFactory scopeFactory, ILogger<StockShelfSync> logger)
-    {
-        _scopeFactory = scopeFactory;
-        _logger = logger;
-    }
 
     /// <summary>Copies the shelf until the host stops; after a failed read it tries again sooner and logs the outage once.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,10 +24,11 @@ public class StockShelfSync : BackgroundService
             var wait = RefreshInterval;
             try
             {
-                var changed = await CopyShelfAsync(stoppingToken);
+                await using var scope = scopes.CreateAsyncScope();
+                var changed = await scope.ServiceProvider.GetRequiredService<CopyStockShelf>().ExecuteAsync(stoppingToken);
                 if (failing || changed > 0)
                 {
-                    _logger.LogInformation("Stock copied from inventory-service: {Changed} elements changed.", changed);
+                    logger.LogInformation("Stock copied from inventory-service: {Changed} elements changed.", changed);
                 }
 
                 failing = false;
@@ -50,7 +37,7 @@ public class StockShelfSync : BackgroundService
             {
                 if (!failing)
                 {
-                    _logger.LogWarning(ex, "Could not copy stock from inventory-service. The catalogue keeps its last copy and retries every {Seconds}s.",
+                    logger.LogWarning(ex, "Could not copy stock from inventory-service. The catalogue keeps its last copy and retries every {Seconds}s.",
                         RetryDelay.TotalSeconds);
                 }
 
@@ -60,32 +47,12 @@ public class StockShelfSync : BackgroundService
 
             try
             {
-                await Task.Delay(wait, stoppingToken);
+                await Task.Delay(wait, clock, stoppingToken);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
         }
-    }
-
-    /// <summary>One read and copy; returns how many elements changed. The shelf is read before the transaction, so no row lock waits on HTTP.</summary>
-    public async Task<int> CopyShelfAsync(CancellationToken ct = default)
-    {
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var shelf = await scope.ServiceProvider.GetRequiredService<InventoryStockClient>().GetShelfAsync(ct);
-        var levels = shelf.Items
-            .Where(item => !string.IsNullOrWhiteSpace(item.Symbol))
-            .Select(item => new StockLevel(item.Symbol, item.StockGrams, item.ReservedGrams, item.Version))
-            .ToList();
-
-        var context = scope.ServiceProvider.GetRequiredService<ElementDbContext>();
-        // Rows are locked in Id order, like the price tick, so the two wait for each other instead of deadlocking.
-        await using var transaction = await context.Database.BeginTransactionAsync(ct);
-        var elements = await context.LockAllElementsAsync(ct);
-        var changed = StockCopy.ApplyShelf(elements, levels, shelf.DefaultStockGrams);
-        await context.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return changed;
     }
 }

@@ -13,8 +13,11 @@ public sealed record ParkedMessageReport(bool BrokerReachable, IReadOnlyList<Par
 {
     public long Total => Queues.Sum(queue => queue.Messages);
 
+    /// <summary>True only when the broker said so: no answer is no good news.</summary>
+    public bool NothingParked => BrokerReachable && Total == 0;
+
     /// <summary>"ok" with nothing parked, "parked" with at least one message waiting, "unknown" without an answer.</summary>
-    public string Status => !BrokerReachable ? "unknown" : Total > 0 ? "parked" : "ok";
+    public string Status => NothingParked ? "ok" : BrokerReachable ? "parked" : "unknown";
 }
 
 /// <summary>

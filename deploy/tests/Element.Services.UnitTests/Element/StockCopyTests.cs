@@ -10,6 +10,11 @@ namespace Element.Services.UnitTests.Element;
 /// </summary>
 public class StockCopyTests
 {
+    private const decimal DefaultStock = 100_000m;
+
+    private static StockLevel Level(string symbol, decimal stock, decimal reserved, long version) =>
+        new(ElementSymbol.Parse(symbol), stock, reserved, version);
+
     private static ChemicalElement Seeded(string symbol, decimal seedStock = 500m) =>
         new() { Symbol = symbol, StockWeightGrams = seedStock };
 
@@ -20,7 +25,7 @@ public class StockCopyTests
         var silver = Seeded("Ag");
 
         // inventory-service stores symbols in upper case, the catalogue as written in the periodic table.
-        var changed = StockCopy.Apply([gold, silver], [new StockLevel("AU", 99_990m, 10m, Version: 1)]);
+        var changed = StockCopy.Apply([gold, silver], [Level("AU", 99_990m, 10m, version: 1)]);
 
         changed.Should().Be(1);
         gold.StockWeightGrams.Should().Be(99_990m);
@@ -34,7 +39,7 @@ public class StockCopyTests
     {
         var gold = Seeded("Au");
 
-        var changed = StockCopy.Apply([gold], [new StockLevel("XX", 1m, 0m, Version: 7)]);
+        var changed = StockCopy.Apply([gold], [Level("XX", 1m, 0m, version: 7)]);
 
         changed.Should().Be(0);
         gold.StockVersion.Should().Be(0);
@@ -48,8 +53,8 @@ public class StockCopyTests
         // Reserve (version 1) and fulfil (version 2) of one order, delivered the wrong way round.
         var changed = StockCopy.Apply([gold],
         [
-            new StockLevel("AU", 99_990m, 0m, Version: 2),
-            new StockLevel("AU", 100_000m, 10m, Version: 1),
+            Level("AU", 99_990m, 0m, version: 2),
+            Level("AU", 100_000m, 10m, version: 1),
         ]);
 
         changed.Should().Be(1);
@@ -66,11 +71,11 @@ public class StockCopyTests
         var iron = Seeded("Fe");
 
         // AG has a row that never changed since the version column was added: version 0, but real figures.
-        var changed = StockCopy.ApplyShelf([gold, silver, iron],
+        var changed = StockCopy.ApplyShelf([gold, silver, iron], new StockShelf(DefaultStock,
         [
-            new StockLevel("AU", 99_990m, 10m, Version: 5),
-            new StockLevel("AG", 80_000m, 0m, Version: 0),
-        ], defaultStockGrams: 100_000m);
+            Level("AU", 99_990m, 10m, version: 5),
+            Level("AG", 80_000m, 0m, version: 0),
+        ]));
 
         changed.Should().Be(3);
         (gold.StockWeightGrams, gold.ReservedWeightGrams, gold.StockVersion).Should().Be((99_990m, 10m, 5));
@@ -84,14 +89,25 @@ public class StockCopyTests
         var gold = Seeded("Au");
         var iron = Seeded("Fe");
         // Events that arrived between the HTTP read and its copy: Au moved on, Fe got its first row.
-        gold.ApplyStockLevel(99_980m, 0m, version: 6);
-        iron.ApplyStockLevel(99_999m, 1m, version: 1);
+        gold.ApplyStockLevel(Level("Au", 99_980m, 0m, version: 6));
+        iron.ApplyStockLevel(Level("Fe", 99_999m, 1m, version: 1));
 
-        var changed = StockCopy.ApplyShelf([gold, iron], [new StockLevel("AU", 99_990m, 10m, Version: 5)], defaultStockGrams: 100_000m);
+        var changed = StockCopy.ApplyShelf([gold, iron], new StockShelf(DefaultStock, [Level("AU", 99_990m, 10m, version: 5)]));
 
         changed.Should().Be(0);
         (gold.StockWeightGrams, gold.StockVersion).Should().Be((99_980m, 6));
         (iron.StockWeightGrams, iron.ReservedWeightGrams, iron.StockVersion).Should().Be((99_999m, 1m, 1));
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 1)]
+    [InlineData(10, -1, 1)]
+    [InlineData(10, 0, -1)]
+    public void ALevel_WithNegativeGramsOrVersion_DoesNotExist(decimal stock, decimal reserved, long version)
+    {
+        var act = () => Level("Au", stock, reserved, version);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -99,9 +115,9 @@ public class StockCopyTests
     {
         var gold = Seeded("Au");
         var iron = Seeded("Fe");
-        StockLevel[] shelf = [new StockLevel("AU", 99_990m, 10m, Version: 5)];
-        StockCopy.ApplyShelf([gold, iron], shelf, defaultStockGrams: 100_000m);
+        var shelf = new StockShelf(DefaultStock, [Level("AU", 99_990m, 10m, version: 5)]);
+        StockCopy.ApplyShelf([gold, iron], shelf);
 
-        StockCopy.ApplyShelf([gold, iron], shelf, defaultStockGrams: 100_000m).Should().Be(0);
+        StockCopy.ApplyShelf([gold, iron], shelf).Should().Be(0);
     }
 }

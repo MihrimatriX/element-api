@@ -8,8 +8,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.UUID;
 
 /**
@@ -33,13 +31,8 @@ public class RabbitOutboxPublisher implements OutboxRelay.Publisher {
 
     @Override
     public void publish(UUID messageId, String eventType, String payloadJson) {
-        byte[] body;
-        try {
-            ObjectNode payload = (ObjectNode) mapper.readTree(payloadJson);
-            body = MassTransitMessage.publishBody(mapper, eventType, payload, messageId);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        ObjectNode payload = (ObjectNode) mapper.readTree(payloadJson);
+        byte[] body = MassTransitMessage.publishBody(mapper, eventType, payload, messageId);
         MessageProperties properties = new MessageProperties();
         MassTransitMessage.headers(eventType).forEach(properties::setHeader);
         properties.setContentType(MassTransitMessage.CONTENT_TYPE);
