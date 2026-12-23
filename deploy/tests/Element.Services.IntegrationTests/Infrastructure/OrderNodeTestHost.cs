@@ -15,6 +15,8 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
 {
     /// <summary>Internal key shared with the order-service process; sent on every test request.</summary>
     private const string TestInternalApiKey = "test-internal-key";
+    /// <summary>Nothing listens here.</summary>
+    public const string UnreachableUrl = "http://127.0.0.1:59999";
     /// <summary>Only the last lines of service output are kept, for the "exited early" error message.</summary>
     private const int MaxCapturedOutputLines = 100;
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(30);
@@ -30,9 +32,12 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
 
     /// <summary>
     /// Starts <c>node dist/index.js</c> on a free port, wired to the test containers and to
-    /// <paramref name="catalogBaseUrl"/> for prices, and waits until /health answers.
+    /// <paramref name="catalogBaseUrl"/> for prices and <paramref name="inventoryBaseUrl"/> for stock, and waits
+    /// until /health answers. The other services are out of reach: by default order-service looks for them on the
+    /// ports of docker-compose.yml, and a test must not depend on whether that stack is running here.
     /// </summary>
-    public async Task StartAsync(IntegrationTestContainers containers, string catalogBaseUrl)
+    public async Task StartAsync(
+        IntegrationTestContainers containers, string catalogBaseUrl, string inventoryBaseUrl = UnreachableUrl)
     {
         var repoRoot = FindRepoRoot();
         var serviceDir = Path.Combine(repoRoot, "order-service");
@@ -66,6 +71,9 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
         startInfo.Environment["RABBITMQ_USERNAME"] = "guest";
         startInfo.Environment["RABBITMQ_PASSWORD"] = "guest";
         startInfo.Environment["CATALOG_SERVICE_URL"] = catalogBaseUrl.TrimEnd('/');
+        startInfo.Environment["INVENTORY_SERVICE_URL"] = inventoryBaseUrl.TrimEnd('/');
+        startInfo.Environment["COMPOUND_SERVICE_URL"] = UnreachableUrl;
+        startInfo.Environment["WALLET_SERVICE_URL"] = UnreachableUrl;
         startInfo.Environment["INTERNAL_API_KEY"] = TestInternalApiKey;
 
         _process = Process.Start(startInfo)

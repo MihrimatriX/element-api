@@ -50,21 +50,38 @@ public sealed class FinishedAnswersTests
     [Fact]
     public async Task Only_so_many_answers_are_built_at_once()
     {
-        int running = 0, most = 0;
-        using var answers = new FinishedAnswers(new() { Builders = 2 });
-
-        await Task.WhenAll(Enumerable.Range(0, 30).Select(number => Task.Run(async () =>
+        int running = 0, most = 0, built = 0;
+        using var answers = new FinishedAnswers(new() { Builders = 2, LongestWait = Timeout.InfiniteTimeSpan });
+        using var areBothBuilding = new CountdownEvent(2);
+        using var mayFinish = new ManualResetEventSlim();
+        async Task Ask(int number, Action? during = null)
         {
             using var use = await answers.GetAsync($"list {number}", () =>
             {
                 InterlockedMax(ref most, Interlocked.Increment(ref running));
-                Thread.Sleep(5);
+                during?.Invoke();
                 Interlocked.Decrement(ref running);
+                Interlocked.Increment(ref built);
                 return Answer(Large);
             }, default);
-        })));
+        }
 
+        // Threads of their own: how many of the pool's are free at the same time depends on the machine.
+        var first = Enumerable.Range(0, 2).Select(number => Task.Factory.StartNew(() => Ask(number, () =>
+        {
+            areBothBuilding.Signal();
+            mayFinish.Wait();
+        }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap()).ToArray();
+        var isTogether = areBothBuilding.Wait(TimeSpan.FromSeconds(10));
+        var others = Enumerable.Range(2, 28).Select(number => Ask(number)).ToArray(); // none of them may start yet
+        var builtMeanwhile = Volatile.Read(ref built);
+        mayFinish.Set();
+        await Task.WhenAll([.. first, .. others]);
+
+        isTogether.Should().BeTrue("two may build at the same time");
+        builtMeanwhile.Should().Be(0, "two are building already");
         most.Should().Be(2);
+        built.Should().Be(30);
     }
 
     [Fact]

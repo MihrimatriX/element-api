@@ -9,7 +9,8 @@ namespace Element.Services.IntegrationTests;
 
 /// <summary>
 /// Real Node order-service, catalog and shipment services. The Java inventory and wallet services
-/// are not started, so the test publishes their StockReservedEvent and PaymentProcessedEvent itself.
+/// are not started, so the test answers the question for the stock and publishes their StockReservedEvent
+/// and PaymentProcessedEvent itself.
 /// The real Java services in the saga are covered by deploy/scripts/test-e2e.mjs.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -40,6 +41,7 @@ public class SagaFlowIntegrationTests : IClassFixture<IntegrationTestContainers>
         await using var elementApp = CreateElementFactory();
         var elementClient = elementApp.CreateClient();
         await using var elementBridge = await TestHttpBridge.StartAsync(elementClient);
+        await using var inventory = await TestHttpBridge.StartInventoryAsync(availableGrams: 1000);
 
         (await elementClient.GetAsync("/api/v1/elements/Au")).EnsureSuccessStatusCode();
 
@@ -47,7 +49,7 @@ public class SagaFlowIntegrationTests : IClassFixture<IntegrationTestContainers>
         await using var shipmentApp = CreateShipmentFactory();
         using var shipmentClient = shipmentApp.CreateClient();
         await using var orderHost = new OrderNodeTestHost();
-        await orderHost.StartAsync(_containers, elementBridge.BaseUrl);
+        await orderHost.StartAsync(_containers, elementBridge.BaseUrl, inventory.BaseUrl);
 
         var orderClient = orderHost.CreateClient();
         var customerId = Guid.NewGuid();

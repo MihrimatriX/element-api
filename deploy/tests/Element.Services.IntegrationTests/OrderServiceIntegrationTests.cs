@@ -16,8 +16,8 @@ namespace Element.Services.IntegrationTests;
 [Trait("Category", "Integration")]
 public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContainers>
 {
-    /// <summary>Nothing listens here; these tests never need catalog prices.</summary>
-    private const string UnreachableCatalogUrl = "http://127.0.0.1:59999";
+    /// <summary>These tests never need catalog prices.</summary>
+    private const string UnreachableCatalogUrl = OrderNodeTestHost.UnreachableUrl;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
