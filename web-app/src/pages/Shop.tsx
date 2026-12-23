@@ -23,11 +23,11 @@ import { useCommerce } from "../context/commerce";
 import { useSelectedElement } from "../context/selection";
 import { useFallbackPolling } from "../hooks/usePolling";
 import { usePriceStream } from "../hooks/usePriceStream";
+import { apiError } from "../lib/apiError";
 import { formatFixed } from "../lib/format";
 import { ApiHttpError } from "../lib/http";
 import { matchesSearch } from "../lib/text";
 import {
-  apiError,
   elementService,
   orderService,
   type BoardRow,

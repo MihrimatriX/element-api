@@ -10,6 +10,9 @@ public static class RabbitMqExtensions
     private const ushort DefaultPort = 5672;
     private const string DefaultCredential = "guest";
 
+    // A broker that freezes keeps its connections open, and only missing heartbeats give it away (client default: 60 s).
+    private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(10);
+
     /// <summary>Points a MassTransit RabbitMQ bus at the configured host, port and credentials (defaults: localhost:5672, guest/guest).</summary>
     public static void ConfigureRabbitMqHost(this IRabbitMqBusFactoryConfigurator cfg, IConfiguration configuration)
     {
@@ -22,6 +25,7 @@ public static class RabbitMqExtensions
         {
             hostConfigurator.Username(username);
             hostConfigurator.Password(password);
+            hostConfigurator.Heartbeat(Heartbeat);
         });
     }
 }

@@ -106,12 +106,14 @@ $env:INTERNAL_API_KEY = Get-Setting 'INTERNAL_API_KEY' 'element-internal-dev-key
 $env:PUBLIC_API_BASE = 'http://localhost:5000'
 $env:PUBLIC_WEB_ORIGIN = $WebOrigin
 $env:Shipment__FailQuantityGte = '0'
+$env:Api__RequestsPerMinute = '0' # science-service: the gateway in front of it already limits each client
 if ($settings.ContainsKey('JWT_SECRET')) { $env:JwtSettings__Secret = $settings['JWT_SECRET'] }
 
 $services = @(
     @{ Name = 'identity'; Project = 'identity-service/Element.Services.Identity.API'; Assembly = 'Element.Services.Identity.API'; Port = 5001; Db = 'element_identity_db'; DbRole = 'element_identity' },
     @{ Name = 'catalog'; Project = 'catalog-service/Element.Services.Element.API'; Assembly = 'Element.Services.Element.API'; Port = 5002; Db = 'element_market_db'; DbRole = 'element_catalog' },
     @{ Name = 'compound'; Project = 'compound-service/Element.Services.Compound.API'; Assembly = 'Element.Services.Compound.API'; Port = 5007; Db = 'element_compound_db'; DbRole = 'element_compound' },
+    @{ Name = 'science'; Project = 'science-service'; Assembly = 'Element.Science'; Port = 5009; Db = $null },
     @{ Name = 'shipment'; Project = 'shipment-service/Element.Services.Shipment.API'; Assembly = 'Element.Services.Shipment.API'; Port = 5004; Db = 'element_shipment_db'; DbRole = 'element_shipment' },
     @{ Name = 'notification'; Project = 'notification-service/Element.Services.Notification.API'; Assembly = 'Element.Services.Notification.API'; Port = 5006; Db = $null },
     @{ Name = 'gateway'; Project = 'gateway-service'; Assembly = 'Element.Gateway'; Port = 5000; Db = $null }
@@ -152,7 +154,7 @@ foreach ($service in $services) {
         if ($LASTEXITCODE -ne 0) { throw "Build failed: $($service.Name)" }
     }
 
-    # Services without a database (notification, gateway) get no connection string at all.
+    # Services without a database (science, notification, gateway) get no connection string at all.
     $env:ConnectionStrings__DefaultConnection = if ($service.Db) {
         "Host=localhost;Port=$dbPort;Database=$($service.Db);Username=$($service.DbRole);Password=$(Get-DbPassword $service.DbRole)"
     } else { $null }

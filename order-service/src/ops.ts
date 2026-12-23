@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
-import { buildHealthResponse, type HealthReport } from "./healthUi.js";
+import type { HealthReport } from "./health.js";
+import { RETRY_AFTER_SECONDS } from "./http.js";
 import { packageJson } from "./meta.js";
 
 /** Registers the health and service-info endpoints used by Docker, the gateway and operators. */
@@ -9,13 +10,13 @@ export function registerOpsEndpoints(
 ): void {
   const respondWithDependencyHealth = async (_req: Request, res: Response) => {
     const report = await checkHealth();
-    const body = buildHealthResponse(report.checks);
-    res.status(report.ok ? 200 : 503).json(body);
+    if (report.status === "Unhealthy") res.status(503).set("Retry-After", RETRY_AFTER_SECONDS);
+    res.json(report);
   };
 
   // Liveness only proves the process answers; it never touches dependencies.
   app.get("/health/live", (_req, res) => {
-    res.json(buildHealthResponse([]));
+    res.json({ status: "Healthy", checks: [] } satisfies HealthReport);
   });
   app.get("/health/ready", respondWithDependencyHealth);
   app.get("/health", respondWithDependencyHealth);

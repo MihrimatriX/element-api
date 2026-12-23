@@ -1,6 +1,7 @@
 # Host Caddy (optional). Prefer in-compose Caddy — see docker-compose.public.yml
-# and docs/PUBLIC-HOST.md. Use this file only when TLS terminates on the host
-# and compose binds web/gateway to loopback (legacy overlay without the caddy service).
+# and docs/PUBLIC-HOST.md. Use this file only when TLS terminates on the host and the
+# stack runs from docker-compose.yml alone. That file binds the gateway (5000) and the web
+# app (6241) to 127.0.0.1, so only this Caddy reaches them from outside.
 #
 # Abuse: security headers + body cap here; rate limits in gateway (register 5/min,
 # auth POST 15/min, else 60/10s). Stock Caddy has no rate_limit plugin.
@@ -10,12 +11,24 @@
 #   caddy run --config deploy/Caddyfile.elements-api.example
 #
 # Path map (single host):
-#   /api* /hub* /swagger*  → gateway :5000
-#   everything else        → web :3000
+#   /api* /swagger*  → gateway :5000
+#   everything else  → web :6241 (WEB_HOST_PORT)
 
-elements-api.ahmetfuzunkaya.com {
-	encode gzip
+{
+	servers {
+		# A client that stops reading or never finishes its headers must not hold memory for long.
+		# write_idle counts from the last write that made progress, so slow but steady downloads and
+		# the price stream are not cut. On the host, also limit net.ipv4.tcp_wmem and tcp_rmem (docs/PUBLIC-HOST.md).
+		timeouts {
+			read_header 10s
+			write_idle 30s
+			idle 2m
+		}
+	}
+}
 
+# Once for what the services answer, once for what Caddy answers itself (handle_errors).
+(security_headers) {
 	header {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
@@ -24,6 +37,12 @@ elements-api.ahmetfuzunkaya.com {
 		Content-Security-Policy "frame-ancestors 'none'"
 		-Server
 	}
+}
+
+elements-api.ahmetfuzunkaya.com {
+	encode gzip
+
+	import security_headers
 
 	request_body {
 		max_size 1MB
@@ -33,15 +52,30 @@ elements-api.ahmetfuzunkaya.com {
 		reverse_proxy 127.0.0.1:5000
 	}
 
-	handle /hub* {
-		reverse_proxy 127.0.0.1:5000
-	}
-
 	handle /swagger* {
 		reverse_proxy 127.0.0.1:5000
 	}
 
 	handle {
-		reverse_proxy 127.0.0.1:3000
+		reverse_proxy 127.0.0.1:6241
+	}
+
+	# The gateway or the site is away or restarting. The answer Caddy writes itself has to say when to come back,
+	# like every other error of the API. What a service answered, errors included, does not come here.
+	handle_errors 502 503 504 {
+		import security_headers
+		header Retry-After 5
+		header Cache-Control no-store
+
+		handle /api* {
+			header Content-Type application/problem+json
+			# The open scientific API is readable from any page, and so is this answer.
+			header /api/v2* Access-Control-Allow-Origin *
+			respond `{"type":"about:blank","title":"{err.status_text}","status":{err.status_code},"detail":"The API is not reachable right now. Try again in a few seconds."}` {err.status_code}
+		}
+
+		handle {
+			respond "Site şu an yanıt vermiyor. Birkaç saniye sonra sayfayı yenile." {err.status_code}
+		}
 	}
 }

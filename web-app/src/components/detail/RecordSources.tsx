@@ -1,6 +1,6 @@
-import { LinkCard } from "@/components/ui/link-card";
 import { Section } from "@/components/ui/section";
 import { formatRetrievedAt, type SourceLink } from "./record";
+import { SourceList } from "./SourceList";
 
 const hostOf = (url: string) => {
   try {
@@ -10,7 +10,7 @@ const hostOf = (url: string) => {
   }
 };
 
-/** "Kaynaklar ve veri kapsamı": retrieval date and one card per cited source. */
+/** "Kaynaklar ve veri kapsamı": retrieval date and every source of the record with its licence. */
 export function RecordSources({
   sources,
   retrievedAt,
@@ -26,17 +26,16 @@ export function RecordSources({
       title="Kaynaklar ve veri kapsamı"
       description={
         date
-          ? `Bilimsel veri ${date} tarihinde alındı. Türkçe anlatım editöryeldir; sayısal verinin kaynakları aşağıda.`
-          : "Bu kayıt çevrimdışı katalog kopyasından gösteriliyor. Türkçe anlatım editöryeldir; sayısal verinin kaynakları aşağıda."
+          ? `Bilimsel veri ${date} tarihinde alındı. Türkçe anlatım editöryeldir; sayısal verinin kaynakları ve lisansları aşağıda.`
+          : "Bu kayıt çevrimdışı katalog kopyasından gösteriliyor. Türkçe anlatım editöryeldir; sayısal verinin kaynakları ve lisansları aşağıda."
       }
     >
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {sources.map((source) => (
-          <li key={source.url}>
-            <LinkCard href={source.url} title={source.name} meta={hostOf(source.url)} />
-          </li>
-        ))}
-      </ul>
+      <SourceList
+        sources={sources.map((source) => ({
+          ...source,
+          detail: source.url ? hostOf(source.url) : "Alıntılandı; bağlantısı alıntının yanında",
+        }))}
+      />
     </Section>
   );
 }

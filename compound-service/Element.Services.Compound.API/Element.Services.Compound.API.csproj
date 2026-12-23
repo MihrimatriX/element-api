@@ -26,7 +26,6 @@
   <ItemGroup>
     <Content Include="..\Element.Services.Compound.Infrastructure\Data\compounds.json" Link="Data\compounds.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Element.Services.Compound.Infrastructure\Data\compound-properties.json" Link="Data\compound-properties.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Element.Services.Compound.Infrastructure\Data\scientific-compounds.json" Link="Data\scientific-compounds.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

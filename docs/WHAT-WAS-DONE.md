@@ -1,6 +1,52 @@
-# Ne yapıldı? — Ayrıntılı anlatım
+# Ne yapıldı?
 
-Bu dosya, kök `README.md` hızlı başlangıcını bozmadan iş paketlerini tarihli olarak Türkçe anlatır; en yenisi üstte. Güncel agent özeti: [`docs/memory-bank/`](./memory-bank/). Sistemin bugünkü hâli, dosya dosya: [`docs/kilavuz/`](./kilavuz/README.md).
+İş paketleri, en yenisi üstte. Her madde o günü anlatır; sistemin bugünkü hâli [kılavuzdadır](./kilavuz/README.md). API'yi kullananı etkileyen değişikliklerin ayrıntısı: [API-CHANGELOG.md](./API-CHANGELOG.md).
+
+## 23 Aralık 2026 — bilim API'si tek sahipte, her serviste mühendislik turu
+
+- `/api/v2` catalog ve compound'dan science-service'e taşındı ([ADR 0010](./adr/0010-science-service-owns-v2.md)). Arama, karşılaştırma, sınıflar, özellik sıralaması, mol kütlesi, denklem denkleştirme ve CSV eklendi.
+- Element verisindeki boşluklar açık lisanslı kaynaklarla dolduruldu, yanlış değerler düzeltildi.
+- Her servis DDD, TDD, SOLID ve ACID ölçüsüyle gözden geçirildi ([ADR 0011](./adr/0011-engineering-standard.md)): kurallar tek yerde, veritabanı kısıtları kuralları tekrarlıyor, mimari testler katmanları koruyor.
+- Belgeler koda göre yeniden yazıldı.
+- Yanıtı okumayan ya da çok yavaş okuyan istemciler Caddy, gateway ve science-service'i çökertebiliyordu. Üçüne de sınır kondu; ölçümler ve Caddy'de kalan sınır [PUBLIC-HOST.md](./PUBLIC-HOST.md) ile [bilim servisi sayfasında](./kilavuz/science.md). Caddy 2.9'dan 2.11'e geçti.
+- MassTransit 8.3.4'ten 8.5.5'e geçti: eski sürüm veritabanı kapalıyken durmadan yeniden deniyor ve saniyede yaklaşık bin günlük satırı yazıyordu.
+- Veritabanı konteyneri birkaç dakika kapalı kalırsa kargo ve katalog mesajları artık park edilmiyor. Önceden ödenmiş bir sipariş iptal ediliyor, silinen bir hesabın kargo kaydı kalıyordu. Kesintide v1 uçları 5 saniyede `503` ve `Retry-After` döner.
+
+- Ürünün ticari kullanılmayacağı kararlaştırıldı; [şartlar](./API-TERMS.md) ve site bunu yazar.
+- Üç yeni kılavuz: [kullanım](./kilavuz/kullanim.md), [mimari](./kilavuz/mimari.md), [teknoloji](./kilavuz/teknoloji.md). Örneklerin hepsi çalışan sistemde denendi.
+- Kesintide yanlış cevap veren yerler düzeltildi: cüzdan fiyatı soramayınca, kimlik servisi posta gönderemeyince ve gateway arkadaki servise ya da Redis'e ulaşamayınca `503`/`502`, okunur bir gövde ve `Retry-After` döner. Silinen hesaba gelen ödeme mesajı artık hata kuyruğuna düşmez.
+- Yerelde bütün portlar yalnız `127.0.0.1`'e bağlıdır; kimlik servisi de artık root kullanıcısıyla çalışmaz.
+- Sipariş servisi PostgreSQL ya da RabbitMQ kapanınca artık çıkmıyor; bekliyor ve dönünce kaldığı yerden sürüyor.
+- Kapanmayıp donan bir veritabanı ya da mesaj kuyruğu da fark ediliyor: sorgunun ve kalp atışının sınırı var. Önceden giriş 30 saniye bekletiyor, Java servislerinde bir iş parçacığı sonsuza kadar asılı kalabiliyordu.
+- v1'de olmayan adres, yanlış yöntem ve eksik oturum da açıklamalı bir gövdeyle yanıtlanıyor; önceden gövde boştu.
+- Denendi: her parça tek tek durduruldu ([tablo](./kilavuz/mimari.md#bir-parça-kapanırsa)), altı servis ikinci kopyasıyla çalışırken beş konteyner sipariş ortasında öldürüldü, yayın düzeni gerçek HTTPS ile açıldı.
+
+## 22 Aralık 2026 — anahtarsız bilim API'si
+
+- Sorgu kurucu (`/docs`), güncel OpenAPI belgesi ve atlası tek başına yayınlama adımları.
+- PubChem numarası düzeltmeleri; aynı maddenin iki yazımı laboratuvarda birlikte açılıyor.
+
+## 4 Aralık 2026 — park edilen mesajlar görünür
+
+- `GET /api/v1/status/messages`: bütün denemelerden sonra bekleyen mesaj varsa `503`.
+
+## 30 Kasım 2026 — piyasa, hesap ve oturum
+
+- Stok tek kaynaktan geliyor ([ADR 0004](./adr/0004-stock-single-source.md)); fiyatlar canlı akışla ve webhook'la duyuruluyor ([ADR 0005](./adr/0005-price-events-stream-and-webhooks.md)).
+- Hesap silme cüzdan, sipariş ve kargoya da ulaşıyor ([ADR 0006](./adr/0006-account-deletion-reaches-every-service.md)).
+- Gateway doğrulanan API anahtarını 30 saniye hatırlıyor, iptal hemen etkili ([ADR 0007](./adr/0007-api-key-cache-with-revoked-mark.md)).
+- Sipariş iptali ([ADR 0008](./adr/0008-order-cancellation-is-a-failed-order.md)) ve cüzdan hareket defteri.
+- Web oturumu httpOnly çerezlerde ([ADR 0009](./adr/0009-web-session-in-httponly-cookies.md)).
+- RabbitMQ 3.13'ten 4.4'e geçiş ([runbook](./runbooks/RABBITMQ-4.md)).
+
+## 28 Kasım 2026 — birleştirme kapısı GitHub Actions
+
+- Kapı Jenkins'ten GitHub Actions'a taşındı; işler değişen yollara göre çalışıyor ([CI-GITHUB.md](./CI-GITHUB.md)).
+
+## 14 Kasım 2026 — yayın hazırlığı
+
+- Tek komutla sunucu kurulumu (`server-up.sh`) ve yayındaki siteye salt okunur kontrol (`test-public.mjs`).
+- Tek hata biçimi (`application/problem+json`), servis başına veritabanı kullanıcısı, haftalık stok takviyesi, Spring Boot 4.
 
 ## 2 Ekim 2026 — Mineral arayüzü, okunabilirlik turu, sistem kılavuzu, testler
 
@@ -204,7 +250,7 @@ Veri → PostgreSQL (servis başına ayrı DB); Redis yalnız gateway kotası
 Atlas medyası → web’in statik /media/atlas (gateway üzerinden değil, SPA origin)
 ```
 
-Ayrıntı: [kilavuz/README.md](./kilavuz/README.md#mimari).
+Ayrıntı: [kilavuz/mimari.md](./kilavuz/mimari.md).
 
 Bilimsel keşif için tipik çağrılar:
 

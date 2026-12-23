@@ -1,20 +1,42 @@
 import type { CodeSample } from "../components/ui/code-block";
 
-/** Only list queries can be customized. Keep user input in parameter values,
- * even when it contains quotes, a URL, or another query string. */
+/**
+ * Path with its `{name}` parts and query filled in from `values`; empty values are left out.
+ * User input stays inside parameter values, even when it contains quotes, a URL or another
+ * query string. Four values are builder shorthand instead of API parameters: `direction` "-"
+ * turns `sort` around, and `range` names the property that `min` and `max` limit.
+ */
+export function requestPath(template: string, values: Readonly<Record<string, string>>): string {
+  const { direction = "", range, min = "", max = "", ...rest } = values;
+  const named = range ? { ...rest, [`${range}_min`]: min, [`${range}_max`]: max } : rest;
+  const params = new URLSearchParams();
+  let path = template;
+  for (const [name, value] of Object.entries(named)) {
+    const text = value.trim();
+    if (path.includes(`{${name}}`)) path = path.replace(`{${name}}`, encodeURIComponent(text));
+    else if (text) params.set(name, name === "sort" ? direction + text : text);
+  }
+  // Commas separate list values; leaving them bare keeps the copied URL readable.
+  const query = params.toString().replaceAll("%2C", ",");
+  return query ? `${path}?${query}` : path;
+}
+
+/** One page of a catalogue list. `filters` takes the other list parameters by name. */
 export function catalogQuery(
   resource: "elements" | "compounds",
   search: string,
   fields: string,
   pageSize: number,
   page: number,
+  filters: Readonly<Record<string, string>> = {},
 ): string {
-  const params = new URLSearchParams();
-  if (search.trim()) params.set("q", search.trim());
-  if (fields.trim()) params.set("fields", fields.trim());
-  params.set("pageSize", String(pageSize));
-  params.set("page", String(page));
-  return `/api/v2/${resource}?${params}`;
+  return requestPath(`/api/v2/${resource}`, {
+    q: search,
+    fields,
+    ...filters,
+    pageSize: String(pageSize),
+    page: String(page),
+  });
 }
 
 /** Playground display: 304 has no JSON body. */
@@ -38,9 +60,11 @@ export const API_KEY_ENV = "ELEMENTAPI_KEY";
 
 /**
  * curl, JavaScript and Python snippets for a GET request. `keyed` adds the
- * `X-API-Key` header, read from the environment instead of printing the key.
+ * `X-API-Key` header, read from the environment instead of printing the key. A
+ * `format=csv` URL is read as text.
  */
 export function requestSnippets(url: string, keyed = false): CodeSample[] {
+  const isCsv = /[?&]format=csv(&|$)/.test(url);
   const curl = keyed
     ? `curl -s "${url}" \\\n  -H "X-API-Key: $${API_KEY_ENV}"`
     : `curl -sS -i "${url}"`;
@@ -55,7 +79,7 @@ response = requests.get("${url}", timeout=10)
 if response.status_code == 429:
     print("Retry-After:", response.headers.get("Retry-After"))
 response.raise_for_status()
-print(response.json())`;
+print(${isCsv ? "response.text" : "response.json()"})`;
   return [
     { label: "curl", code: curl },
     {
@@ -65,7 +89,7 @@ if (response.status === 429) {
   console.warn("Retry-After", response.headers.get("Retry-After"));
 }
 if (!response.ok) throw new Error("HTTP " + response.status);
-console.log(await response.json());`,
+console.log(await response.${isCsv ? "text" : "json"}());`,
     },
     { label: "Python", code: python },
   ];

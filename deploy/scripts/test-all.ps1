@@ -51,7 +51,9 @@ try {
     Invoke-Checked npm @('--prefix', 'order-service', 'audit', '--omit=dev')
 
     if ($Integration) {
-        Invoke-Checked dotnet @('test', 'deploy/tests/Element.Services.IntegrationTests', '-c', $Configuration, '--no-build', '--filter', 'Category=Integration', '--verbosity', 'minimal')
+        foreach ($project in 'Element.Services.IntegrationTests', 'Element.Compound.Tests') {
+            Invoke-Checked dotnet @('test', "deploy/tests/$project", '-c', $Configuration, '--no-build', '--filter', 'Category=Integration', '--verbosity', 'minimal')
+        }
     }
     if ($Live) {
         & ./deploy/scripts/test-saga.ps1

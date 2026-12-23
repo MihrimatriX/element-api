@@ -42,7 +42,7 @@ public static class ElementDtoMapper
                 Summary = element.Summary,
                 Appearance = element.Appearance,
                 Uses = element.Uses,
-                Block = ElementDetailSeeder.ResolveBlock(element),
+                Block = element.ResolveBlock(),
                 Electronegativity = reference?.Electronegativity
             },
             Media = new ElementMediaInfo

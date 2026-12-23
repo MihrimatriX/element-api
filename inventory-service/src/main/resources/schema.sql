@@ -34,14 +34,21 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox (created_at) WHERE published_at IS NULL;
 
 -- Invariants the database enforces even if application code is wrong. Re-created each boot to stay
--- idempotent; NOT VALID checks every new write but skips scanning old rows, so a legacy row can never
--- turn startup into a restart loop. 0 <= reserved <= stock also means stock is never negative.
-ALTER TABLE stock_items DROP CONSTRAINT IF EXISTS stock_items_never_oversold;
-ALTER TABLE stock_items ADD CONSTRAINT stock_items_never_oversold
-  CHECK (reserved_grams >= 0 AND reserved_grams <= stock_grams) NOT VALID;
-ALTER TABLE stock_reservations DROP CONSTRAINT IF EXISTS stock_reservations_valid;
-ALTER TABLE stock_reservations ADD CONSTRAINT stock_reservations_valid
-  CHECK (quantity >= 0 AND status IN ('Reserved', 'Released', 'Fulfilled', 'Sold')) NOT VALID;
+-- idempotent, each in ONE statement: with DROP and ADD apart, another instance could write a forbidden row in
+-- between. NOT VALID checks every new write but skips scanning old rows, so a legacy row can never turn startup
+-- into a restart loop. 0 <= reserved <= stock also means stock is never negative.
+ALTER TABLE stock_items
+  DROP CONSTRAINT IF EXISTS stock_items_never_oversold,
+  ADD CONSTRAINT stock_items_never_oversold
+    CHECK (reserved_grams >= 0 AND reserved_grams <= stock_grams) NOT VALID;
+ALTER TABLE stock_reservations
+  DROP CONSTRAINT IF EXISTS stock_reservations_valid,
+  ADD CONSTRAINT stock_reservations_valid
+    CHECK (quantity >= 0 AND status IN ('Reserved', 'Released', 'Fulfilled', 'Sold')) NOT VALID,
+  -- Only the tombstone of a release that came before its order holds nothing. There is no foreign key to
+  -- stock_items for the same reason: such a row can name a symbol that has no shelf yet, or '?' for none.
+  DROP CONSTRAINT IF EXISTS stock_reservations_hold_grams,
+  ADD CONSTRAINT stock_reservations_hold_grams CHECK (status = 'Released' OR quantity > 0) NOT VALID;
 
 -- Retention: published events and dedupe marks only matter while a redelivery is possible. Runs each boot.
 DELETE FROM outbox WHERE published_at < NOW() - INTERVAL '7 days';

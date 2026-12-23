@@ -76,12 +76,13 @@ Optional compose smoke: set job env `RUN_COMPOSE_SMOKE=1` and Docker available o
 |-------------|--------|
 | `order-service/**` | `npm ci` + `npm run check` + `npm test` |
 | `web-app/**` | lint + unit test + Playwright `test:e2e` |
-| `science-service/**` | .NET unit suite + Playwright `test:e2e` (the atlas specs read its API) |
+| `science-service/**` | .NET unit suite + Playwright `test:e2e` (the atlas specs read its API); `science-service/Data/**` also runs the web stage |
+| `web-app/public/openapi.json` | also the .NET unit suite (science-service serves this contract) |
 | `*-service/**` (.NET) / `shared-lib/**` / `deploy/tests/**` | `deploy/scripts/test-unit.ps1` |
 | `gateway-service/**` | same .NET unit suite (includes RateLimit / API key tests) |
 | `wallet-service/**` | `mvn test` |
 | `inventory-service/**` | `mvn test` |
-| `docker/**`, compose, Caddy, deploy scripts | optional compose `/health` smoke if `RUN_COMPOSE_SMOKE=1` |
+| `docker/**`, compose, Caddy, deploy scripts | optional compose smoke if `RUN_COMPOSE_SMOKE=1`: gateway `/health*` and `/api/v2/elements/fe` |
 | `docs/**`, `TODO.md`, most `*.md` only | skip heavy builds (docs-only stage) |
 | `Jenkinsfile`, `docs/CI-JENKINS.md` | light re-run of order + web |
 
@@ -121,4 +122,4 @@ Three suites live under `web-app/`, each with its own config. Jenkins runs only 
 | `e2e-auth/` | `npm run test:e2e:auth` (`playwright.auth.config.ts`) | register, login, logout against an in-browser identity mock; desktop and mobile | nothing running: it starts Vite on :5174 (accounts on) | `test-all.ps1 -Browser` |
 | `e2e-live/` | `npm run test:e2e:live` (`playwright.live.config.ts`) | one commerce journey: register, welcome grant, buy, saga to "Teslim", sell back | the full Docker stack (`WEB_BASE`, default http://localhost:6241) | `test-all.ps1 -Live` |
 
-The nightly job runs `test-all.ps1 -Integration` without `-Browser` or `-Live`, so `e2e-auth` and `e2e-live` run only when someone passes those switches.
+The nightly job runs `test-all.ps1 -Integration` (both .NET integration projects) without `-Browser` or `-Live`, so `e2e-auth` and `e2e-live` run only when someone passes those switches.

@@ -21,7 +21,7 @@ Kökteki compose dosyaları:
 | Dosya | Ne |
 |-------|----|
 | `docker-compose.yml` | Tam platform (web + tüm servisler + Postgres/Redis/Rabbit) |
-| `docker-compose.science.yml` | Tek science imajı `:5080` |
+| `docker-compose.science.yml` | Bağımsız atlas: yalnız science-service, `:5080` |
 | `docker-compose.public.yml` | Caddy overlay; host portlarını kapatır |
 
 ## İlk kurulum (yerel)
@@ -49,13 +49,14 @@ docker compose --env-file docker/.env up -d --build
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | Süper kullanıcı: ilk kurulum, yedek ve elle bakım. Servisler bununla bağlanmaz |
 | `DB_PASSWORD_<SERVİS>` | Her servisin kendi veritabanı rolünün şifresi (`IDENTITY`, `CATALOG`, `COMPOUND`, `ORDER`, `WALLET`, `INVENTORY`, `SHIPMENT`). Yerelde yazmana gerek yok, compose geliştirme varsayılanı verir; public env'de yedisi de zorunlu |
 | `POSTGRES_HOST_PORT` | Host’taki Postgres portu (5432 doluysa `5434`) |
-| `JWT_SECRET` | Identity token imzası |
-| `INTERNAL_API_KEY` | Gateway ile identity arasındaki iç uçlar; notification webhook listesi |
-| `PUBLIC_WEB_ORIGIN` | CORS / e-posta linkleri |
+| `JWT_SECRET` | identity oturum token'ını bununla imzalar, gateway aynı değerle doğrular; en az 32 karakter |
+| `INTERNAL_API_KEY` | Servislerin birbirini tanıdığı iç anahtar (identity, order, wallet, shipment, notification, gateway) |
+| `TRUSTED_PROXY_CIDRS` | Gateway'in `X-Forwarded-For` başlığına güvendiği ağlar. Boşsa bütün özel ağlara güvenir; hatalı yazılmış bir değer gateway'i açılışta durdurur |
+| `PUBLIC_WEB_ORIGIN` | Sitenin adresi: CORS, çerezli isteklerde izin verilen köken, e-posta bağlantıları; `https` ise çerezler `Secure` olur |
 | `VITE_API_BASE_URL` | Web imajına derleme anında gömülen API kökü |
 | `VITE_PUBLIC_SITE_URL` | Canonical / OG / sitemap |
 | `VITE_CAPTCHA_SITE_KEY` | Turnstile site key (derlemede gömülür); secret için `CAPTCHA_SECRET_KEY` |
-| `PUBLIC_API_BASE` | Catalog HATEOAS / swagger link kökü |
+| `PUBLIC_API_BASE` | catalog ve compound yanıtlarındaki bağlantıların kökü (gateway adresi, `/api/v1` olmadan) |
 | `RABBITMQ_DEFAULT_USER` / `_PASS` | Broker |
 | `SMTP_*` | Boşsa şifre kurtarma kapalı (bilinçli) |
 | `CAPTCHA_SECRET_KEY` | Boşsa captcha kapalı; doluysa register/login’de zorunlu |
@@ -77,7 +78,7 @@ Ortam dosyasında dikkat edilecekler:
 - `CADDY_SITE`, `CADDY_HTTP_PORT` / HTTPS
 - `VITE_API_BASE_URL=/api/v1` (aynı origin)
 - `ELEMENT_ENV`, `ASPNETCORE_ENVIRONMENT`, `NODE_ENV`
-- `TRUSTED_PROXY_CIDRS` (public örneklerde Docker RFC1918; gateway ClientIp)
+- `TRUSTED_PROXY_CIDRS` (örneklerde Docker'ın özel ağları; gateway gerçek istemci adresini bununla bulur)
 - Gerçek sırları `replace-with-...` yerlerine koy (`openssl rand -hex 32`); örnekleri commit’le, gerçek `.env.public.*` dosyalarını commit’leme
 - `SMTP_*` boşsa e-postasız beta (kurtarma kapalı)
 - `CAPTCHA_SECRET_KEY` / `VITE_CAPTCHA_SITE_KEY` boşsa captcha kapalı; prod’da Turnstile için doldur ve web’i yeniden derle ([PUBLIC-HOST.md](../docs/PUBLIC-HOST.md))
@@ -98,17 +99,18 @@ Gerçek domain ve 80/443 ile sunucuda çalıştırmak için `present-public.ps1 
 | 5006 | notification |
 | 5007 | compound |
 | 5008 | inventory (Java) |
+| 5009 | science (`/api/v2`) |
 | 5432* | Postgres (`POSTGRES_HOST_PORT`) |
 | 6380 | Redis (konteyner içi 6379) |
 | 5672 / 15672 | RabbitMQ / yönetim |
 
 \* Host’ta çakışma varsa `.env` içinde portu değiştir.
 
-Bağımsız atlas 5080 portunu kullanır (science compose; bu tablodaki DB ve broker onda yok).
+Bütün portlar yalnız `127.0.0.1` üzerinde açılır. Bağımsız atlas 5080 portunu kullanır; bu tablodaki veritabanı ve broker onda yoktur.
 
 ## Init / DB
 
-Postgres boş bir volume ile ilk kez açıldığında `init-scripts/init.sh` veritabanlarını oluşturur (`element_identity_db`, `element_market_db`, `element_order_db`, `element_wallet_db`, `element_inventory_db`, `element_shipment_db`, `element_compound_db`, …). Her veritabanının sahibi o servisin kendi rolüdür (`element_identity`, `element_catalog`, …) ve başka hiçbir servis rolü ona bağlanamaz. Servisler kendi migrasyonlarını kendi rolleriyle uygular. Yalıtımı sınamak için: `node deploy/scripts/test-db-roles.mjs`.
+Postgres boş bir volume ile ilk kez açıldığında `init-scripts/init.sh` veritabanlarını oluşturur (`element_identity_db`, `element_market_db`, `element_order_db`, `element_wallet_db`, `element_inventory_db`, `element_shipment_db`, `element_compound_db`). science, notification ve gateway veritabanı kullanmaz. Her veritabanının sahibi o servisin kendi rolüdür (`element_identity`, `element_catalog`, …) ve başka hiçbir servis rolü ona bağlanamaz. Servisler kendi migration'larını kendi rolleriyle uygular. Postgres'in 100 bağlantısının servislere nasıl bölündüğü `docker-compose.yml` içinde `postgres` servisinin üstünde yazar. Yalıtımı sınamak için: `node deploy/scripts/test-db-roles.mjs`.
 
 `down` komutunu `-v` olmadan çalıştırırsan volume silinmez ve veriler kalır. Sıfırdan başlamak için: `docker compose --env-file docker/.env down -v`.
 

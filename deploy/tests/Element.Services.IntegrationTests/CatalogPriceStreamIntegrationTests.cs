@@ -22,7 +22,6 @@ public class CatalogPriceStreamIntegrationTests : IClassFixture<IntegrationTestC
 {
     private const string StreamPath = "/api/v1/market/stream";
     private const int ElementCount = 118;
-    private const decimal DefaultSpreadPct = 0.008m;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     private readonly IntegrationTestContainers _containers;
@@ -82,7 +81,7 @@ public class CatalogPriceStreamIntegrationTests : IClassFixture<IntegrationTestC
         using var frame = JsonDocument.Parse(priceEvent.Data);
         var quote = Assert.Single(frame.RootElement.GetProperty("prices").EnumerateArray().ToList());
         var committed = await ScalarAsync<decimal>("""SELECT "PricePerGram" FROM "ChemicalElements" WHERE "Symbol" = 'Pd'""");
-        var (bid, ask) = MarketMaker.Quotes(committed, DefaultSpreadPct);
+        var (bid, ask) = MarketMaker.Quotes(committed, Spread.Default);
 
         Assert.Equal("Pd", quote.GetProperty("symbol").GetString());
         Assert.Equal(committed, quote.GetProperty("last").GetDecimal());

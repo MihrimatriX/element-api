@@ -7,7 +7,7 @@
 # kalkmaz (bilinçli). Ayrıntı: deploy/README.md → "Reboot".
 #
 # Layout: infrastructure (postgres, redis, rabbitmq) -> .NET services (identity, catalog, compound,
-# shipment, notification, gateway) + Node order-service + Java wallet/inventory -> web-app.
+# science, shipment, notification, gateway) + Node order-service + Java wallet/inventory -> web-app.
 # Every API service listens on 8080 inside its container (web-app on 80); the host port is the
 # left side of `ports` (bound to 127.0.0.1 except gateway and web-app).
 # docker-compose.public.yml overlays this file for the public (Caddy) stack.
@@ -33,10 +33,18 @@ x-app: &app
   init: true
   mem_limit: ${APP_MEM_LIMIT:-512m}
   cpus: ${APP_CPUS:-1.0}
+  # On the stop signal a service finishes what it holds (two seconds when idle, at most ten); then Docker kills it.
+  stop_grace_period: 15s
 
 services:
   # --- Infrastructure -------------------------------------------------------------------------
-  # One Postgres for all services; docker/init-scripts/init.sql creates the per-service databases.
+  # One Postgres for all services; docker/init-scripts/init.sh creates the per-service databases.
+  # Its 100 connections (97 for services) are shared out: catalog 30 (Program.cs), identity 20, shipment 10,
+  # compound 5, and the library default of 10 for order, wallet and inventory. A second replica needs its own share.
+  # Timeout=5 in the .NET connection strings: a caller learns after five seconds, not fifteen, that Postgres is away.
+  # Command Timeout=4: when it freezes on an open connection, a caller learns within ten seconds (default 30).
+  # Cancellation Timeout=-1: such a Postgres will not confirm that it stops either. Catalog and compound limit their reads in code, for their own
+  # callers only, because their background work may take longer.
   postgres:
     <<: *base
     build:
@@ -76,6 +84,9 @@ services:
   redis:
     <<: *base
     image: redis:7-alpine
+    # Append-only file: the marks of signed-out sessions and revoked keys survive a crash (at most the last second
+    # is lost). With snapshots alone a crash made the gateway accept a signed-out session again.
+    command: ["redis-server", "--appendonly", "yes"]
     container_name: element-redis
     ports:
       - "127.0.0.1:6380:6379"
@@ -133,7 +144,7 @@ services:
       - identity_keys:/app/keys
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_identity_db;Username=element_identity;Password=${DB_PASSWORD_IDENTITY:-dev-identity-db-pass}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_identity_db;Timeout=5;Command Timeout=4;Cancellation Timeout=-1;Maximum Pool Size=20;Username=element_identity;Password=${DB_PASSWORD_IDENTITY:-dev-identity-db-pass}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-element-internal-dev-key}
       PUBLIC_WEB_ORIGIN: ${PUBLIC_WEB_ORIGIN:-http://localhost:${WEB_HOST_PORT:-6241}}
       DataProtection__KeyPath: /app/keys
@@ -159,7 +170,8 @@ services:
       # Started, not healthy: identity must come up even while the broker is still booting or down.
       rabbitmq:
         condition: service_started
-      # Same for Redis: without it a revoked key is refused up to 30 seconds late, nothing else changes.
+      # Same for Redis: without it a revoked key is refused up to 30 seconds late, and the gateway
+      # accepts the access token of an ended session until Redis is back, 15 minutes at the most.
       redis:
         condition: service_started
     healthcheck:
@@ -180,7 +192,7 @@ services:
       - "127.0.0.1:5002:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_market_db;Username=element_catalog;Password=${DB_PASSWORD_CATALOG:-dev-catalog-db-pass}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_market_db;Timeout=5;Username=element_catalog;Password=${DB_PASSWORD_CATALOG:-dev-catalog-db-pass}
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Port: "5672"
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:-guest}
@@ -212,7 +224,7 @@ services:
       - "127.0.0.1:5007:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_compound_db;Username=element_compound;Password=${DB_PASSWORD_COMPOUND:-dev-compound-db-pass}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_compound_db;Timeout=5;Maximum Pool Size=5;Username=element_compound;Password=${DB_PASSWORD_COMPOUND:-dev-compound-db-pass}
       PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://localhost:5000}
     depends_on:
       postgres:
@@ -223,6 +235,28 @@ services:
       timeout: 5s
       retries: 8
       start_period: 40s
+
+  # Public scientific API (/api/v2). Its data is two JSON files in the image: no database, no broker, no secrets.
+  # The same image with the web app inside runs on its own from docker-compose.science.yml.
+  science-service:
+    <<: *app
+    image: element-science-service
+    build:
+      context: .
+      dockerfile: science-service/Dockerfile
+      target: api
+    container_name: element-science-service
+    ports:
+      - "127.0.0.1:5009:8080"
+    environment:
+      # Off: the gateway limits each client, and here every request comes from the gateway's one address.
+      Api__RequestsPerMinute: "0"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   order-service:
     <<: *app
@@ -238,6 +272,8 @@ services:
       PORT: "8080"
       LOG_LEVEL: info
       DATABASE_URL: postgres://element_order:${DB_PASSWORD_ORDER:-dev-order-db-pass}@postgres:5432/element_order_db
+      # The highest total of one order in KREDI; order-service refuses above it, wallet-service checks it again.
+      CREDIT_LIMIT: ${CREDIT_LIMIT:-50000}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
       RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-guest}
@@ -295,6 +331,7 @@ services:
       COMPOUND_SERVICE_URL: http://compound-service:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-element-internal-dev-key}
       WALLET_WELCOME_GRANT: ${WALLET_WELCOME_GRANT:-10000}
+      CREDIT_LIMIT: ${CREDIT_LIMIT:-50000}
     depends_on:
       postgres:
         condition: service_healthy
@@ -352,7 +389,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_shipment_db;Username=element_shipment;Password=${DB_PASSWORD_SHIPMENT:-dev-shipment-db-pass}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=element_shipment_db;Timeout=5;Command Timeout=4;Cancellation Timeout=-1;Maximum Pool Size=10;Username=element_shipment;Password=${DB_PASSWORD_SHIPMENT:-dev-shipment-db-pass}
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Port: "5672"
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:-guest}
@@ -413,7 +450,7 @@ services:
       dockerfile: gateway-service/Dockerfile
     container_name: element-gateway-service
     ports:
-      - "5000:8080"
+      - "127.0.0.1:5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       RedisConnection: redis:6379
@@ -427,6 +464,7 @@ services:
       ReverseProxy__Clusters__identity-cluster__Destinations__destination1__Address: http://identity-service:8080
       ReverseProxy__Clusters__element-cluster__Destinations__destination1__Address: http://catalog-service:8080
       ReverseProxy__Clusters__compound-cluster__Destinations__destination1__Address: http://compound-service:8080
+      ReverseProxy__Clusters__science-cluster__Destinations__destination1__Address: http://science-service:8080
       ReverseProxy__Clusters__order-cluster__Destinations__destination1__Address: http://order-service:8080
       ReverseProxy__Clusters__wallet-cluster__Destinations__destination1__Address: http://wallet-service:8080
       ReverseProxy__Clusters__inventory-cluster__Destinations__destination1__Address: http://inventory-service:8080
@@ -446,6 +484,8 @@ services:
       catalog-service:
         condition: service_started
       compound-service:
+        condition: service_started
+      science-service:
         condition: service_started
       order-service:
         condition: service_started
@@ -480,7 +520,7 @@ services:
       PUBLIC_SITE_URL: ${VITE_PUBLIC_SITE_URL:-http://localhost:${WEB_HOST_PORT:-6241}}
     container_name: element-web-app
     ports:
-      - "${WEB_HOST_PORT:-6241}:80"
+      - "127.0.0.1:${WEB_HOST_PORT:-6241}:80"
     depends_on:
       gateway-service:
         condition: service_started

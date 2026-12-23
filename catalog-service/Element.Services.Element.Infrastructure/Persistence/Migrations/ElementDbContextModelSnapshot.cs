@@ -3737,7 +3737,7 @@ namespace Element.Services.Element.Infrastructure.Persistence.Migrations
                     b.ToTable("PriceHistories");
                 });
 
-            modelBuilder.Entity("Element.Services.Element.Core.Entities.StockReservation", b =>
+            modelBuilder.Entity("Element.Services.Element.Core.Entities.TradeMarker", b =>
                 {
                     b.Property<Guid>("OrderId")
                         .ValueGeneratedOnAdd()

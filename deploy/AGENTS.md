@@ -28,5 +28,5 @@ dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=In
 
 - `ConfigureRabbitMqHost` for RabbitMQ
 - `ApplyDatabaseAsync<TContext>` for EF migrate
-- MassTransit 8.3.4 on .NET services
+- MassTransit 8.5.5 on .NET services
 - Integration tests: `[Trait("Category", "Integration")]`, `OrderNodeTestHost` needs `order-service` built

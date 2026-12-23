@@ -2,11 +2,17 @@ using System.Data;
 using System.Reflection;
 using Element.Services.Element.API;
 using Element.Services.Element.API.Streaming;
+using Element.Services.Element.Core.Application;
+using Element.Services.Element.Core.Application.Ports;
+using Element.Services.Element.Core.Domain;
+using Element.Services.Element.Infrastructure;
 using Element.Services.Element.Infrastructure.Inventory;
+using Element.Services.Element.Infrastructure.Messaging;
 using Element.Services.Element.Infrastructure.Messaging.Consumers;
 using Element.Services.Element.Infrastructure.Persistence;
 using Element.Services.Element.Infrastructure.Services;
 using Element.Shared.Extensions;
+using Element.Shared.Messaging;
 using Element.Shared.Middleware;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -14,33 +20,38 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.OpenApi.Models;
 using Serilog;
 
-// Catalogue service: element reference data (v1 + scientific v2), simulated KREDI prices,
-// categories and statistics. Stock is owned by inventory-service; this service shows a copy of it.
+// Catalogue service: element reference data (v1), simulated KREDI prices, categories and statistics.
+// Stock is owned by inventory-service; this service shows a copy of it. The scientific records (v2) belong
+// to science-service.
 
 const int MessageRetryCount = 3;
 var messageRetryInterval = TimeSpan.FromSeconds(5);
 var outboxQueryDelay = TimeSpan.FromSeconds(1);
 var inventoryTimeout = TimeSpan.FromSeconds(10);
 
+// One Postgres server with 100 connections serves the whole platform, and Npgsql's own limit is 100 per service: a
+// crowd on the public ticker took all of them and was answered with 500s, and no other service could connect. With
+// this limit a request waits a moment for a free connection. A "Maximum Pool Size" in the connection string wins.
+const int MaxDatabaseConnections = 30;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddConsoleLogging("Element.Service");
 
 builder.Services.AddDbContext<ElementDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
+    // The last value of a repeated key counts, so the configured string comes after the default.
+    options.UseNpgsql($"Maximum Pool Size={MaxDatabaseConnections};{builder.Configuration.GetConnectionString("DefaultConnection")}")
         .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
-// ponytail: in-process only (no Redis): a 5 s catalogue snapshot + market board shared by all anonymous readers
-// (see EfElementRepository.SnapshotTtl). Per replica; move to a distributed cache only if replicas multiply.
-builder.Services.AddMemoryCache();
+builder.Services.AddCatalogue();
 
-builder.Services.Configure<MarketOptions>(builder.Configuration.GetSection(MarketOptions.SectionName));
-builder.Services.AddScoped<EfElementRepository>();
+// Settings are read here, so a value that makes no sense stops the start instead of reaching a customer.
+var market = builder.Configuration.GetSection(MarketOptions.SectionName).Get<MarketOptions>() ?? new MarketOptions();
+builder.Services.AddSingleton(typeof(Spread), Spread.FromSetting(market.SpreadPct));
 
 // Live price stream (GET /api/v1/market/stream): the hub holds the open connections of this replica.
-var streamMaxConnections = builder.Configuration.GetValue(
-    $"{MarketOptions.SectionName}:{nameof(MarketOptions.StreamMaxConnections)}", new MarketOptions().StreamMaxConnections);
-builder.Services.AddSingleton(new PriceStreamHub(Math.Max(1, streamMaxConnections)));
+builder.Services.AddSingleton(new PriceStreamHub(Math.Max(1, market.StreamMaxConnections)));
+builder.Services.AddSingleton<StreamedPrices>();
 
 builder.Services.AddMassTransit(bus =>
 {
@@ -68,12 +79,19 @@ builder.Services.AddMassTransit(bus =>
     // Inbox on every consumer endpoint: a redelivered message id is skipped, and each delivery runs in one
     // transaction that MassTransit commits after the consumer returns (state + inbox + outbox together).
     bus.AddConfigureEndpointsCallback((context, _, endpoint) =>
-        endpoint.UseEntityFrameworkOutbox<ElementDbContext>(context));
+    {
+        endpoint.KeepMessagesDuringDatabaseOutage();
+        endpoint.UseEntityFrameworkOutbox<ElementDbContext>(context);
+    });
 
     bus.UsingRabbitMq((context, rabbit) =>
     {
         rabbit.ConfigureRabbitMqHost(builder.Configuration);
-        rabbit.UseMessageRetry(retry => retry.Interval(MessageRetryCount, messageRetryInterval));
+        rabbit.UseMessageRetry(retry =>
+        {
+            retry.Interval(MessageRetryCount, messageRetryInterval);
+            retry.Ignore<ArgumentException>(); // a trade or a level that cannot exist now cannot in five seconds either
+        });
 
         // A fan-out queue per process: every replica streams every price change, and nothing piles up for a
         // replica that is gone. Exclusive, because RabbitMQ 4.3 and later refuse a queue that is neither
@@ -104,11 +122,12 @@ builder.Services.AddHostedService<ElementDetailSeeder>();
 var inventoryBaseUrl = builder.Configuration["Inventory:BaseUrl"];
 if (!string.IsNullOrWhiteSpace(inventoryBaseUrl))
 {
-    builder.Services.AddHttpClient<InventoryStockClient>(client =>
+    builder.Services.AddHttpClient<IInventoryShelf, InventoryStockClient>(client =>
     {
         client.BaseAddress = new Uri(inventoryBaseUrl.TrimEnd('/') + "/");
         client.Timeout = inventoryTimeout;
     });
+    builder.Services.AddScoped<CopyStockShelf>();
     builder.Services.AddHostedService<StockShelfSync>();
 }
 
@@ -157,6 +176,8 @@ app.MapStandardOpsEndpoints("Element.Catalog", new Dictionary<string, string>
 
 try
 {
+    // Read once before the first request: a missing or empty reference file must stop the start.
+    _ = ElementPropertyCatalog.Reference;
     await app.ApplyDatabaseAsync<ElementDbContext>("element_market_db");
     Log.Information("Starting Element Service API...");
     app.Run();

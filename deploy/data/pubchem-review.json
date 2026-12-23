@@ -1,0 +1,428 @@
+{
+  "b2o3": {
+    "same": [
+      "Boron oxide (B2O3)"
+    ]
+  },
+  "nacl": {
+    "other": [
+      "product-by-process definition polyazodyestuff obtained by coupling..."
+    ]
+  },
+  "al2o3": {
+    "same": [
+      "α-ALUMINA (ALUNDUM)"
+    ],
+    "other": [
+      "Aluminium oxynitride"
+    ]
+  },
+  "sio2": {
+    "same": [
+      "Silica (silicon dioxide containing crystalline and amorphous)",
+      "Crystalline silica (cristabolite)",
+      "Amorphous silica (vitreous)",
+      "Amorphous silica (silica gel, precipitated silica)"
+    ]
+  },
+  "koh": {
+    "same": [
+      "POTASSIUM HYDROXIDE, [DRY SOLID, FLAKE, BEAD, OR GRANULAR]"
+    ]
+  },
+  "caco3": {
+    "other": [
+      "Cadmium carbonate"
+    ]
+  },
+  "tio2": {
+    "same": [
+      "titanium dioxide; [in powder form containing 1 % or more of particles with...",
+      "Titanium dioxide (nanoparticle)",
+      "Titanium dioxide (excluding nanoparticle)",
+      "TITANIUM DIOXIDE (NANOFORM) P25"
+    ]
+  },
+  "v2o5": {
+    "same": [
+      "VANADIUM, RESPIRABLE DUST & FUME (as V₂O₅)",
+      "Vanadium fume"
+    ],
+    "other": [
+      "Vanadium oxide"
+    ]
+  },
+  "fe2o3": {
+    "same": [
+      "Iron oxide dust and fume (as Fe)",
+      "Diiron trioxide"
+    ],
+    "unused_values": {
+      "Iron 2664 °F": "labelled as the metal"
+    }
+  },
+  "fe3o4": {
+    "same": [
+      "Iron oxide (Fe3O4)",
+      "Triiron tetraoxide"
+    ]
+  },
+  "cocl2": {
+    "same": [
+      "Cobalt(II) dichloride"
+    ],
+    "unused_values": {
+      "187 °F (USCG, 1999)": "value of the hexahydrate, unlike the other sources",
+      "1.924 at 68 °F (USCG, 1999) - Denser than water; will sink": "value of the hexahydrate, unlike the other sources"
+    }
+  },
+  "cu2o": {
+    "same": [
+      "dicopper oxide; copper (I) oxide",
+      "Copper (I) oxide (Cu2O)"
+    ]
+  },
+  "as2o3": {
+    "same": [
+      "Diarsenic trioxide; arsenous acid",
+      "Diarsenic trioxide (arsenous acid)"
+    ]
+  },
+  "agno3": {
+    "same": [
+      "Nitric acid silver(I)"
+    ],
+    "unused_values": {
+      "5.35": "three other sources give 4.35"
+    }
+  },
+  "cds": {
+    "same": [
+      "C.I. Pigment Yellow 37"
+    ]
+  },
+  "pbo": {
+    "same": [
+      "Lead(II) oxide red",
+      "Lead(II) oxide [Litharge]",
+      "Lead monoxide; Litharge",
+      "LITHARGE",
+      "Lead oxide"
+    ],
+    "other": [
+      "Lead tetroxide"
+    ]
+  },
+  "bi2o3": {
+    "same": [
+      "Bismuth oxide (Bi2O3)",
+      "Bismuth (III) oxide"
+    ]
+  },
+  "ch4": {
+    "other": [
+      "Activated charcoal"
+    ]
+  },
+  "co": {
+    "other": [
+      "EC:685-227-9"
+    ],
+    "unused_values": {
+      "-56.5 °C": "melting point of carbon dioxide; six other sources give about -205 °C"
+    }
+  },
+  "h2s": {
+    "same": [
+      "hydrogen sulphide, hydrogen sulfide"
+    ]
+  },
+  "hno3": {
+    "same": [
+      "nitric acid ...% [C > 70 %]",
+      "nitric acid …% [C ≤ 70 %]"
+    ]
+  },
+  "h3po4": {
+    "same": [
+      "phosphoric acid ... %, orthophosphoric acid ... %"
+    ],
+    "other": [
+      "Phosphate"
+    ]
+  },
+  "h2co3": {
+    "other": [
+      "Hydrogen carbonate"
+    ]
+  },
+  "hcn": {
+    "same": [
+      "HYDROGEN CYANIDE, ANHYDROUS, STABILIZED (ABSORBED)"
+    ],
+    "other": [
+      "Hydrogen isocyanide"
+    ]
+  },
+  "h3bo3": {
+    "same": [
+      "Boric acid (crude natural)"
+    ]
+  },
+  "na2co3": {
+    "other": [
+      "EC:809-924-6"
+    ],
+    "unused_values": {
+      "Hexagonal crystals; density: 4.7 g/cu cm; Mohs hardness 4 /Trona/": "another mineral"
+    }
+  },
+  "naclo": {
+    "same": [
+      "sodium hypochlorite, solution ... % Cl active",
+      "Sodium hypochlorite (effective chlorine concentration: 6-15 %)",
+      "Sodium hypochlorite (aqueous solution)"
+    ],
+    "unused_values": {
+      "18 °C": "melting point of the pentahydrate (HSDB labels the same value so)"
+    }
+  },
+  "kmno4": {
+    "same": [
+      "Potassium permanganate(VII)"
+    ]
+  },
+  "cuo": {
+    "same": [
+      "Copper fume (as Cu)"
+    ]
+  },
+  "sic": {
+    "same": [
+      "silicon carbide fibres (with diameter < 3 μm, length > 5 μm and as­pect...",
+      "Silicon carbide whisker",
+      "Silicon carbide (fibrous)",
+      "Silicon carbide (non-fibrous)",
+      "SILICON CARBIDE (non-fibrous)"
+    ]
+  },
+  "ch3cl": {
+    "same": [
+      "Chloromethane, (alias Methyl chloride)"
+    ]
+  },
+  "c2h6": {
+    "other": [
+      "Humulene epoxide I"
+    ]
+  },
+  "c4h10": {
+    "other": [
+      "butane (containing ≥ 0,1 % butadiene (203-450-8))"
+    ]
+  },
+  "c3h8o": {
+    "other": [
+      "reaction mass of:...",
+      "Aluminium isopropoxide"
+    ]
+  },
+  "acetic": {
+    "other": [
+      "Basic lead acetate"
+    ]
+  },
+  "hcho": {
+    "other": [
+      "FORMALIN (as FORMALDEHYDE)"
+    ]
+  },
+  "c6h12o6": {
+    "same": [
+      "Dextrose, unspecified form"
+    ]
+  },
+  "urea": {
+    "other": [
+      "SID49640652"
+    ]
+  },
+  "lactic": {
+    "same": [
+      "Lactic acid (DL-, L-, D-)"
+    ]
+  },
+  "glycol": {
+    "other": [
+      "POLYETHYLENE GLYCOL",
+      "Polyethylene glycol"
+    ]
+  },
+  "ascorbic": {
+    "same": [
+      "ASCORBIC ACID, L-ASCORBIC ACID"
+    ]
+  },
+  "paracetamol": {
+    "other": [
+      "SID56422763"
+    ]
+  },
+  "cro3": {
+    "same": [
+      "Chromic acid and chromates"
+    ]
+  },
+  "sncl2": {
+    "same": [
+      "Tin(II) chloride (SnCl2)"
+    ],
+    "unused_values": {
+      "2.71 @25 °C": "value of the dihydrate, unlike the other sources"
+    }
+  },
+  "cano32": {
+    "same": [
+      "Calcium(II) nitrate"
+    ]
+  },
+  "formaldehyde": {
+    "other": [
+      "FORMALIN (as FORMALDEHYDE)"
+    ]
+  },
+  "dmf": {
+    "same": [
+      "Dimethylformamide, N,N-"
+    ]
+  },
+  "benzoic": {
+    "other": [
+      "Copper benzoate"
+    ]
+  },
+  "b2h6": {
+    "unused_fields": [
+      "names.iupac",
+      "identifiers.inchi",
+      "identifiers.inchi_key",
+      "identifiers.smiles",
+      "identifiers.connectivity_smiles",
+      "molecular_properties.topological_polar_surface_area_a2",
+      "molecular_properties.hydrogen_bond_donors",
+      "molecular_properties.hydrogen_bond_acceptors",
+      "molecular_properties.rotatable_bonds",
+      "molecular_properties.complexity",
+      "molecular_properties.xlogp"
+    ],
+    "cas_cid": 6328200,
+    "note": "PubChem draws diborane as two separate BH3 units, so its IUPAC name, InChI, SMILES and structure descriptors do not describe the B2H6 molecule and are left out. PubChem files the CAS number of diborane under CID 6328200."
+  },
+  "nicotine": {
+    "same": [
+      "Nicotine; (Pyridine, (S)-3-(1-methyl-2-pyrrolidinyl)-); (Includes DL-Nicotine, 22083-74-5)"
+    ]
+  },
+  "hgi2": {
+    "same": [
+      "MERCURY IODIDE"
+    ]
+  },
+  "naocl": {
+    "same": [
+      "sodium hypochlorite, solution ... % Cl active",
+      "Sodium hypochlorite (effective chlorine concentration: 6-15 %)",
+      "Sodium hypochlorite (aqueous solution)"
+    ],
+    "unused_values": {
+      "18 °C": "melting point of the pentahydrate (HSDB labels the same value so)"
+    }
+  },
+  "wc": {
+    "cas_cid": 25504,
+    "note": "The CAS number is from PubChem's second record for tungsten carbide (CID 25504), whose sources name the formula WC; that record is drawn as an ion, so the structure is from CID 2724274."
+  },
+  "ccl4": {
+    "unused_values": {
+      "28.6 °C": "six other sources give about -23 °C"
+    }
+  },
+  "co2": {
+    "unused_values": {
+      "-26.366 °C": "the triple point is -56.6 °C in the other sources"
+    }
+  },
+  "zno": {
+    "unused_values": {
+      "Zinc 786 °F": "melting point of the metal"
+    }
+  },
+  "cuso4": {
+    "unused_values": {
+      "2.29 at 59 °F (USCG, 1999) - Denser than water; will sink": "value of the pentahydrate, unlike the other sources"
+    }
+  },
+  "feso4": {
+    "unused_values": {
+      "1.9 at 59 °F (USCG, 1999) - Denser than water; will sink": "value of the heptahydrate, unlike the other sources",
+      "-3": "no acid constant of iron(II) sulfate"
+    }
+  },
+  "fecl2": {
+    "unused_values": {
+      "1.93 at 68 °F (USCG, 1999) - Denser than water; will sink": "value of the tetrahydrate, unlike the other sources"
+    }
+  },
+  "fecl3": {
+    "unused_values": {
+      "37 °C": "value of the hexahydrate, unlike the other sources"
+    }
+  },
+  "cucl2": {
+    "unused_values": {
+      "2.54 at 68 °F (USCG, 1999) - Denser than water; will sink": "value of the dihydrate, unlike the other sources"
+    }
+  },
+  "znso4": {
+    "unused_values": {
+      "212 °F (USCG, 1999)": "value of the heptahydrate, unlike the other sources",
+      "1.96 at 68 °F (USCG, 1999) - Denser than water; will sink": "value of the heptahydrate, unlike the other sources"
+    }
+  },
+  "na2s2o3": {
+    "unused_values": {
+      "48.5 °C": "melting point of the pentahydrate; the anhydrous salt decomposes at a higher temperature"
+    }
+  },
+  "niso4": {
+    "unused_values": {
+      "103 °C @760 [mm Hg]": "the other sources report decomposition above 840 °C, no boiling point"
+    }
+  },
+  "cus": {
+    "unused_values": {
+      "200 °C @760 [mm Hg]": "a solid that decomposes near this temperature has no such boiling point"
+    }
+  },
+  "cf4": {
+    "unused_values": {
+      "3.034 g/cu cm at 25 °C": "the density of the gas in g/L with the wrong unit",
+      "3.034 @25 °C": "the density of the gas in g/L without its unit"
+    }
+  },
+  "c2h4": {
+    "unused_values": {
+      "Density: 50.5678 g/cu cm at -104 °C": "typing error for 0.5678"
+    }
+  },
+  "sih4": {
+    "unused_values": {
+      "0.68 @ 185°C": "the sign of the temperature is missing"
+    }
+  },
+  "ibuprofen": {
+    "unused_values": {
+      "157 ºC": "boiling point at reduced pressure; the source does not state the pressure"
+    }
+  }
+}

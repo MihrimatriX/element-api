@@ -1,4 +1,4 @@
-# Optional Jenkins compose smoke: the gateway /health endpoints must answer 200.
+# Optional Jenkins compose smoke: the gateway /health endpoints and the scientific API behind it must answer 200.
 #
 # Jenkins runs this only when RUN_COMPOSE_SMOKE=1 and Docker is on the agent.
 # It reuses an already-running local stack and never forces a rebuild of every image.
@@ -22,8 +22,8 @@ try {
   if ($response.StatusCode -ne 200) { throw "gateway health $($response.StatusCode)" }
 }
 
-foreach ($healthPath in @('/health', '/health/live', '/health/ready')) {
-  $url = "$gatewayBase$healthPath"
+foreach ($path in @('/health', '/health/live', '/health/ready', '/api/v2/elements/fe')) {
+  $url = "$gatewayBase$path"
   $statusCode = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 15).StatusCode
   if ($statusCode -ne 200) { throw "$url -> $statusCode" }
   Write-Host "OK $url"

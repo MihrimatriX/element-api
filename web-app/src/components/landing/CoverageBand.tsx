@@ -36,7 +36,7 @@ export function CoverageBand() {
         </div>
         <p className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-[13px] text-ink-3">
           <span>
-            Sayılar PubChem, RSC ve NIST kaynaklı. Alım tarihi{" "}
+            Sayılar PubChem, RSC, NIST ve açık lisanslı derlemelerden. Alım tarihi{" "}
             <span className="font-mono whitespace-nowrap tabular">
               {coverage.retrievedAt}
             </span>

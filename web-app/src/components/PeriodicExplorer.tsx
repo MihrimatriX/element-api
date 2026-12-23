@@ -86,7 +86,7 @@ export default function PeriodicExplorer() {
     <main className="container-page pt-10 pb-24 lg:pt-14">
       <Seo
         title="Periyodik tablo · ElementAPI"
-        description="118 element. PubChem, RSC ve NIST kaynaklı Türkçe kayıtlar."
+        description="118 element. PubChem, RSC, NIST ve açık lisanslı derlemelerden Türkçe kayıtlar."
         path="/periodic"
       />
       <PageHeader
@@ -178,7 +178,7 @@ export default function PeriodicExplorer() {
         <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ink-3">
           <span className="inline-flex items-center gap-1.5">
             <Atom aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            Kaynaklar: PubChem, RSC, NIST
+            Kaynaklar: PubChem, RSC, NIST ve açık lisanslı derlemeler
           </span>
           <span className="hidden lg:inline">
             Ok tuşlarıyla gezin, <Key>Boşluk</Key> önizler, <Key>Enter</Key> kaydı açar

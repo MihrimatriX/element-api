@@ -11,62 +11,80 @@ namespace Element.Services.UnitTests.Element;
 public class ChemicalElementTests
 {
     private static readonly DateTime Now = new(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly ElementSymbol Au = ElementSymbol.Parse("Au");
 
     private static ChemicalElement Gold(decimal price = 100m, decimal depth = 1000m) =>
         new() { Symbol = "Au", PricePerGram = price, MarketDepthGrams = depth };
 
+    private static HouseTrade Bought(decimal grams) => HouseTrade.ForCompletedOrder(Guid.NewGuid(), Au, grams);
+
+    private static HouseTrade Sold(decimal grams) => HouseTrade.ForDeskSale(Guid.NewGuid(), Au, grams);
+
+    private static StockLevel Level(decimal stock, decimal reserved, long version) => new(Au, stock, reserved, version);
+
     [Fact]
-    public void RecordTrade_Buy_PushesPriceUp_AndReturnsTheHistoryPoint()
+    public void ACompletedOrder_PushesThePriceUp_AndSaysSo()
     {
         var gold = Gold();
 
-        var point = gold.RecordTrade(10m, buy: true, Now);
+        var change = gold.RecordTrade(Bought(10m), Now);
 
         gold.PricePerGram.Should().Be(100.04m);
-        point.ElementSymbol.Should().Be("Au");
-        point.Price.Should().Be(100.04m);
-        point.Timestamp.Should().Be(Now);
-        point.Id.Should().NotBeEmpty();
+        change.Should().Be(new PriceChanged("Au", 100.04m, Now));
     }
 
     [Fact]
-    public void RecordTrade_Sell_PushesPriceDown()
+    public void ADeskSale_PushesThePriceDown()
     {
         var gold = Gold();
 
-        gold.RecordTrade(10m, buy: false, Now);
+        gold.RecordTrade(Sold(10m), Now);
 
         gold.PricePerGram.Should().Be(99.96m);
     }
 
     [Fact]
-    public void RecordTrade_LargerThanTheMarketDepth_UsesTheTradeAsDepth_SoTheMoveIsCapped()
+    public void ATradeLargerThanTheMarketDepth_CountsAsTheDepth_SoTheMoveIsCapped()
     {
         var gold = Gold(depth: 0m);
 
-        gold.RecordTrade(500m, buy: true, Now);
+        gold.RecordTrade(Bought(500m), Now);
 
         gold.PricePerGram.Should().Be(100m * (1 + MarketMaker.ImpactCap));
     }
 
     [Fact]
-    public void RecordTrade_IgnoresTheCopiedStock_SoAStockCopyDoesNotChangeHowPricesMove()
+    public void AStockCopy_DoesNotChangeHowPricesMove()
     {
         var gold = Gold();
-        gold.ApplyStockLevel(stockGrams: 100_000m, reservedGrams: 0m, version: 1);
+        gold.ApplyStockLevel(Level(100_000m, 0m, version: 1));
 
-        gold.RecordTrade(10m, buy: true, Now);
+        gold.RecordTrade(Bought(10m), Now);
 
         gold.PricePerGram.Should().Be(100.04m);
     }
 
     [Fact]
-    public void ApplyStockLevel_TakesANewerLevel()
+    public void AnotherElementsTradeOrStock_IsRefused_AndChangesNothing()
     {
         var gold = Gold();
-        gold.ApplyStockLevel(1000m, 0m, version: 3);
+        var silver = ElementSymbol.Parse("Ag");
 
-        var changed = gold.ApplyStockLevel(stockGrams: 990m, reservedGrams: 15.5m, version: 4);
+        var trade = () => gold.RecordTrade(HouseTrade.ForCompletedOrder(Guid.NewGuid(), silver, 10m), Now);
+        var level = () => gold.ApplyStockLevel(new StockLevel(silver, 1m, 0m, version: 9));
+
+        trade.Should().Throw<ArgumentException>();
+        level.Should().Throw<ArgumentException>();
+        (gold.PricePerGram, gold.StockWeightGrams, gold.StockVersion).Should().Be((100m, 0m, 0L));
+    }
+
+    [Fact]
+    public void ANewerStockLevel_ReplacesTheCopy()
+    {
+        var gold = Gold();
+        gold.ApplyStockLevel(Level(1000m, 0m, version: 3));
+
+        var changed = gold.ApplyStockLevel(Level(990m, 15.5m, version: 4));
 
         changed.Should().BeTrue();
         gold.StockWeightGrams.Should().Be(990m);
@@ -76,12 +94,12 @@ public class ChemicalElementTests
     }
 
     [Fact]
-    public void ApplyStockLevel_IgnoresALevelOlderThanTheCopy()
+    public void AStockLevelOlderThanTheCopy_IsIgnored()
     {
         var gold = Gold();
-        gold.ApplyStockLevel(990m, 10m, version: 4);
+        gold.ApplyStockLevel(Level(990m, 10m, version: 4));
 
-        var changed = gold.ApplyStockLevel(stockGrams: 1000m, reservedGrams: 0m, version: 3);
+        var changed = gold.ApplyStockLevel(Level(1000m, 0m, version: 3));
 
         changed.Should().BeFalse();
         gold.StockWeightGrams.Should().Be(990m);
@@ -90,96 +108,128 @@ public class ChemicalElementTests
     }
 
     [Fact]
-    public void ApplyStockLevel_SameVersionAgain_ChangesNothing()
+    public void TheSameStockLevelAgain_ChangesNothing()
     {
         var gold = Gold();
-        gold.ApplyStockLevel(990m, 10m, version: 4);
+        gold.ApplyStockLevel(Level(990m, 10m, version: 4));
 
-        gold.ApplyStockLevel(990m, 10m, version: 4).Should().BeFalse();
+        gold.ApplyStockLevel(Level(990m, 10m, version: 4)).Should().BeFalse();
     }
 
     [Fact]
-    public void ApplyStockLevel_VersionZero_ReplacesTheSeedOfACopyThatNeverReceivedALevel()
+    public void AStockLevelOfVersionZero_ReplacesTheSeedOfACopyThatNeverReceivedOne()
     {
         var gold = new ChemicalElement { Symbol = "Au", StockWeightGrams = 500m };
 
-        var changed = gold.ApplyStockLevel(stockGrams: 100_000m, reservedGrams: 0m, version: 0);
+        var changed = gold.ApplyStockLevel(Level(100_000m, 0m, version: 0));
 
         changed.Should().BeTrue();
         gold.StockWeightGrams.Should().Be(100_000m);
         gold.StockVersion.Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(-1, 0)]
-    [InlineData(10, -1)]
-    public void ApplyStockLevel_RejectsNegativeGrams(decimal stockGrams, decimal reservedGrams)
+    [Fact]
+    public void AnElement_CannotBeCreatedWithAPriceOrAStockThatMakesNoSense()
     {
-        var gold = Gold();
-
-        var act = () => gold.ApplyStockLevel(stockGrams, reservedGrams, version: 1);
-
-        act.Should().Throw<ArgumentOutOfRangeException>();
-        gold.StockVersion.Should().Be(0);
+        ((Action)(() => _ = new ChemicalElement { PricePerGram = 0m })).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => _ = new ChemicalElement { StockWeightGrams = -1m })).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => _ = new ChemicalElement { ReservedWeightGrams = -1m })).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => _ = new ChemicalElement { MarketDepthGrams = -1m })).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void RecordTrade_RejectsNonPositiveGrams(decimal grams)
+    [InlineData(1, 100.4)]
+    [InlineData(-1, 99.6)]
+    [InlineData(0, 100)]
+    [InlineData(0.5, 100.2)]
+    public void ATick_MovesThePriceByTheNoise_AtMostFourTenthsOfAPercent(double noise, decimal expected)
     {
         var gold = Gold();
 
-        var act = () => gold.RecordTrade(grams, buy: true, Now);
+        var change = gold.Drift(anchorPrice: 100m, noise, Now);
+
+        gold.PricePerGram.Should().Be(expected);
+        change.Should().Be(new PriceChanged("Au", expected, Now));
+    }
+
+    [Theory]
+    [InlineData(1.01)]
+    [InlineData(-1.01)]
+    [InlineData(double.NaN)]
+    public void ATickWithMoreNoiseThanTheMarketAllows_IsRefused(double noise)
+    {
+        var gold = Gold();
+
+        var act = () => gold.Drift(100m, noise, Now);
 
         act.Should().Throw<ArgumentOutOfRangeException>();
         gold.PricePerGram.Should().Be(100m);
     }
 
     [Fact]
-    public void Tick_MovesPriceByTheFraction_RoundedToFourDecimals()
+    public void ATick_RoundsThePriceToFourDecimals()
     {
-        var gold = Gold(price: 1.23456m);
+        var gold = Gold(price: 1.2346m);
 
-        var point = gold.Tick(0.001m, Now);
+        gold.Drift(anchorPrice: null, noise: 0.25, Now); // +0.1% = 1.2358346
 
         gold.PricePerGram.Should().Be(1.2358m);
-        point!.Price.Should().Be(1.2358m);
     }
 
     [Fact]
-    public void PullToward_PointsBackAtTheAnchor_AndIsSymmetricInRatio()
+    public void WithoutNoise_ATickPullsThePriceBackToItsAnchor_EquallyHardFromBothSides()
     {
-        Gold(price: 100m).PullToward(anchorPrice: 100m, strength: 0.001m).Should().Be(0m);
-        Gold(price: 50m).PullToward(100m, 0.001m).Should().BePositive();
-        Gold(price: 200m).PullToward(100m, 0.001m).Should().BeNegative();
-        // Twice too low and twice too high pull equally hard, in opposite directions.
-        (Gold(price: 50m).PullToward(100m, 0.001m) + Gold(price: 200m).PullToward(100m, 0.001m)).Should().BeApproximately(0m, 1e-12m);
-        // No anchor (an element missing from the seed) means no pull, not a crash.
-        Gold(price: 50m).PullToward(0m, 0.001m).Should().Be(0m);
+        var atAnchor = Gold(price: 1000m);
+        var half = Gold(price: 500m);
+        var twice = Gold(price: 2000m);
+        var withoutAnchor = Gold(price: 500m);
+
+        atAnchor.Drift(1000m, noise: 0, Now);
+        half.Drift(1000m, noise: 0, Now);
+        twice.Drift(1000m, noise: 0, Now);
+        withoutAnchor.Drift(anchorPrice: null, noise: 0, Now);
+
+        atAnchor.PricePerGram.Should().Be(1000m);
+        half.PricePerGram.Should().Be(500.3466m);   // 500 * (1 + 0.001 * ln 2)
+        twice.PricePerGram.Should().Be(1998.6137m); // 2000 * (1 - 0.001 * ln 2)
+        withoutAnchor.PricePerGram.Should().Be(500m);
     }
 
     [Fact]
-    public void RepeatedTicksWithOnlyThePull_BringADriftedPriceBackToTheAnchor()
+    public void ADriftedPrice_ComesBackToItsAnchor()
     {
         var drifted = Gold(price: 7m);
 
-        for (var tick = 0; tick < 400; tick++)
+        for (var tick = 0; tick < 8000; tick++)
         {
-            drifted.Tick(drifted.PullToward(anchorPrice: 75.25m, strength: 0.05m), Now);
+            drifted.Drift(75.25m, noise: 0, Now);
         }
 
         drifted.PricePerGram.Should().BeApproximately(75.25m, 0.5m);
     }
 
     [Fact]
-    public void Tick_ThatWouldReachTheFloor_IsSkipped()
+    public void ATickThatWouldReachTheFloor_IsSkipped()
     {
         var dust = Gold(price: MarketMaker.MinimumPrice);
 
-        var point = dust.Tick(-0.004m, Now);
+        var change = dust.Drift(anchorPrice: null, noise: -1, Now);
 
-        point.Should().BeNull();
+        change.Should().BeNull();
         dust.PricePerGram.Should().Be(MarketMaker.MinimumPrice);
+    }
+
+    [Theory]
+    [InlineData(1, 1, "diatomic nonmetal", "s")]
+    [InlineData(2, 18, "noble gas", "s")]
+    [InlineData(13, 13, "post-transition metal", "p")]
+    [InlineData(26, 8, "transition metal", "d")]
+    [InlineData(57, 3, "lanthanide", "f")]
+    [InlineData(118, 18, "noble gas", "p")]
+    public void TheBlock_FollowsThePosition_WithHeliumAsTheException(int number, int group, string category, string expected)
+    {
+        var element = new ChemicalElement { AtomicNumber = number, Group = group, Category = category };
+
+        element.ResolveBlock().Should().Be(expected);
     }
 }

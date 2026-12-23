@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Element.Services.Element.API.Controllers;
+using Element.Services.Element.Core.Application.Ports;
 using Element.Services.Element.Infrastructure.Inventory;
 using Element.Services.IntegrationTests.Infrastructure;
 using Element.Shared.Events;
@@ -133,7 +134,7 @@ public class CatalogStockCopyIntegrationTests : IClassFixture<IntegrationTestCon
                 if (shelfJson is not null)
                 {
                     builder.ConfigureTestServices(services => services
-                        .AddHttpClient<InventoryStockClient>()
+                        .AddHttpClient<IInventoryShelf, InventoryStockClient>()
                         .ConfigurePrimaryHttpMessageHandler(() => new ShelfHandler(shelfJson)));
                 }
             });

@@ -1,28 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import type { Request, Response } from "express";
-import { config } from "./config.js";
-import { isUuid, problem } from "./http.js";
-
-/** Returns the caller's user id (lowercased) from the gateway-set X-User-Id header, or undefined when it is missing or not a UUID. */
-export function readUserId(req: Request): string | undefined {
-  const userId = req.header("X-User-Id")?.trim();
-  // Lowercase = Postgres uuid text form, so JS ownership compares (customer_id !== userId) stay exact.
-  return isUuid(userId) ? userId.toLowerCase() : undefined;
-}
-
-/**
- * Guards customer endpoints: the request must carry the internal service key (added by the gateway)
- * and a valid X-User-Id. Sends a 401 problem+json and returns null otherwise.
- */
-export function requireUser(req: Request, res: Response): string | null {
-  if (!requireInternal(req, res)) return null;
-  const userId = readUserId(req);
-  if (!userId) {
-    problem(res, 401, "X-User-Id header required");
-    return null;
-  }
-  return userId;
-}
+import type { Request, RequestHandler, Response } from "express";
+import { parseCustomerId, type CustomerId } from "./domain/ids.js";
+import { problem } from "./http.js";
 
 /** Constant-time key comparison; empty or different-length keys fail without an early string compare. */
 export function keysMatch(
@@ -36,12 +15,27 @@ export function keysMatch(
   return timingSafeEqual(providedBytes, expectedBytes);
 }
 
-/** Sends a 401 problem+json and returns false unless the request carries the shared INTERNAL_API_KEY header. */
-export function requireInternal(req: Request, res: Response): boolean {
-  const providedKey = req.header("INTERNAL_API_KEY");
-  if (!keysMatch(providedKey, config.internalApiKey)) {
-    problem(res, 401, "Unauthorized");
-    return false;
-  }
-  return true;
+/**
+ * Guards the customer endpoints: a request must carry the shared INTERNAL_API_KEY (added by the gateway) and
+ * a valid X-User-Id, otherwise it ends here with a 401 problem+json. The handlers read the caller with customerOf.
+ */
+export function requireCustomer(internalApiKey: string): RequestHandler {
+  return (req, res, next) => {
+    if (!keysMatch(req.header("INTERNAL_API_KEY"), internalApiKey)) {
+      problem(res, 401, "Unauthorized");
+      return;
+    }
+    const customerId = parseCustomerId(req.header("X-User-Id")?.trim());
+    if (!customerId) {
+      problem(res, 401, "X-User-Id header required");
+      return;
+    }
+    res.locals.customerId = customerId;
+    next();
+  };
+}
+
+/** The caller of a request that passed requireCustomer. */
+export function customerOf(res: Response): CustomerId {
+  return res.locals.customerId as CustomerId;
 }

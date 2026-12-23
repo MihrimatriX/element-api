@@ -8,11 +8,11 @@ package com.elementmarket.inventory.domain;
  */
 public final class StockItem {
 
-    private final String symbol;
+    private final Symbol symbol;
     private Grams stock;
     private Grams reserved;
 
-    public StockItem(String symbol, Grams stock, Grams reserved) {
+    public StockItem(Symbol symbol, Grams stock, Grams reserved) {
         if (reserved.compareTo(stock) > 0) {
             throw new IllegalArgumentException(symbol + " has more reserved than in stock");
         }
@@ -40,18 +40,19 @@ public final class StockItem {
     /** Cancelled or failed order: gives back what the reservation holds (not what the event claims). */
     public void release(Reservation reservation) {
         close(reservation, Reservation.Status.RELEASED);
-        reserved = reserved.minus(reservation.quantity());
     }
 
     /** Completed order: the reserved grams leave the shelf for good. */
     public void fulfill(Reservation reservation) {
         close(reservation, Reservation.Status.FULFILLED);
-        reserved = reserved.minus(reservation.quantity());
         stock = stock.minus(reservation.quantity());
     }
 
     /** Grams sold back at the desk return to the shelf. */
     public void restock(Grams grams) {
+        if (grams.isZero()) {
+            throw new IllegalArgumentException("cannot restock zero grams");
+        }
         stock = stock.plus(grams);
     }
 
@@ -59,10 +60,15 @@ public final class StockItem {
         if (!symbol.equals(reservation.symbol())) {
             throw new IllegalArgumentException("reservation for " + reservation.symbol() + " cannot move " + symbol);
         }
+        if (reservation.isActive() && reserved.compareTo(reservation.quantity()) < 0) {
+            throw new PermanentRefusalException(
+                    symbol + " has fewer grams reserved than reservation " + reservation.id() + " holds");
+        }
         reservation.close(closedAs);
+        reserved = reserved.minus(reservation.quantity());
     }
 
-    public String symbol() {
+    public Symbol symbol() {
         return symbol;
     }
 

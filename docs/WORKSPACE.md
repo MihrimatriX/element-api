@@ -6,7 +6,7 @@ The root has no single `.sln`; this is deliberate (see `deploy/AGENTS.md`). Each
 |--------|-------|-------|
 | `gateway-service` | .NET YARP | `Element.Gateway.csproj` |
 | `identity-service`, `catalog-service`, `compound-service`, `shipment-service`, `notification-service` | .NET | each `Element.Services.*.csproj` |
-| `science-service` | .NET | atlas-only |
+| `science-service` | .NET | `Element.Science.csproj` |
 | `order-service` | Node | `package.json` |
 | `wallet-service`, `inventory-service` | Java 21 / Maven | `pom.xml` |
 | `web-app` | React / Vite | `package.json` |
@@ -22,6 +22,6 @@ The root has no single `.sln`; this is deliberate (see `deploy/AGENTS.md`). Each
 | up | `./scripts/up.ps1` ≡ `docker compose --env-file docker/.env up -d --build` |
 | test | `./scripts/test.ps1` ≡ `./deploy/scripts/test-all.ps1` |
 | lint | `./scripts/lint.ps1` |
-| CI | Jenkins Multibranch, see [CI-JENKINS.md](./CI-JENKINS.md) |
+| CI | GitHub Actions, see [CI-GITHUB.md](./CI-GITHUB.md); Jenkins is optional ([CI-JENKINS.md](./CI-JENKINS.md)) |
 
 Build all .NET: `./deploy/scripts/build-all.ps1`. Unit: `./deploy/scripts/test-unit.ps1`.

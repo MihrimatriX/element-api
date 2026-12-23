@@ -11,7 +11,7 @@ Public overlay (`docker-compose.public.yml`) sets `ports: !override []` on every
 | `CADDY_HTTP_PORT` (prod: 80) | Caddy, proxying to web + gateway |
 | `CADDY_HTTPS_PORT` (prod: 443 + UDP) | Caddy TLS |
 
-Closed on the host (do not re-publish): postgres, redis, rabbitmq, identity, catalog, compound, order, wallet, inventory, shipment, notification, and also gateway and web-app.
+Closed on the host (do not re-publish): postgres, redis, rabbitmq, identity, catalog, compound, science, order, wallet, inventory, shipment, notification, and also gateway and web-app.
 
 Verify after `present-public.ps1 -Server`:
 
@@ -55,11 +55,33 @@ These processes exit in prod when `INTERNAL_API_KEY` is weak: order-service (`NO
 - [ ] `PUBLIC_WEB_ORIGIN` must be the https origin of the site: it sets the cookies' `Secure` flag and is one of the origins the gateway trusts for state-changing requests.
 - [ ] Afterwards sign in on the site, check in the browser's developer tools that `element_session` and `element_refresh` are `HttpOnly` and `Secure`, that `localStorage` holds no `token` or `apiKey`, and that signing out makes `GET /api/v1/me/wallet` answer 401.
 
+## One-time: science-service owns v2, and the services got stricter
+
+First deploy that includes [adr/0010](./adr/0010-science-service-owns-v2.md) and [adr/0011](./adr/0011-engineering-standard.md). `server-up.sh` already does the first step; check the others before running it.
+
+- [ ] Deploy the whole stack in one go. The gateway sends `/api/v2/**` to the new `science-service` container; an old gateway asks catalog and compound, which no longer answer v2.
+- [ ] Take a database backup. identity, catalog, compound and shipment apply one additive migration each, wallet and inventory extend their schema; all of it runs at startup and keeps the existing rows.
+- [ ] Redis now keeps an append-only file. On a server that already runs, switch it on before the deploy: `docker exec <redis container> redis-cli config set appendonly yes`. Without this the first start ignores the old snapshot, and a session that was signed out in the last 15 minutes is accepted until its token expires.
+- [ ] Settings that used to be ignored now stop the service at startup, with the reason in its log. Only relevant when you changed the default:
+
+  | Service | Refuses to start when |
+  |---|---|
+  | gateway | `TRUSTED_PROXY_CIDRS` holds something that is not a CIDR |
+  | catalog-service | `Market__SpreadPct` is 1 or more, or its property file is missing |
+  | shipment-service | `Shipment__FailQuantityGte` is not a number |
+  | identity-service | `Session__IdleDays`, `Session__LongestDays` or the new optional `Session__EndedMarkRetryEvery` (default `00:00:10`) is zero or negative |
+
+- [ ] shipment-service log: `Shipments holds a tracking number twice` means that old rows share a number. The service runs, but its index stays non-unique until someone corrects those rows.
+- [ ] Database connections: every service has a fixed share of Postgres' 100 (listed next to `postgres` in `docker-compose.yml`). Before you start a second replica of a service, make room for its share.
+- [ ] A message that cannot be read now goes to `wallet-service_failed` or `inventory-service_failed` at once, without retries. The second uptime monitor below reports it.
+- [ ] Caddy moves from 2.9 to 2.11 and gets a memory limit of 512 MB (`CADDY_MEM_LIMIT`). Its certificates stay in the `caddy_data` volume.
+- [ ] Afterwards: `node deploy/scripts/test-public.mjs https://<host>` and `SCIENCE_API_BASE=https://<host> node deploy/scripts/test-scientific-api.mjs`.
+
 ## Captcha / SMTP / DNS
 
 - [ ] Turnstile: [ops/TURNSTILE.md](./ops/TURNSTILE.md). Empty means off (OK for beta)
 - [x] SMTP: [ops/SMTP.md](./ops/SMTP.md). E-postasız beta (leave empty)
-- [ ] DNS/TLS: [ops/DNS-TLS.md](./ops/DNS-TLS.md). Still NXDOMAIN until the Hostinger A record points at the deploy host IP
+- [ ] DNS/TLS: [ops/DNS-TLS.md](./ops/DNS-TLS.md). The hostname needs an A record that points at the deploy host
 
 ## Smoke after DNS
 

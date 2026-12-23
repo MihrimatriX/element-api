@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY ["shared-lib/Element.Shared.csproj", "shared-lib/"]
+COPY ["shipment-service/Element.Services.Shipment.Core/Element.Services.Shipment.Core.csproj", "shipment-service/Element.Services.Shipment.Core/"]
 COPY ["shipment-service/Element.Services.Shipment.API/Element.Services.Shipment.API.csproj", "shipment-service/Element.Services.Shipment.API/"]
 COPY ["shipment-service/Element.Services.Shipment.Infrastructure/Element.Services.Shipment.Infrastructure.csproj", "shipment-service/Element.Services.Shipment.Infrastructure/"]
 RUN dotnet restore "shipment-service/Element.Services.Shipment.API/Element.Services.Shipment.API.csproj"

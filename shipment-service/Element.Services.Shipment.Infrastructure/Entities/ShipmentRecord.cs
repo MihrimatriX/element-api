@@ -1,82 +1,32 @@
 namespace Element.Services.Shipment.Infrastructure.Entities;
 
 /// <summary>
-/// One simulated shipment for one order (the aggregate of this service). It is created once by
-/// <see cref="Open"/> in its final state, Shipped or Failed, and never changes afterwards; a redelivered
-/// request only reads it back. Returned as-is by the shipment API, so property names are part of the JSON contract.
+/// One row of the "Shipments" table. It has no rules: those live in the OrderShipment aggregate, and the table
+/// repeats them as constraints (see the migrations). Rows are written once and never changed.
 /// </summary>
-public class ShipmentRecord
+public sealed class ShipmentRecord
 {
-    public const string ShippedStatus = "Shipped";
-    public const string FailedStatus = "Failed";
+    public required Guid Id { get; init; }
 
-    /// <summary>For EF Core; new shipments come from <see cref="Open"/>.</summary>
-    private ShipmentRecord()
-    {
-    }
+    /// <summary>Unique: an order has at most one shipment.</summary>
+    public required Guid OrderId { get; init; }
 
-    public Guid Id { get; private set; }
+    /// <summary>The account id as text. New rows have it in lower case; compare without regard to case for the old ones.</summary>
+    public required string CustomerId { get; init; }
 
-    /// <summary>The order this shipment belongs to; unique, so an order has at most one shipment.</summary>
-    public Guid OrderId { get; private set; }
-
-    public string CustomerId { get; private set; } = null!;
-
-    public string ElementSymbol { get; private set; } = null!;
+    public required string ElementSymbol { get; init; }
 
     /// <summary>Ordered amount in grams.</summary>
-    public decimal Quantity { get; private set; }
+    public required decimal Quantity { get; init; }
 
-    /// <summary><see cref="ShippedStatus"/> or <see cref="FailedStatus"/>.</summary>
-    public string Status { get; private set; } = null!;
+    /// <summary>"Shipped" or "Failed".</summary>
+    public required string Status { get; init; }
 
-    /// <summary>"TRK-" + 16 uppercase hex digits for shipped orders; null for failed ones.</summary>
-    public string? TrackingNumber { get; private set; }
+    /// <summary>Unique; null for a failed shipment.</summary>
+    public required string? TrackingNumber { get; init; }
 
-    public DateTime CreatedAt { get; private set; }
+    public required DateTime CreatedAt { get; init; }
 
-    public DateTime? DispatchedAt { get; private set; }
-
-    /// <summary>True when the order left the warehouse (and so has a tracking number).</summary>
-    public bool IsShipped => Status == ShippedStatus;
-
-    /// <summary>Carrier limit rule: orders of at least <paramref name="limitGrams"/> are refused; 0 or less means no limit.</summary>
-    public static bool ExceedsCarrierLimit(decimal quantity, decimal limitGrams) =>
-        limitGrams > 0 && quantity >= limitGrams;
-
-    /// <summary>
-    /// Opens the shipment for an order: Failed (no tracking number) when the carrier limit refuses it,
-    /// otherwise Shipped with <paramref name="trackingNumber"/> and dispatched at <paramref name="now"/>.
-    /// </summary>
-    public static ShipmentRecord Open(
-        Guid orderId,
-        string customerId,
-        string elementSymbol,
-        decimal quantity,
-        decimal carrierLimitGrams,
-        string trackingNumber,
-        DateTime now)
-    {
-        var shipment = new ShipmentRecord
-        {
-            Id = Guid.NewGuid(),
-            OrderId = orderId,
-            CustomerId = customerId,
-            ElementSymbol = elementSymbol,
-            Quantity = quantity,
-            CreatedAt = now,
-        };
-
-        if (ExceedsCarrierLimit(quantity, carrierLimitGrams))
-        {
-            shipment.Status = FailedStatus;
-            return shipment;
-        }
-
-        ArgumentException.ThrowIfNullOrWhiteSpace(trackingNumber);
-        shipment.Status = ShippedStatus;
-        shipment.TrackingNumber = trackingNumber;
-        shipment.DispatchedAt = now;
-        return shipment;
-    }
+    /// <summary>Null for a failed shipment.</summary>
+    public required DateTime? DispatchedAt { get; init; }
 }

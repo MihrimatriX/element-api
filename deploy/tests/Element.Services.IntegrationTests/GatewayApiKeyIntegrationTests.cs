@@ -187,6 +187,22 @@ public class GatewayApiKeyIntegrationTests : IClassFixture<IntegrationTestContai
         Assert.Equal(2, link.Validations);
     }
 
+    /// <summary>Two services with different internal keys are our mistake; the customer's key may be fine.</summary>
+    [Fact]
+    public async Task GatewayWithTheWrongInternalKey_Answers503_NotThatTheCustomersKeyIsBad()
+    {
+        await using var identity = CreateIdentityFactory();
+        var link = new IdentityLink(identity);
+        await using var gateway = CreateGatewayFactory(link)
+            .WithWebHostBuilder(builder => builder.UseSetting("INTERNAL_API_KEY", "not-the-key-of-identity"));
+        var key = await IssueKeyAsync(identity, await RegisterAsync(identity));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await SendAsync(gateway, key.RawKey)).StatusCode);
+
+        Assert.Equal(1, link.Validations);
+        Assert.Equal(HttpStatusCode.Forbidden, link.LastAnswer);
+    }
+
     /// <summary>
     /// The key was accepted when the request got as far as the catalogue, which is not running: the proxy
     /// answers 502. 401, 400, 429 and 503 are the gateway's own answers from the key check.
@@ -280,11 +296,14 @@ public class GatewayApiKeyIntegrationTests : IClassFixture<IntegrationTestContai
         /// <summary>How many times the gateway asked identity-service about a key.</summary>
         public int Validations => _validations;
 
+        /// <summary>The status identity-service answered last.</summary>
+        public HttpStatusCode? LastAnswer { get; private set; }
+
         public HttpClient CreateClient(string name) => new(new Handler(this, identity.Server.CreateHandler()));
 
         private sealed class Handler(IdentityLink link, HttpMessageHandler testServer) : DelegatingHandler(testServer)
         {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 if (link.Down)
                 {
@@ -296,7 +315,9 @@ public class GatewayApiKeyIntegrationTests : IClassFixture<IntegrationTestContai
                     Interlocked.Increment(ref link._validations);
                 }
 
-                return base.SendAsync(request, cancellationToken);
+                var response = await base.SendAsync(request, cancellationToken);
+                link.LastAnswer = response.StatusCode;
+                return response;
             }
         }
     }

@@ -4,8 +4,10 @@ import com.elementmarket.inventory.application.Delivery;
 import com.elementmarket.inventory.application.StockLevel;
 import com.elementmarket.inventory.application.StockRepository;
 import com.elementmarket.inventory.domain.Grams;
+import com.elementmarket.inventory.domain.PermanentRefusalException;
 import com.elementmarket.inventory.domain.Reservation;
 import com.elementmarket.inventory.domain.StockItem;
+import com.elementmarket.inventory.domain.Symbol;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -19,10 +21,19 @@ import java.util.UUID;
 @Repository
 public class JdbcStockRepository implements StockRepository {
 
-    private static final RowMapper<StockItem> ITEM = (row, i) -> new StockItem(
-            row.getString("symbol"),
-            Grams.of(row.getBigDecimal("stock_grams")),
-            Grams.of(row.getBigDecimal("reserved_grams")));
+    private static final RowMapper<StockItem> ITEM = (row, i) -> {
+        String symbol = row.getString("symbol");
+        try {
+            return new StockItem(
+                    Symbol.of(symbol),
+                    Grams.of(row.getBigDecimal("stock_grams")),
+                    Grams.of(row.getBigDecimal("reserved_grams")));
+        } catch (IllegalArgumentException broken) {
+            // Only a row older than the constraint can be like this. The next top-up repairs it; until then no
+            // event about it can succeed.
+            throw new PermanentRefusalException("the stored stock of " + symbol + " is broken: " + broken.getMessage(), broken);
+        }
+    };
 
     private static final RowMapper<StockLevel> LEVEL = (row, i) -> new StockLevel(
             row.getString("symbol"),
@@ -32,7 +43,7 @@ public class JdbcStockRepository implements StockRepository {
 
     private static final RowMapper<Reservation> RESERVATION = (row, i) -> new Reservation(
             row.getObject("order_id", UUID.class),
-            row.getString("element_symbol"),
+            Symbol.of(row.getString("element_symbol")),
             Grams.of(row.getBigDecimal("quantity")),
             Reservation.Status.valueOf(row.getString("status").toUpperCase(Locale.ROOT)));
 
@@ -53,11 +64,17 @@ public class JdbcStockRepository implements StockRepository {
     }
 
     @Override
-    public List<StockLevel> topUp(Grams minimum) {
-        // Only ever raises stock, so the "reserved <= stock" constraint cannot be broken by it.
+    public List<StockLevel> raiseTo(Grams minimum) {
+        // Every replica runs this at the same minute; locking in one order first keeps them from deadlocking.
+        // PostgreSQL checks the condition again after waiting for a row, so one refilled meanwhile is left out.
         return jdbc.query(
                 """
-                UPDATE stock_items SET stock_grams = ?, version = version + 1 WHERE stock_grams < ?
+                UPDATE stock_items
+                SET stock_grams = GREATEST(?, stock_grams, reserved_grams), reserved_grams = GREATEST(reserved_grams, 0),
+                    version = version + 1
+                WHERE symbol IN (SELECT symbol FROM stock_items
+                                 WHERE stock_grams < ? OR reserved_grams NOT BETWEEN 0 AND stock_grams
+                                 ORDER BY symbol FOR UPDATE)
                 RETURNING symbol, stock_grams, reserved_grams, version
                 """,
                 LEVEL, minimum.value(), minimum.value());
@@ -69,27 +86,27 @@ public class JdbcStockRepository implements StockRepository {
     }
 
     @Override
-    public void createIfMissing(String symbol, Grams defaultStock) {
+    public void createIfMissing(Symbol symbol, Grams defaultStock) {
         jdbc.update(
                 """
                 INSERT INTO stock_items (symbol, stock_grams, reserved_grams)
                 VALUES (?, ?, 0) ON CONFLICT (symbol) DO NOTHING
                 """,
-                symbol, defaultStock.value());
+                symbol.value(), defaultStock.value());
     }
 
     @Override
-    public StockItem lock(String symbol) {
+    public StockItem lock(Symbol symbol) {
         return jdbc.queryForObject(
                 "SELECT symbol, stock_grams, reserved_grams FROM stock_items WHERE symbol = ? FOR UPDATE",
-                ITEM, symbol);
+                ITEM, symbol.value());
     }
 
     @Override
-    public Optional<StockItem> find(String symbol) {
+    public Optional<StockItem> find(Symbol symbol) {
         return jdbc.query(
                 "SELECT symbol, stock_grams, reserved_grams FROM stock_items WHERE symbol = ?",
-                ITEM, symbol).stream().findFirst();
+                ITEM, symbol.value()).stream().findFirst();
     }
 
     @Override
@@ -109,7 +126,7 @@ public class JdbcStockRepository implements StockRepository {
                 UPDATE stock_items SET stock_grams = ?, reserved_grams = ?, version = version + 1 WHERE symbol = ?
                 RETURNING symbol, stock_grams, reserved_grams, version
                 """,
-                LEVEL, item.stock().value(), item.reserved().value(), item.symbol());
+                LEVEL, item.stock().value(), item.reserved().value(), item.symbol().value());
     }
 
     @Override
@@ -119,7 +136,7 @@ public class JdbcStockRepository implements StockRepository {
                 INSERT INTO stock_reservations (order_id, element_symbol, quantity, status)
                 VALUES (?, ?, ?, ?)
                 """,
-                reservation.id(), reservation.symbol(), reservation.quantity().value(), reservation.status().column());
+                reservation.id(), reservation.symbol().value(), reservation.quantity().value(), reservation.status().column());
     }
 
     @Override

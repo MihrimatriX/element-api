@@ -31,6 +31,15 @@ public class DatabaseExtensionsTests
     }
 
     [Fact]
+    public void AMigrationThatGaveUpWaitingForALock_IsTriedAgain()
+    {
+        // 55P03 lock_not_available: somebody, a backup for example, is still reading the table the migration changes.
+        var locked = new PostgresException("canceling statement due to lock timeout", "ERROR", "ERROR", "55P03");
+
+        DatabaseExtensions.IsTransientStartupError(locked).Should().BeTrue();
+    }
+
+    [Fact]
     public void WrongPassword_FailsFast()
     {
         // 28P01 invalid_password: waiting will not fix it.

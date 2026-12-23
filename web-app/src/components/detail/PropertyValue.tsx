@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/ui/external-link";
 import type { JsonValue } from "@/services/science";
 import { formatPropertyNumber, isPopulated, propertyLabel } from "./properties";
+import { formatPropertyText } from "./sourceText";
 
 type Scalar = string | number | boolean;
 type JsonObject = { [key: string]: JsonValue };
@@ -30,7 +31,7 @@ function ScalarValue({ value, fieldKey }: { value: Scalar; fieldKey?: string }) 
   if (/^https?:\/\//.test(value))
     return <ExternalLink href={value}>Kaynağı incele</ExternalLink>;
   if (REPORTED_NUMBER.test(value)) return <span className="font-mono tabular">{value}</span>;
-  return <>{value}</>;
+  return <>{formatPropertyText(value, fieldKey)}</>;
 }
 
 const isScalarList = (items: JsonValue[]): items is (Scalar | null)[] =>

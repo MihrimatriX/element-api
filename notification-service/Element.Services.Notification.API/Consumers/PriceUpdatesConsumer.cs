@@ -1,4 +1,6 @@
-using Element.Services.Notification.API.Webhooks;
+using Element.Services.Notification.API.Application;
+using Element.Services.Notification.API.Contracts;
+using Element.Services.Notification.API.Domain;
 using Element.Shared.Events;
 using MassTransit;
 
@@ -10,7 +12,8 @@ namespace Element.Services.Notification.API.Consumers;
 /// (a slow round of deliveries, a restart) becomes one delivery with the latest prices instead of a queue of
 /// old ones. Nothing here is retried: the next price event replaces this one within seconds.
 /// </summary>
-public class PriceUpdatesConsumer : IConsumer<Batch<ElementPricesChangedEvent>>
+public class PriceUpdatesConsumer(BroadcastFanout webhooks, TimeProvider clock, ILogger<PriceUpdatesConsumer> logger)
+    : IConsumer<Batch<ElementPricesChangedEvent>>
 {
     /// <summary>The queue the price events are read from.</summary>
     public const string QueueName = "notification-price-updates";
@@ -27,26 +30,14 @@ public class PriceUpdatesConsumer : IConsumer<Batch<ElementPricesChangedEvent>>
     /// </summary>
     public static readonly TimeSpan QueuedEventLifetime = TimeSpan.FromSeconds(60);
 
-    private readonly WebhookFanout _webhooks;
-    private readonly TimeProvider _clock;
-    private readonly ILogger<PriceUpdatesConsumer> _logger;
-
-    /// <summary>Creates the consumer with the webhook sender, the clock and a logger.</summary>
-    public PriceUpdatesConsumer(WebhookFanout webhooks, TimeProvider clock, ILogger<PriceUpdatesConsumer> logger)
-    {
-        _webhooks = webhooks;
-        _clock = clock;
-        _logger = logger;
-    }
-
     /// <summary>Delivers the latest price of every element named in the batch; a batch of old prices is dropped.</summary>
     public async Task Consume(ConsumeContext<Batch<ElementPricesChangedEvent>> context)
     {
         var batch = context.Message;
-        var payload = PriceUpdatedPayload.From(batch.Select(item => item.Message), _clock.GetUtcNow());
+        var payload = PriceUpdatedPayload.From(batch.Select(item => item.Message), clock.GetUtcNow());
         if (payload is null)
         {
-            _logger.LogInformation("Dropped {Count} price events that are too old to announce", batch.Length);
+            logger.LogInformation("Dropped {Count} price events that are too old to announce", batch.Length);
             return;
         }
 
@@ -56,19 +47,19 @@ public class PriceUpdatesConsumer : IConsumer<Batch<ElementPricesChangedEvent>>
 
         try
         {
-            var result = await _webhooks.BroadcastAsync(
-                PriceUpdatedPayload.EventName, payload, context.CancellationToken, newest?.MessageId);
-            if (result.Failed > 0 || !result.Complete)
+            var message = new WebhookMessage(PriceUpdatedPayload.EventName, payload, newest?.MessageId);
+            var result = await webhooks.PublishAsync(message, context.CancellationToken);
+            if (result.Failed > 0 || result.Slow > 0 || !result.Complete)
             {
-                _logger.LogInformation(
-                    "price.updated reached {Hooks} hooks: {Failed} failed, {Paused} paused, all pages read: {Complete}",
-                    result.Hooks, result.Failed, result.Paused, result.Complete);
+                logger.LogInformation(
+                    "price.updated reached {Hooks} hooks: {Failed} failed, {Slow} slow, {Paused} paused, all pages read: {Complete}",
+                    result.Hooks, result.Failed, result.Slow, result.Paused, result.Complete);
             }
         }
         catch (Exception ex) when (!context.CancellationToken.IsCancellationRequested)
         {
             // Throwing would make the broker retry for two minutes and then park prices nobody wants any more.
-            _logger.LogWarning(ex, "price.updated could not be delivered; the next price event replaces it");
+            logger.LogWarning(ex, "price.updated could not be delivered; the next price event replaces it");
         }
     }
 }

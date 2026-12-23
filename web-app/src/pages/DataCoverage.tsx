@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { formatNumber } from "@/lib/format";
+import { SourceList } from "../components/detail/SourceList";
 import { WorkshopMarks } from "../components/WorkshopMarks";
 import Seo from "../components/Seo";
 import coverage from "../data/coverage.json";
@@ -24,17 +25,49 @@ const SOURCES = [
   {
     name: "PubChem",
     href: "https://pubchem.ncbi.nlm.nih.gov/periodic-table/",
-    covers: "Element ve bileşik verileri",
+    covers:
+      "Element ve bileşik verileri (ABD kamu malı). Bileşiklerin ölçümleri ve GHS sınıfları, PubChem’in topladığı başka kaynaklardandır; hepsi aşağıda, lisansıyla.",
   },
   {
     name: "Royal Society of Chemistry",
     href: "https://periodic-table.rsc.org/",
-    covers: "Element özellikleri",
+    covers:
+      "Element özellikleri: yalnız sayılar. Sitenin koşulları ticari olmayan kullanım içindir; metni alıntılanmaz.",
   },
   {
     name: "NIST",
     href: "https://physics.nist.gov/PhysRefData/Compositions/",
-    covers: "Referans izotop bileşimleri",
+    covers: "Referans izotop bileşimleri (kaynak gösterilerek serbest)",
+  },
+  {
+    name: "mendeleev 1.4.0",
+    href: "https://pypi.org/project/mendeleev/1.4.0/",
+    covers: "Yarıçaplar, ısı kapasitesi, faz noktaları, bolluk, yarı ömür (MIT, © 2015 Lukasz Mentel)",
+  },
+  {
+    name: "pymatgen-core 2026.12.15",
+    href: "https://pypi.org/project/pymatgen-core/2026.12.15/",
+    covers: "Sertlik, esneklik, elektrik ve ısı özellikleri, terim sembolleri (MIT, © 2011-2012 MIT ve The Regents of the University of California)",
+  },
+  {
+    name: "chemicals 1.5.2",
+    href: "https://pypi.org/project/chemicals/1.5.2/",
+    covers: "Erime ve buharlaşma entalpisi, sıvı yoğunluğu (MIT, © 2016-2021 Caleb Bell)",
+  },
+  {
+    name: "Crystallography Open Database",
+    href: "https://www.crystallography.net/cod/",
+    covers: "Ölçülmüş kristal yapılar (CC0)",
+  },
+  {
+    name: "Wikidata",
+    href: "https://www.wikidata.org/",
+    covers: "Keşfedenlerin adları (CC0)",
+  },
+  {
+    name: "CIAAW / IUPAC",
+    href: "https://ciaaw.org/abridged-atomic-weights.htm",
+    covers: "Li, S ve Br için standart atom ağırlığı (© CIAAW/IUPAC, 2007-2026)",
   },
 ];
 
@@ -95,13 +128,13 @@ export default function DataCoverage() {
     <main className="container-page pb-24 pt-10 lg:pt-14">
       <Seo
         title="Kaynaklar ve veri kapsamı · ElementAPI"
-        description="PubChem, RSC, NIST. null sıfır değildir. 118 element, 214 bileşik; eksik bölümler açıkça boş."
+        description="PubChem, RSC, NIST ve açık lisanslı derlemeler. null sıfır değildir. 118 element, 214 bileşik; eksik bölümler açıkça boş."
         path="/data"
       />
       <PageHeader
         eyebrow="Kaynak"
         title="Kaynaklar ve veri kapsamı"
-        lead={`${coverage.elements} element, ${coverage.compounds} bileşik. Sayı PubChem, RSC ve NIST’ten; Türkçe cümle bizden. Değer yoksa null; suyun erime noktası bile uydurulmaz.`}
+        lead={`${coverage.elements} element, ${coverage.compounds} bileşik. Sayı PubChem, RSC, NIST ve açık lisanslı derlemelerden; Türkçe cümle bizden. Değer yoksa null; suyun erime noktası bile uydurulmaz.`}
         aside={<WorkshopMarks beat="quartz" />}
       />
 
@@ -138,7 +171,11 @@ export default function DataCoverage() {
           <Stat
             label="Boş element bölümü"
             value={formatNumber(coverage.unavailableElementSections.length)}
-            hint="Şemada var, içerikte yok"
+            hint={
+              coverage.unavailableElementSections.length
+                ? "Şemada var, içerikte yok"
+                : "Her bölümde değer taşıyan element var"
+            }
           />
         </StatGrid>
       </Section>
@@ -175,8 +212,8 @@ export default function DataCoverage() {
                 Şema ve içerik
               </h3>
               <p className="mt-2 text-[15px] leading-7 text-ink-2">
-                Bu sürümde {coverage.unavailableElementSections.length} element
-                bölümü tamamen boş. API şemasında alanlar korunur; arayüz bunları
+                Bir bölümün dolu olması, her elementte değer bulunduğu anlamına
+                gelmez. API şemasında boş alanlar korunur; arayüz bunları
                 varsayılan olarak gizler.
               </p>
             </article>
@@ -185,7 +222,7 @@ export default function DataCoverage() {
       </Section>
 
       <Section
-        title="Henüz doldurulmamış bölümler"
+        title="Henüz doldurulmamış veriler"
         description="Eksik olanı saklamıyoruz. Doldurulana kadar bu alanlar API’de null döner."
       >
         <ul className="panel divide-y divide-line">
@@ -198,6 +235,23 @@ export default function DataCoverage() {
               {`${coverage.elements} elementin hiçbirinde doğrulanmış değer yok; bölüm ayrıntı sayfasında gizli.`}
             </GapRow>
           ))}
+          <GapRow icon={CircleDashed} title="Bazı alanlar hiçbir elementte dolu değil">
+            Görünüm, köken, değerlik elektronu, manyetik düzen, Curie sıcaklığı,
+            STP yoğunluğu; Allred–Rochow ve Mulliken elektronegatifliği; evren,
+            Güneş sistemi ve insan vücudu bollukları. Açık lisanslı ve
+            doğrulanabilir bir kaynak bulunana kadar null kalır.
+          </GapRow>
+          <GapRow icon={CircleDashed} title="Ağır yapay elementlerde ölçüm az">
+            Atom numarası 100 ve üstünde tartılabilir örnek yoktur. Kuramsal
+            tahmin, ölçüm gibi yazılmaz.
+          </GapRow>
+          <GapRow icon={CircleDashed} title="Bazı bileşiklerde ölçüm yok">
+            Erime ve kaynama noktası, yoğunluk, çözünürlük ya da GHS
+            sınıflandırması PubChem’de kullanılabilir biçimde bulunmuyorsa ya da
+            kaynağının lisansı ticari kullanıma izin vermiyorsa liste boş kalır;
+            hangisinin neden eksik olduğu kaydın notunda yazar. Boş tehlike
+            listesi “bildirilmemiş” demektir, “güvenli” değil.
+          </GapRow>
           {missingPhotos > 0 && (
             <GapRow icon={ImageOff} title={`${missingPhotos} elementin fotoğrafı yok`}>
               Lisansı uygun fotoğraf bulunamayan ya da gaz olan elementlerde şema
@@ -229,6 +283,27 @@ export default function DataCoverage() {
             </li>
           ))}
         </ul>
+        <h3 className="mt-10 text-xl text-ink">Bileşiklerde alıntılanan kaynaklar</h3>
+        <p className="mt-2 max-w-prose text-[15px] leading-7 text-ink-2">
+          Alıntılar kaynağın kendi sözleridir. Değiştirilenler: boşluklar
+          düzeltilir, çıplak sayının önüne adı yazılır, her alanda en çok dört
+          alıntı kalır ve GHS kodları tehlike cümlelerinden ayrılır. Lisansı
+          ticari kullanıma izin vermeyen kaynaklar alıntılanmaz.
+        </p>
+        <p className="mb-4 mt-3 max-w-prose text-[15px] leading-7 text-ink-2">
+          <strong className="font-semibold text-ink">Tek istisna ECHA’nın GHS kodlarıdır.</strong>{" "}
+          Bunlar olmadan UO₂ ve SO₃ gibi maddelerin tehlikesi görünmezdi. ECHA’nın
+          adı anılarak, yalnız ticari olmayan amaçla yeniden kullanılabilirler.
+          Yalnız ECHA’nın bildirdiği kodlar API’de{" "}
+          <code className="font-mono text-[13px] break-words">safety.ghs.non_commercial</code>{" "}
+          altında ayrıca durur.
+        </p>
+        <SourceList
+          sources={coverage.quotedSources.map((source) => ({
+            ...source,
+            detail: `${formatNumber(source.records)} bileşikte`,
+          }))}
+        />
         <nav aria-label="İlgili sayfalar" className="mt-8">
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {RELATED.map((link) => (

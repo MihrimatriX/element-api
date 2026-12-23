@@ -121,16 +121,16 @@ export function inlineText(tokens) {
 }
 
 /**
- * Link resolver for one guide: other guide pages become app routes (keeping
- * their #anchor), http(s) URLs stay, anything else (repo-relative files,
+ * Link resolver for one guide: other guide pages become app routes (an #anchor is
+ * written as GitHub names it, ı included), http(s) URLs stay, anything else (repo-relative files,
  * pages not written yet) is dropped to plain text.
  */
 function linkResolver(knownFiles) {
   return (href) => {
     if (/^https?:\/\//.test(href)) return href;
-    const page = href.match(/^(?:\.\/)?([\w-]+\.md)(#[\w-]+)?$/);
+    const page = href.match(/^(?:\.\/)?([\w-]+\.md)(?:#(.+))?$/);
     if (!page || !knownFiles.has(page[1])) return null;
-    return pagePath(page[1]) + (page[2] ?? "");
+    return pagePath(page[1]) + (page[2] ? `#${slugify(page[2])}` : "");
   };
 }
 

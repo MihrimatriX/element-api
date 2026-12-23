@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Element.Services.Element.API.Controllers;
+using Element.Services.Element.Core.Application;
 using Element.Services.Element.Core.Domain;
 using Element.Services.Element.Infrastructure.Persistence;
 using Element.Services.IntegrationTests.Infrastructure;
@@ -58,7 +59,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         var expected = startPrice;
         for (var i = 0; i < orders; i++)
         {
-            expected = MarketMaker.NextLast(expected, grams, Math.Max(depth, grams), buy: true);
+            expected = MarketMaker.NextLast(expected, grams, Math.Max(depth, grams), TradeSide.Buy);
         }
 
         Assert.Equal(expected, (await ReadElementAsync("Au")).Price);
@@ -92,7 +93,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         // (same messageId) can reach the broker twice, and consumers drop it by that id. What must hold is
         // one distinct event, one price move and one inbox row; counting raw copies made this test flaky.
         Assert.Single(events.Select(envelope => envelope.GetProperty("messageId").GetString()).Distinct());
-        Assert.Equal(MarketMaker.NextLast(startPrice, 3m, Math.Max(depth, 3m), buy: false), (await ReadElementAsync("Ag")).Price);
+        Assert.Equal(MarketMaker.NextLast(startPrice, 3m, Math.Max(depth, 3m), TradeSide.Sell), (await ReadElementAsync("Ag")).Price);
         Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "InboxState" WHERE "MessageId" = @id""", messageId));
     }
 
@@ -156,19 +157,17 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
         Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%_AddMassTransitOutbox'"""));
     }
 
-    /// <summary>The PriceSimulator path: lock, move, publish through the bus outbox, save, then commit or roll back.</summary>
+    /// <summary>Settles a trade inside a transaction the caller owns, as the inbox does for a consumer, then commits it or rolls it back.</summary>
     private static async Task<decimal> NudgeCopperAsync(WebApplicationFactory<ElementsController> app, bool commit)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ElementDbContext>();
-        var publish = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
+        var settle = scope.ServiceProvider.GetRequiredService<SettleHouseTrade>();
 
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var copper = (await db.LockElementAsync("Cu"))!;
-        var point = copper.RecordTrade(10m, buy: true, DateTime.UtcNow);
-        db.PriceHistories.Add(point);
-        await publish.Publish(new ElementPricesChangedEvent(point.Timestamp, [new ElementPriceItem(copper.Symbol, point.Price)]));
-        await db.SaveChangesAsync();
+        var outcome = await settle.ExecuteAsync(HouseTrade.ForCompletedOrder(Guid.NewGuid(), ElementSymbol.Parse("Cu"), 10m));
+        Assert.Equal(Settlement.PriceMoved, outcome);
+        var price = (await db.ChemicalElements.SingleAsync(element => element.Symbol == "Cu")).PricePerGram;
 
         if (commit)
         {
@@ -179,7 +178,7 @@ public class CatalogOutboxIntegrationTests : IClassFixture<IntegrationTestContai
             await transaction.RollbackAsync();
         }
 
-        return point.Price;
+        return price;
     }
 
     /// <summary>What the Java and Node consumers read: messageId and the URN in messageType[0].</summary>

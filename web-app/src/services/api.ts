@@ -74,44 +74,6 @@ async function request<T>(
   return data as T;
 }
 
-/**
- * Turkish sentences for the ASP.NET Identity error codes registration can hit.
- * The user name is the e-mail, so a taken address reports both duplicate codes.
- * identity-service asks only for a length (Program.cs), so no PasswordRequires* code occurs.
- */
-const IDENTITY_ERRORS: Record<string, string> = {
-  DuplicateEmail: "Bu e-posta zaten kayıtlı.",
-  DuplicateUserName: "Bu e-posta zaten kayıtlı.",
-  InvalidEmail: "Geçerli bir e-posta adresi gir.",
-  InvalidUserName: "Bu e-posta adresi kullanılamıyor.",
-  PasswordTooShort: "Şifre en az 10 karakter olmalı.",
-};
-
-/**
- * Picks a user-facing message from a gateway error body, else returns `fallback`.
- * Reads `error`, `message` or `detail`, then message lists keyed by field or
- * error code: the `errors` member of a validation problem (sign-up reports
- * Identity's codes there), or the bare `{"DuplicateEmail": ["…"]}` body an
- * identity build from before that change sent. Known Identity codes become
- * Turkish sentences; other lists pass the server's text through.
- */
-export function apiError(error: unknown, fallback: string): string {
-  if (!(error instanceof ApiHttpError)) return fallback;
-  const data = error.data;
-  if (typeof data === "string") return data;
-  if (!data || typeof data !== "object") return fallback;
-  const body = data as Record<string, unknown>;
-  for (const key of ["error", "message", "detail"]) {
-    const text = body[key];
-    if (typeof text === "string") return text;
-  }
-  const lists = body.errors && typeof body.errors === "object" ? body.errors : body;
-  const messages = Object.entries(lists).flatMap(([code, list]) =>
-    Array.isArray(list) ? (IDENTITY_ERRORS[code] ?? list.map(String)) : [],
-  );
-  return [...new Set(messages)].join(" ") || fallback;
-}
-
 // ---------------------------------------------------------------------------
 // Auth and API keys
 // ---------------------------------------------------------------------------

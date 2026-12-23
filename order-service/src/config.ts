@@ -1,3 +1,6 @@
+import { Kredi } from "./domain/amounts.js";
+import { Decimal } from "./domain/decimal.js";
+
 /** Development fallback for the shared service-to-service key; refused in production. */
 const DEV_INTERNAL_API_KEY = "element-internal-dev-key";
 
@@ -14,6 +17,14 @@ export function intFromEnv(name: string, fallback: number): number {
     throw new Error(`${name} must be a non-negative integer.`);
   }
   return value;
+}
+
+/** Reads a KREDI amount above zero; unset or empty uses the fallback, and a typo stops startup. */
+function krediFromEnv(name: string, fallback: number): Kredi {
+  const value = Decimal.parse(process.env[name] || fallback);
+  const amount = value && Kredi.of(value);
+  if (!amount?.isPositive) throw new Error(`${name} must be a positive amount.`);
+  return amount;
 }
 
 /** Runtime settings for order-service, read once from environment variables at startup. */
@@ -33,16 +44,17 @@ export const config = {
   inventoryServiceUrl:
     process.env.INVENTORY_SERVICE_URL ?? "http://localhost:5008",
   internalApiKey: process.env.INTERNAL_API_KEY ?? DEV_INTERNAL_API_KEY,
-  defaultSpreadPct: parseFloat(process.env.MARKET_SPREAD_PCT ?? "0.008"),
+  /** Largest order total. wallet-service reads the same variable for its debit: give both the same value. */
+  creditLimit: krediFromEnv("CREDIT_LIMIT", 50_000),
   sagaQueue: "order-service-saga",
   outboxPollMs: intFromEnv("OUTBOX_POLL_MS", 500),
   sagaSweepMs: intFromEnv("SAGA_SWEEP_MS", 5000),
-  /** Seconds a saga may stay in each state before the timeout sweeper fails it. */
+  /** Seconds a saga may stay in each state before the timeout sweeper fails it; 0 switches that deadline off. */
   sagaTimeoutSeconds: {
     Submitted: intFromEnv("SAGA_TIMEOUT_SUBMITTED_SEC", 120),
     StockReserved: intFromEnv("SAGA_TIMEOUT_STOCK_RESERVED_SEC", 120),
     Shipping: intFromEnv("SAGA_TIMEOUT_SHIPPING_SEC", 180),
-  } as Record<string, number>,
+  },
 };
 
 const isProduction = process.env.NODE_ENV === "production";

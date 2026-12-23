@@ -1,13 +1,13 @@
 # Arayüz (web-app)
 
-> Tarayıcıda çalışan React uygulaması. Atlası, laboratuvarı, defteri ve geliştirici sayfalarını, hesaplar açıksa sanal KREDI demosunu gösterir. Bilimsel veriyi v2 API'sinden (ulaşılamazsa paketteki JSON'dan), hesap ve ticaret verisini gateway'in v1 uçlarından alır.
+> Tarayıcıda çalışan React uygulaması. Atlası, laboratuvarı, defteri ve geliştirici sayfalarını, hesaplar açıksa sanal KREDI demosunu gösterir. Bilimsel veriyi v2 API'sinden (ulaşılamazsa siteyle yayımlanan JSON kopyasından), hesap ve ticaret verisini gateway'in v1 uçlarından alır.
 
 | Özellik | Değer |
 |---|---|
 | Teknoloji | React 19, TypeScript 6, Vite 8, Tailwind CSS 4, React Router 7, framer-motion, Radix UI (shadcn kalıbı), lucide-react; testte Node test koşucusu ve Playwright |
 | Port | Docker'da `6241` (host, `WEB_HOST_PORT`) → `80` (nginx); geliştirmede Vite `5173`; bağımsız atlasta aynı derleme science-service içinden `5080` |
 | Klasör | `web-app/` |
-| Veri | Kendi veritabanı yok. Bilim API'si `/api/v2` (yedek: paketteki JSON snapshot'ı), gateway `/api/v1` (hesap, cüzdan, sipariş), tarayıcıda localStorage (defter, oyun skorları, sepet, seçili element, isteğe bağlı tanılama) |
+| Veri | Kendi veritabanı yok. Bilim API'si `/api/v2` (yedek: siteyle yayımlanan JSON kopyası), gateway `/api/v1` (hesap, cüzdan, sipariş), tarayıcıda localStorage (defter, oyun skorları, sepet, seçili element, isteğe bağlı tanılama) |
 | Mesajlaşma | yok; RabbitMQ'ya bağlanmaz, sipariş durumunu HTTP yoklamasıyla izler |
 
 ## Ne işe yarar?
@@ -22,8 +22,9 @@ Sayfa geçişlerini üç parça yönetir. `RouteStage` sayfayı yaylı bir solma
 
 Veri dört kaynaktan gelir:
 
-- Bilim API'si (v2): `src/services/science.ts`. `useScience(kind, id)` tek kaydı ya da bütün listeyi, `listScience(kind)` listeyi `pageSize=100&view=summary` ile bütün sayfaları paralel isteyerek getirir. Adres `SCIENCE_BASE_URL`'dir (geliştirmede Vite vekili üzerinden `/api/v2`, derlemede gateway kökeninde `/api/v2`, bağımsız atlasta aynı kökende `/api/v2`). Yanıtlar yol başına bellekte tutulur, başarısız istek önbellekten atılır, istek 15 sn'de zaman aşımına uğrar.
-- Paketteki veriler: API'ye ulaşılamazsa `src/services/scienceCatalog.ts` devreye girer: catalog-service ve compound-service'in depodaki bilimsel JSON dosyalarından kurulan yaklaşık 1,4 MB'lık ayrı bir parça. Yerel kayıt önce ekrana gelir, API yanıtı gelince onun yerine geçer; hata yalnız iki kaynakta da kayıt yoksa gösterilir. Ayrıca `src/services/elementData.ts` içindeki `STATIC_ELEMENTS` (118 elementin tablo konumu, ağ olmadan da çalışır), `src/data/known-compounds.json` (212 farklı PubChem kimliğine ait 214 laboratuvar kaydı), `src/data/lessons.json` (altı öğrenme rotası; identity-service de okur) ve derleme script'lerinin ürettiği `src/data/coverage.json` ile `src/data/guide.json` kullanılır. `guide.json` pakete gömülmez, `/kilavuz` açılınca ayrı dosya olarak çekilir.
+- Bilim API'si (v2): `src/services/science.ts`. `useScience(kind, id)` tek kaydı, `id` verilmezse bütün listeyi getirir. Liste tek istektir (`pageSize=250&view=summary`): 118 element ve 214 bileşik bir sayfaya sığar. Adres `SCIENCE_BASE_URL`'dir (geliştirmede Vite vekili üzerinden `/api/v2`, derlemede gateway kökeninde `/api/v2`, bağımsız atlasta aynı kökende `/api/v2`). Yanıtlar adres başına bellekte tutulur, başarısız istek önbellekten atılır, istek 15 sn'de zaman aşımına uğrar.
+- Yedek veri: v2 isteği başarısız olursa kayıt veya liste, API'nin de okuduğu `science-service/Data/scientific-elements.json` ya da `scientific-compounds.json` dosyasından gelir. Derleme bu iki dosyayı siteyle birlikte yayımlar; 1,5 ve 2,8 MB'tır (gzip ile yaklaşık 86 ve 176 KB) ve yalnız hata olunca indirilir. Hata, dosya da alınamazsa gösterilir. 404 hata sayılmaz: API'nin tanımadığı kayıt için yedeğe bakılmaz, "bulunamadı" sayfası açılır.
+- Paketteki veriler: `src/services/elementData.ts` içindeki `STATIC_ELEMENTS` (118 elementin tablo konumu, ağ olmadan da çalışır), `src/data/known-compounds.json` (212 farklı PubChem kimliğine ait 214 laboratuvar kaydı), `src/data/lessons.json` (altı öğrenme rotası; identity-service de okur) ve derleme script'lerinin ürettiği `src/data/coverage.json` ile `src/data/guide.json`. `guide.json` pakete gömülmez, `/kilavuz` açılınca ayrı dosya olarak çekilir.
 - Gateway (v1): `src/services/api.ts`, adres `API_BASE_URL`. Giriş ve kayıt, API anahtarları, webhook'lar, element fiyatları (`/elements`, `/market/board`, `/market/movers`, ticker; canlı değişimler `/market/stream` akışından, `src/hooks/usePriceStream.ts`), mağaza ürünleri (`/compounds`), cüzdan, varlıklar ve kredi hareketleri (`/me/wallet`, `/me/holdings`, `/me/ledger`), geri satış (`/desk/sell`) ve siparişler (`/orders`) buradan gider. Oturum iki httpOnly çerezdedir (ADR 0009) ve tarayıcı deposunda hiçbir kimlik bilgisi tutulmaz: identity girişte erişim (`element_session`, 15 dk) ve yenileme (`element_refresh`) çerezlerini kurar, gateway cüzdan, sipariş ve satış uçlarında (`/me`, `/orders`, `/desk`) API anahtarı yerine erişim çerezini kabul eder. Bütün istekler `credentials: "include"` ile gider; `src/services/webSession.ts` erişim token'ı dolmadan 10 sn önce ve bir 401'den sonra bir kez `POST /auth/session/refresh` ile oturumu yeniler. localStorage'da yalnız `elementapi:session` notu durur: kullanıcı kimliği ve iki bitiş zamanı; kopyalanması kimseye erişim vermez. Eski sürümlerin `token` ve `apiKey` anahtarları her açılışta silinir. Hesap ayarları `src/components/auth/accountApi.ts` üzerinden `/auth/profile`, `/auth/password/*`, `/auth/email/*`, `/auth/export` ve `/auth/delete` uçlarını, `src/hooks/useAuthCapabilities.ts` de `GET /auth/capabilities` ile sunucunun e-posta ve captcha yeteneklerini kullanır. Bu istemcilerin hepsi, defter eşitlemesi ve geliştirici deneme alanı tek HTTP çekirdeğinden geçer: `src/lib/http.ts` içindeki `fetchJson` (JSON gövde, gövdeyi de kapsayan zaman aşımı, çağıranın iptali); her istemci kendi adresini, başlıklarını ve süresini verir.
 - Keşif defteri aynı CID ve atom sayılarına sahip yazımları birlikte açar. HCHO ile CH₂O ve NaClO ile NaOCl çiftlerinde tek karışım iki kayıt kazandırır. Eski defterler ve yedekler de okunurken tamamlanır.
 - Tarayıcıda öğrenme: `src/services/useLearning.ts` keşif defterini `elementapi:learning:<kullanıcı>:v1` (misafirde `guest`) anahtarında tutar; localStorage kapalıysa ilerleme sekme kapanana kadar bellekte kalır. Girişliyken her değişiklik `PUT /auth/learning` ile gönderilir ve sunucunun kopyasıyla birleşimi alınır, böylece cihazlar aynı deftere varır; misafirken biriken ilerleme hesaba aktarılabilir. Diğer yerel anahtarlar: `elementapi:games:v1` (yan oyun skorları, defterden ayrı), `elementapi:lab:v1` (eski laboratuvar kaydı; misafir defterine devredilir), `elementapi:elementalCart` (mağaza sepeti), `elementapi:diagnostics:v1` ve `elementapi:diagnostics:enabled` (yalnız onay verilirse tutulan, hiçbir yere gönderilmeyen tanılama). Bütün erişim `src/lib/storage.ts` üzerinden yapılır; depolama kapalıysa hata fırlatılmaz.
@@ -193,6 +194,14 @@ Canlı fiyat akışını (`GET /market/stream`) bileşenlere bağlayan kanca; se
 | `stream` (sabit) | `createPriceStream`'i tarayıcının gerçek parçalarıyla kurar: `EventSource` (yoksa akış hiç açılmaz), `document.hidden`, `visibilitychange` ve `window.setTimeout`. |
 | `usePriceStream(onFrame)` | Bileşen ekrandayken akışa abone olur ve her fiyat karesinde en güncel `onFrame`'i çağırır. Akışın canlı olup olmadığını döner (`useSyncExternalStore`); çağıran taraf bu değere göre yoklamayı yavaşlatır. |
 
+### `web-app/src/lib/apiError.ts`
+Başarısız bir isteğin kullanıcıya gösterilecek cümlesi.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `IDENTITY_ERRORS` (sabit) | Kayıtta karşılaşılabilecek ASP.NET Identity kodlarının Türkçe cümleleri: `DuplicateEmail` ve `DuplicateUserName` "Bu e-posta zaten kayıtlı.", `InvalidEmail`, `InvalidUserName`, `PasswordTooShort` "Şifre en az 10 karakter olmalı.". identity-service yalnız uzunluk istediği için `PasswordRequires*` kodları gelmez. |
+| `apiError(error, fallback)` | Gateway hata gövdesinden kullanıcıya gösterilecek mesajı seçer. 502, 503 ve 504'te "Sistem şu an yanıt veremiyor. Birkaç saniye sonra yeniden dene." der, çünkü servislerin cümlesi İngilizcedir; 401'de "Oturumun kapanmış. Yeniden giriş yap." der. Yalnız identity-service'in `message` alanı Türkçe olduğu için olduğu gibi kalır. Öteki durumlarda: düz metin gövde olduğu gibi; sonra `error`, `message` ya da `detail`; sonra alan ya da hata koduna göre mesaj listeleri (ASP.NET doğrulamasının `errors` nesnesi; kayıt hataları da artık oradadır. Eski bir identity sürümünün çıplak `{"DuplicateEmail": ["…"]}` gövdesi de okunur). Bilinen Identity kodları Türkçe cümleye çevrilir, aynı cümle bir kez yazılır; bulamazsa `fallback` döner. |
+
 ### `web-app/src/lib/captcha.ts`
 Cloudflare Turnstile site anahtarını derleme anında okur.
 
@@ -274,8 +283,6 @@ Hesap ve ticaret kapısının (`/api/v1`) istemcisi. İstekleri oturum çerezler
 | `toQuery(params)` | `?a=1&b=2` sorgu dizgisini kurar; `null`, `undefined` ve boş değerleri atlar. |
 | `DASHBOARD_KEY_DESCRIPTION` (sabit) | Eski sürümlerin kendine ürettiği anahtarın açıklaması ("Web Dashboard Key"); site artık anahtar üretmez, `ApiKeysPanel` kalan etkin anahtarları "Eski web anahtarı" rozetiyle işaretler. |
 | `request(method, path, options)` | Ortak istek akışı: isteği sorgu dizgisiyle `sessionFetch`'e verir (`anonymous` seçeneğiyle, yani giriş ve kayıtta, çerezleri yine kaydeden düz `fetchJson`'a); varsayılan 10 sn zaman aşımı gövdenin okunmasını da kapsar. Düz metin hata gövdesini (ASP.NET `BadRequest("…")`) olduğu gibi tutar; başarısızlıkta `ApiHttpError` fırlatır. Buraya ulaşan 401, oturumun bittiği anlamına gelir (`sessionFetch` yenilemeyi zaten denedi). |
-| `IDENTITY_ERRORS` (sabit) | Kayıtta karşılaşılabilecek ASP.NET Identity kodlarının Türkçe cümleleri: `DuplicateEmail` ve `DuplicateUserName` "Bu e-posta zaten kayıtlı.", `InvalidEmail`, `InvalidUserName`, `PasswordTooShort` "Şifre en az 10 karakter olmalı.". identity-service yalnız uzunluk istediği için `PasswordRequires*` kodları gelmez. |
-| `apiError(error, fallback)` | Gateway hata gövdesinden kullanıcıya gösterilecek mesajı seçer: düz metin gövde olduğu gibi; sonra `error`, `message` ya da `detail`; sonra alan ya da hata koduna göre mesaj listeleri (ASP.NET doğrulamasının `errors` nesnesi; kayıt hataları da artık oradadır. Eski bir identity sürümünün çıplak `{"DuplicateEmail": ["…"]}` gövdesi de okunur). Bilinen Identity kodları Türkçe cümleye çevrilir, aynı cümle bir kez yazılır; bulamazsa `fallback` döner. |
 | `authService.login(credentials)` | `POST /auth/login` atar; yanıtın çerezlerini tarayıcı saklar, kendisi `startSession` ile yalnız kullanıcı kimliğini ve bitiş zamanlarını not eder. Gövdedeki `token`'ı saklamaz. Yanıtta bu alanlar yoksa hata fırlatır. |
 | `authService.register(userData)` | `POST /auth/register` ile ad, soyad, e-posta, şifre ve isteğe bağlı CAPTCHA jetonuyla hesap açar. |
 | `apiKeyService.generate(description, rateLimitTps)` | `POST /api-keys/generate` ile yeni API anahtarı üretir (varsayılan 5 TPS). |
@@ -314,12 +321,26 @@ API dokümanları ve geliştirici sayfalarındaki deneme alanı (playground) ile
 
 | Fonksiyon | Ne yapar |
 |---|---|
+| `requestPath(template, values)` | Yolu kullanıcı girdisinden kurar: `{parametre}` yer tutucularını doldurur, kalan değerleri sorguya kodlar, boşları atlar. Form kısayolları burada API parametresine döner: `direction=desc` sıralamanın başına `-` koyar, `range` + `min`/`max` ise `<anahtar>_min` ve `<anahtar>_max` olur. |
 | `playgroundView(status, etag, body)` | Deneme alanında gösterilecek değeri seçer: 304 yanıtında gövde olmadığı için durum, ETag ve Türkçe açıklama döner, diğer durumlarda gövdeyi olduğu gibi döner. |
 | `API_KEY_ENV` (sabit) | Örneklerin v1 API anahtarını okuduğu ortam değişkeninin adı (`ELEMENTAPI_KEY`); anahtar hiçbir zaman koda veya adrese yazılmaz. |
-| `catalogQuery(resource, search, fields, pageSize, page)` | Element veya bileşik araması için kullanıcı girdisini URL parametreleri olarak kodlar. |
-| `requestSnippets(url, keyed)` | Bir GET isteği için curl, JavaScript ve Python örnekleri üretir; `keyed` true ise `X-API-Key` başlığını ortam değişkeninden okuyan sürümü yazar. |
+| `catalogQuery(resource, search, fields, pageSize, page, filters)` | Element veya bileşik listesinin yolunu arama, alan seçimi, sayfa ve süzgeçlerden `requestPath` ile kurar. |
+| `requestSnippets(url, keyed)` | Bir GET isteği için curl, JavaScript ve Python örnekleri üretir. CSV isteğinin yanıtını metin olarak okutur, 429'da `Retry-After` süresini gösterir; `keyed` true ise `X-API-Key` başlığını ortam değişkeninden okuyan sürümü yazar. |
 | `postSnippet(url, body)` | JSON gövdeli ve API anahtarı başlıklı bir curl POST örneği üretir. |
 | `statusTone(status)` | HTTP durumunun rozet tonunu seçer: 2xx başarı, 304 bilgi, diğer 4xx uyarı, geri kalanı tehlike. |
+
+### `web-app/src/services/science.ts`
+Bilim API'sinin (`/api/v2`) istemcisi ve hata durumundaki yedeği. Kayıt türlerini (`ScientificElement`, `ScientificCompound`, `ScientificRecord`) de dışa verir.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `scienceUrl(path)` | `elements/fe` gibi bir yolun tam API adresini kurar. |
+| `fetchJson(url)` | JSON'u çerezsiz ve 15 sn zaman aşımıyla ister. 404'te `ScienceNotFoundError`, başka her sorunda "Bilimsel veri servisine ulaşılamadı." hatası fırlatır. |
+| `getCached(url)` | Aynı adresi bir kez ister ve yanıtı bellekte tutar; başarısız isteği atar ki yeniden denenebilsin. |
+| `requestScience(kind, id)` | Tek kaydı ya da türün bütün listesini (`pageSize=250&view=summary`) API'den getirir. |
+| `localFallback(kind, id)` | Kaydı veya listeyi siteyle yayımlanan JSON dosyasından okur; bulamazsa `undefined` döner. |
+| `useScience(kind, id)` | `{ data, error, notFound, retry }` döner. API hata verirse `localFallback`'i dener, 404'te denemez; `error` yalnız gösterecek veri yoksa dolar. |
+| `formatScience(value, unit)` | Ölçüm değerini Türkçe biçimde, en çok yedi anlamlı basamakla yazar; değer yoksa "—". |
 
 ### `web-app/src/services/session.ts`
 Tarayıcıdaki web oturumunun kuralları (ADR 0009). Kimlik bilgisi iki httpOnly çerezdedir ve hiçbir betik okuyamaz; bu modül yalnız kimin, ne zamana kadar girişli olduğunu söyleyen bir not tutar (`elementapi:session`: kullanıcı kimliği, erişim token'ının ve oturumun bitişi). Tarayıcı (fetch, depolama, saat, kilit) dışarıdan verildiği için kurallar Node test koşucusunda sınanır; uygulamanın tek oturumu `webSession.ts`'te kurulur.
@@ -592,7 +613,7 @@ Hesaplar kapalı derlemede (yalnız atlas kurulumu) hesap ve ticaret rotalarınd
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `GUEST_FACTS` (veri) | Misafire girişten sonra ne alacağını anlatan üç madde: 10.000 sanal KREDI'lik cüzdan, otomatik üretilen ilk ticaret anahtarı, v2'nin anahtarsız olduğu. |
+| `GUEST_FACTS` (veri) | Misafire girişten sonra ne alacağını anlatan üç madde: hoş geldin kredili cüzdan (`WELCOME_CREDIT`), kendi programı için üretebileceği API anahtarı, v2'nin anahtarsız olduğu. |
 | `Account()` | Arama motorlarına kapalı SEO yazar; oturum açıksa `AccountOverview`, değilse `GuestAccount` çizer. |
 | `GuestAccount()` | "Hesabım" başlığını `returnTo=/account` ile giriş ve kayıt düğmeleriyle ve üç bilgi maddesiyle gösterir. |
 | `AccountOverview()` | Varlıkları ve siparişleri (15 sn'de bir) yükler, piyasa tahtasından satış fiyatlarını alır; bakiye, bugünkü satış fiyatıyla varlık değeri, ürün sayısı ve teslim edilen sipariş istatistiklerini, her satırda ürünü önceden seçili "Sat" bağlantılı varlık tablosunu, sipariş tablosunu, "Kredi hareketleri" tablosunu (`LedgerTable`) ve API anahtarı ile webhook panellerini çizer. Kredi hareketleri zamanlayıcıyla yoklanmaz: sipariş yoklaması bir siparişin durumunun değiştiğini gösterdiğinde `useLedger().refresh` ile en yeni sayfa ve `refreshWallet` ile bakiye yeniden okunur; cüzdan iadeyi sipariş başarısız göründükten biraz sonra yazdığı için 4 sn sonra bir kez daha okunur. Sipariş tablosundan yapılan iptal de bir durum değişikliği olduğu için aynı yenilemeyi başlatır. |
@@ -603,7 +624,7 @@ Hesaplar kapalı derlemede (yalnız atlas kurulumu) hesap ve ticaret rotalarınd
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `OUTLINE` (veri) | İçindekiler: "Bilimsel API · v2" (canlı istek, referans, örnekler, ETag, parametreler, özet, hatalar, İngilizce özet) ve "Hesaplı uçlar · v1" (anahtar ve sınırlar, webhooklar, simülasyon). |
+| `OUTLINE` (veri) | İçindekiler: "Bilimsel API · v2" (canlı istek, uçlar, tek kayıt, listeler, karşılaştırma ve istatistik, arama ve sınıflama, molar kütle ve denklem, ETag, parametreler, özet, hatalar, İngilizce özet) ve yalnız hesaplar açıkken "Hesaplı uçlar · v1" (anahtar ve sınırlar, webhooklar, simülasyon). |
 | `SECTION_IDS` (sabit) | Kaydırma izleyicisinin (scroll spy) takip ettiği bütün bölüm kimlikleri. |
 | `ApiDocs()` | SEO ve WebAPI JSON-LD'si yazar; tembel yüklenen sayfada tarayıcının kaçırdığı `#bölüm` atlamasını yeniden yapar; `#simulation` adresine (sonradan gelinse bile) varınca kapalı simülasyon bölümünü açar; masaüstünde yapışkan, mobilde açılır içindekilerle bütün referans bölümlerini çizer. |
 | `handleNavigate(id)` (`ApiDocs` içinde) | İçindekilerden simülasyon bağlantısına yeniden tıklanınca (adres değişmese de) bölümü yeniden açar. |
@@ -623,7 +644,7 @@ Hesaplar kapalı derlemede (yalnız atlas kurulumu) hesap ve ticaret rotalarınd
 |---|---|
 | `groupsBySlug` (sabit) | Formül ayrıştırmak ucuz olmadığı için her bileşiğin katalog gruplarını bir kez hesaplar. |
 | `groupOptions` (sabit) | "Tümü" ve her grup için sayılarıyla birlikte çip seçenekleri. |
-| `Compounds()` | Bileşik kayıtlarını yükler, API'de olmayanları yerel katalogdan tamamlar, arama ve grup süzgecini uygular, sonuç sayısını duyurur; API hatasında "gömülü katalog gösteriliyor" uyarısı, sonuç yoksa boş durum, varsa `CompoundCard` ızgarası çizer. |
+| `Compounds()` | Bileşik kayıtlarını yükler, API'de olmayanları yerel katalogdan tamamlar, arama ve grup süzgecini uygular, sonuç sayısını duyurur; API ve yedek veri ikisi de alınamazsa "Yapı görselleri ve özetler yüklenemedi" uyarısı, sonuç yoksa boş durum, varsa `CompoundCard` ızgarası çizer. |
 | `clearFilters()` (`Compounds` içinde) | Arama metnini ve grup seçimini temizler. |
 
 ### `web-app/src/pages/DataCoverage.tsx`
@@ -631,11 +652,11 @@ Hesaplar kapalı derlemede (yalnız atlas kurulumu) hesap ve ticaret rotalarınd
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `SECTION_LABELS` / `SOURCES` / `RELATED` (veri) | Boş element bölümlerinin Türkçe adları, kaynak listesi (PubChem, RSC, NIST) ve ilgili sayfa bağlantıları. |
+| `SECTION_LABELS` / `SOURCES` / `RELATED` (veri) | Boş element bölümlerinin Türkçe adları, dokuz veri kaynağı (PubChem, RSC, NIST, mendeleev, pymatgen-core, chemicals, COD, Wikidata, CIAAW) ve her birinin ne sağladığı, ilgili sayfa bağlantıları. |
 | `retrievalDates` (sabit) | `coverage.json` içindeki `2026-09-05 / 2026-09-17` gibi tarihleri "5 Eylül 2026 ve 17 Eylül 2026" biçiminde Türkçe yazar. |
 | `percent(part, whole)` | Oranı tam sayı yüzdeye yuvarlar (fotoğraf ve yapı görseli ilerleme çubukları için). |
 | `GapRow({ icon, title, children })` | Bir eksikliği ve arayüzün onun yerine ne gösterdiğini uyarı simgeli bir satır olarak çizer. |
-| `DataCoverage()` | Sürüm istatistiklerini (element, bileşik, Türkçe anlatım, fotoğraf, yapı görseli, boş bölüm), "null sıfır değildir" açıklamasını, doldurulmamış bölümleri ve fotoğrafı olmayan elementleri, kaynakları ve ilgili bağlantıları çizer. |
+| `DataCoverage()` | Sürüm istatistiklerini (element, bileşik, Türkçe anlatım, fotoğraf, yapı görseli, boş bölüm), "null sıfır değildir" açıklamasını, eksikleri (varsa bütünüyle boş bölümler, hiçbir elementte dolu olmayan alanlar, ağır yapay elementler, fotoğrafı olmayanlar), kaynakları, bileşiklerde alıntılanan kaynakları lisanslarıyla ve ilgili bağlantıları çizer. |
 
 ### `web-app/src/pages/Demo.tsx`
 `/demo`: sanal KREDI simülasyonunu (piyasa → mağaza → sipariş saga'sı) atlastan açıkça ayrı bir vitrin olarak anlatır.
@@ -650,8 +671,9 @@ Hesaplar kapalı derlemede (yalnız atlas kurulumu) hesap ve ticaret rotalarınd
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `AUDIENCE` / `TERMS` (veri) | API'yi kimlerin kullandığına dair üç madde ve özet kullanım şartları (sayfala ve ETag kullan, kaynak göster, v1 KREDI'yi gerçek para gibi sunma). |
-| `Developers()` | Başlığı deneme tezgâhı ve OpenAPI düğmeleriyle ve yanında canlı isteği (`LiveRequest`) çizer; "Bilmen gerekenler" (`ApiFacts`), `SCIENCE_ROUTES` tablosu (yol, döndürdüğü, kabul ettiği parametreler), kullanıcı kitlesi ve şartlar (tam metin ve değişiklik kaydı bağlantılarıyla) ve sonraki adımlar bölümlerini gösterir. |
+| `SHOWCASE_PATHS` / `SHOWCASE` (veri) | Sayfada çalıştırılabilen yedi örnek: sıralama, karşılaştırma, istatistik, arama, molar kütle, denkleştirme, CSV. |
+| `AUDIENCE` / `TERMS` (veri) | API'yi kimlerin kullandığına dair üç madde ve özet kullanım şartları (listeyi `pageSize=250` ile tek istekte al, ETag kullan, kaynak göster, v1 KREDI'yi gerçek para gibi sunma). |
+| `Developers()` | Başlığı deneme tezgâhı ve OpenAPI düğmeleriyle ve yanında canlı isteği (`LiveRequest`) çizer; çalıştırılabilen örnekleri (`ExampleRequests`), "Bilmen gerekenler" (`ApiFacts`), bütün v2 uçlarını (`EndpointGroups`), kullanıcı kitlesi ve şartlar (tam metin ve değişiklik kaydı bağlantılarıyla) ve sonraki adımlar bölümlerini gösterir. |
 
 ### `web-app/src/pages/Feedback.tsx`
 `/feedback`: yalnız yerelde çalışan geri bildirim; isteğe bağlı tanılama kaydı sayaçlarıyla ve kayıtla birlikte JSON olarak indirilen bir not; sunucuya hiçbir şey gitmez.
@@ -760,7 +782,7 @@ Hesap açma; CAPTCHA yoksa doğrudan giriş yapıp `?returnTo` adresine döner (
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `PERKS` / `EMPTY_FORM` (veri) | Hesap açmanın üç faydası (her cihazda aynı defter, hoş geldin kredisi (`WELCOME_CREDIT`, cüzdanın verdiği tutar) ve ticaret anahtarı, kaybolmayan sipariş geçmişi) ve boş form değerleri. |
+| `PERKS` / `EMPTY_FORM` (veri) | Hesap açmanın üç faydası (her cihazda aynı defter, hoş geldin kredisi (`WELCOME_CREDIT`, cüzdanın verdiği tutar) ile alışveriş, kaybolmayan sipariş geçmişi) ve boş form değerleri. |
 | `Register()` | Fayda listesini, ad, soyad, e-posta, şifre ve şifre tekrarı alanlarını, CAPTCHA'yı ve `returnTo` korunarak giriş bağlantısını çizer. |
 | `handleChange(event)` (`Register` içinde) | Değişen alanı forma yazar; şifre alanlarından biri değişince eşleşmeme uyarısını kaldırır. |
 | `goToLogin()` (`Register` içinde) | "Hesap oluştu" mesajını gösterip 1,2 sn sonra giriş sayfasına gider. |
@@ -1379,10 +1401,11 @@ Bilimsel kayıt anahtarlarının Türkçe etiketleri ve özellik bölümlerini h
 | Fonksiyon | Ne yapar |
 |---|---|
 | `PROPERTY_LABELS` | Kayıt anahtarlarının Türkçe etiketleri; buradaki üst düzey anahtarlar ayrıntı sayfasında açılır bölüm olur, iç anahtarlar satır etiketi olarak aynı haritayı kullanır. |
-| `SECTION_NOTES` | Sayıları kolay yanlış okunan bölümlerin (izotoplar, güvenlik, termodinamik) başına konan okuma notları. |
+| `SECTION_NOTES` | Sayıları kolay yanlış okunan bölümlerin (termodinamik, mekanik, elektromanyetik, kristal yapı, izotoplar, güvenlik) başına konan okuma notları. |
 | `isPopulated(value)` | Değerin en az bir gerçek veri taşıyıp taşımadığını söyler (null, boş metin ya da yalnız boş çocuklar sayılmaz). |
 | `propertyLabel(key, parentKey)` | Anahtarın satır etiketini döner; örgü parametrelerindeki `c`'yi Santigrat'tan ayırır, bilinmeyen anahtarda alt çizgileri boşluğa çevirir. |
-| `formatPropertyNumber(value, key)` | Sayıyı kaynak hassasiyetini koruyarak (14 anlamlı basamak) Türkçe biçimler; yıl, CID ve "number" ile biten anahtarlarda binlik ayırıcı koymaz. |
+| `formatPropertyNumber(value, key)` | Sayıyı kaynak hassasiyetini koruyarak (14 anlamlı basamak) Türkçe biçimler; çok küçük sayıları onun kuvveti olarak yazar ("9,61 × 10⁻⁸"), yıl, CID ve "number" ile biten anahtarlarda binlik ayırıcı koymaz. |
+| `onPage(section)` | `safety.ghs.non_commercial` alanını çıkarır: API istemcileri içindir, sayfada aynı kodları ikinci kez gösterirdi. |
 | `propertySections(record, showMissing)` | Kaydın etiketli üst düzey bölümlerini kayıt sırasıyla döner; boş olanları yalnız `showMissing` açıkken ekler. |
 | `sectionCount(value)` | Bölüm rozetinin metnini üretir: liste için "n kayıt", nesne için dolu yaprak sayısıyla "n değer"; boşsa `null`. |
 | `countLeaves(value)` | Bir değerdeki dolu yaprak değerleri sayar (her liste bir sayılır). |
@@ -1396,7 +1419,7 @@ Bilimsel kayıt anahtarlarının Türkçe etiketleri ve özellik bölümlerini h
 |---|---|
 | `PropertyDisclosure({ section, open, onOpenChange, showMissing })` | Bir bölümü `h3` başlıklı, rozetli ("n değer" ya da "Veri yok") açılır grup olarak çizer; varsa okuma notunu ve `PropertyValue` içeriğini gösterir. |
 | `clickedAnchor(event)` | Değiştirici tuşsuz sol tıklamanın hedefi sayfa içi bir bağlantıysa (`#isotopes`) çapa adını, değilse `null` döner. |
-| `PropertySections({ record })` | Filtreyi, eksik alan anahtarını ve açık bölüm kümesini tutar; filtrelerken eşleşen her bölümü açık gösterir ve "Tümünü aç/kapat"ı kapatır; adres `#<bölüm>` ile gelirse ya da aynı çapaya tıklanırsa filtreyi temizleyip o bölümü açar; arama eşleşmezse "Aramayı temizle" düğmeli, hiç veri yoksa "Doğrulanmış özellik verisi yok" boş durumunu gösterir. |
+| `PropertySections({ record })` | Kaydın kendi okuma notları varsa üstte "Bu kaydın sayıları neyi anlatıyor?" kutusunda gösterir (`recordNotes`). Filtreyi, eksik alan anahtarını ve açık bölüm kümesini tutar; filtrelerken eşleşen her bölümü açık gösterir ve "Tümünü aç/kapat"ı kapatır; adres `#<bölüm>` ile gelirse ya da aynı çapaya tıklanırsa filtreyi temizleyip o bölümü açar; arama eşleşmezse "Aramayı temizle" düğmeli, hiç veri yoksa "Doğrulanmış özellik verisi yok" boş durumunu gösterir. |
 | `reveal(key)` | Filtreyi temizler ve bölümü açar; hedefin kaymaması için filtrenin açık tuttuğu bölümleri de açık bırakır. |
 | `onDocumentClick` (`useEffectEvent`) | Belgedeki her tıklamada `clickedAnchor` ile çapayı okur ve kayıtta varsa `reveal` çağırır (URL zaten o çapada olsa bile). |
 | `setOpen(key, open)` | Tek bir bölümü açık kümesine ekler ya da çıkarır. |
@@ -1407,7 +1430,7 @@ Her biçimdeki bilimsel değeri çizer: sayı ya da metin, çip listesi, alt kay
 | Fonksiyon | Ne yapar |
 |---|---|
 | `Missing({ children })` | Soluk "Veri yok" (ya da verilen) metnini yazar. |
-| `ScalarValue({ value, fieldKey })` | Sayıyı `formatPropertyNumber` ile, mantıksal değeri "Evet/Hayır", adresi "Kaynağı incele" dış bağlantısı, kaynak gösterimli sayıyı ("53.93960899(53)") tek aralıklı yazıyla, diğer metni olduğu gibi yazar. |
+| `ScalarValue({ value, fieldKey })` | Sayıyı `formatPropertyNumber` ile, mantıksal değeri "Evet/Hayır", adresi "Kaynağı incele" dış bağlantısı, kaynak gösterimli sayıyı ("53.93960899(53)") tek aralıklı yazıyla, diğer metni `formatPropertyText` ile yazar. |
 | `isScalarList(items)` | Listedeki her öğenin null ya da yalın değer olup olmadığını söyler. |
 | `ValueList({ items, fieldKey, showMissing })` | Yalın listeyi çipler hâlinde, nesne listesini (izotoplar, raporlar) iki sütunlu kart ızgarası olarak çizer; boş listede not yazar. |
 | `FieldList({ record, fieldKey, showMissing })` | Nesnenin alanlarını tanım listesi olarak çizer; iç içe grupları sol çizgili girintiyle, yalın değerleri etiket/değer satırı olarak gösterir ve boş alanları `showMissing` kapalıyken gizler. |
@@ -1420,7 +1443,7 @@ Ayrıntı sayfasının kayıt yardımcıları: laboratuvar bağlantısı, JSON i
 |---|---|
 | `labHref(subject)` | Element laboratuvarda varsa `/lab?material=<sembol>`, bileşik laboratuvar kataloğundaysa `/lab/formula?compound=<slug>` döner; yoksa `undefined`. |
 | `downloadRecord(record)` | Tam kaydı tarayıcıda `<id>.json` olarak indirir ve geçici nesne adresini 1 sn sonra serbest bırakır. |
-| `recordSources(record, atlas)` | Kaynak bilgisindeki (provenance) veri kaynaklarını ve editoryal kaynakları birleştirir, aynı adresi bir kez bırakır. |
+| `recordSources(record, atlas)` | Kaynak bilgisindeki (provenance) veri kaynaklarını, alıntılanan kaynakları ve editoryal kaynakları lisanslarıyla birleştirir, aynı adresi bir kez bırakır. |
 | `formatRetrievedAt(value)` | ISO tarihini "5 Eylül 2026" biçimine çevirir; başka her şeyde (çevrimdışı katalogdaki "catalog") `null` döner. |
 
 ### `web-app/src/components/detail/RecordHero.tsx`
@@ -1444,12 +1467,19 @@ Bilimsel kaydın üst kısmı: konum izi, sembol hücresi ya da formül levhası
 | `RecordOverview({ editorial })` | Kullanım alanlarını numaralı listeler (yoksa "henüz eklenmedi" der), kapsam notunu ekler ve hikâye varsa yanında "Kısa hikâyesi" panelini gösterir. |
 
 ### `web-app/src/components/detail/RecordSources.tsx`
-"Kaynaklar ve veri kapsamı" bölümü: alım tarihi ve her kaynak için bir kart.
+"Kaynaklar ve veri kapsamı" bölümü: alım tarihi ve kaynakların lisanslı listesi.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `hostOf(url)` | Adresin `www.` önekisiz alan adını döner; çözülemezse adresin kendisini. |
-| `RecordSources({ sources, retrievedAt })` | Tarih biliniyorsa "… tarihinde alındı", değilse çevrimdışı katalog notunu yazar ve her kaynağı alan adlı bir `LinkCard` olarak dizer. |
+| `RecordSources({ sources, retrievedAt })` | Tarih biliniyorsa "… tarihinde alındı", değilse çevrimdışı katalog notunu yazar ve kaynakları `SourceList` ile dizer. |
+
+### `web-app/src/components/detail/SourceList.tsx`
+Kaynak satırları; kayıt sayfası ve `/data` kullanır.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `SourceList({ sources })` | Her kaynağın adını (adresi varsa bağlantıyla), kısa bilgisini ve bağlantılı lisansını alt alta yazar. |
 
 ### `web-app/src/components/detail/RecordStates.tsx`
 Kayıt sayfasının yükleniyor, bulunamadı ve hata görünümleri.
@@ -1461,6 +1491,16 @@ Kayıt sayfasının yükleniyor, bulunamadı ve hata görünümleri.
 | `suggestionsFor(id)` | Türkçe adı ya da sembolü bilinmeyen kimlikle başlayan en fazla 6 elementi önerir ("/element/demir" → Fe). |
 | `RecordNotFound({ kind, id, path })` | `noIndex` SEO ile 404 sayfası çizer, adres biçimini açıklar, tablo ve bileşik bağlantılarını ve varsa "Bunu mu arıyordun?" önerilerini gösterir. |
 | `RecordError({ kind, message, path, onRetry })` | Önbellekte hiçbir şey yokken ağ ya da sunucu hatasında mesajı ve "Yeniden dene" düğmesini gösterir. |
+
+### `web-app/src/components/detail/sourceText.ts`
+Veri dosyasındaki İngilizce kaynak metinlerinin ekrandaki Türkçesi. API ve indirilen JSON kaynağın yazımını korur.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `powerOfTen(mantissa, exponent)` | "9,61" ve -8'den "9,61 × 10⁻⁸" yazar. |
+| `formatPropertyText(value, key)` | Kristal yapı, hâl, koşul ve esneklik metinlerini Türkçeye çevirir, yarı ömrü "4,463 × 10⁹ yıl" biçiminde yazar; başka alanlara dokunmaz. |
+| `licenseLabel(license)` | Lisansın ekrandaki Türkçe adı; "CC BY 4.0" gibi kısa adlar ve telif satırları olduğu gibi kalır. |
+| `recordNotes(record)` | Kaydın `provenance.notes` notlarını Türkçe döner (allotrop, faz, molar temel). Bölüm notunun zaten söylediklerini atlar, tanımadığı notu olduğu gibi bırakır. |
 
 ### `web-app/src/components/detail/RelatedCompounds.tsx`
 Yalnız element kayıtlarında, formülünde o elementi içeren katalog bileşiklerini listeleyen bölüm.
@@ -2012,9 +2052,20 @@ Bir v2 istemcisinin bilmesi gereken altı kural.
 | Fonksiyon | Ne yapar |
 |---|---|
 | `keyHint(path, keyed, signedIn)` | Seçili isteğin anahtar isteyip istemediğini açıklayan ipucunu üretir: bilimsel API açık; girişliyse istek burada oturumla gider ama kendi kodunda anahtar gerekir; değilse hesap sayfası bağlantısı. |
-| `ApiPlayground()` | Ücretsiz v2 için arama, alan seçimi, sayfa boyutu ve sayfa geçişleri sunar. Gönderilen sorgu değişince önceki yanıtı gizler. Hesaplar kapalıysa v1 seçeneklerini göstermez. |
+| `initialValues(form)` / `formPath(form, values, page)` | Seçilen formun açılış değerlerini ve girilen değerlerden istek yolunu üretir. |
+| `FormFields({ fields, values, onChange })` | Formun alanlarını çizer; sayı alanında yazılan virgülü API'nin okuduğu noktaya çevirir. |
+| `ApiPlayground()` | Hazır bir isteği ya da bir formu seçtirir: element ve bileşik listesi, arama, karşılaştırma, istatistik, molar kütle, denkleştirme. Listelerde "Süz, sırala, CSV al" bölümü ve sayfa düğmeleri vardır; kayıt sayısını yanıtın `info.count` alanından, CSV'de `X-Total-Count` başlığından alır. "Aynı ETag ile sor" 304'ü gösterir. Sorgu değişince önceki yanıt gizlenir. Hesaplar kapalıysa v1 seçenekleri görünmez. |
+| `select(next)` / `changeValue(name, value)` | Başka istek ya da form seçer; form alanını değiştirir. İkisi de ilk sayfaya döner. |
+| `changePage(target)` | Listenin istenen sayfasını gönderir. |
 | `run(target, extraHeaders)` | Gönderimi `api_example_run` olarak izler (`track`) ve isteği gönderir; girişli ziyaretçinin v1 isteği oturum çereziyle gider. |
 | `runPreset(target)` | Seçimi hızlı örneğe çevirip hemen gönderir. |
+
+### `web-app/src/components/developer/DefinitionRows.tsx`
+Parametre ve hata listelerinin ortak görünümü.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `DefinitionRows({ rows })` | Terimi ve kısa notunu solda, açıklamayı sağda gösterir; dar ekranda alt alta dizer, yatay kaydırma gerekmez. |
 
 ### `web-app/src/components/developer/DocsToc.tsx`
 Dokümanların "Bu sayfada" içindekiler listesi.
@@ -2027,18 +2078,35 @@ Dokümanların "Bu sayfada" içindekiler listesi.
 API dokümanlarındaki düz metin paragraflarının sınıfını (`proseClass`: gövde boyu ve okunur satır genişliği) dışa verir (fonksiyon yok).
 
 ### `web-app/src/components/developer/endpoints.ts`
-`/developers` ve `/docs` sayfalarının paylaştığı sabit API kataloğu: tezgâhın gönderebileceği istekler ve doküman tablolarının satırları.
+`/developers` ve `/docs` sayfalarının paylaştığı sabit API kataloğu: tezgâhın gönderebileceği istekler, formlar ve doküman listelerinin satırları. Yol, parametre ve özellik listelerinin `public/openapi.json` ile aynı kaldığını `tests/free-api.test.mjs` denetler.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `IRON_PATH` / `WATER_PATH` | Varsayılan demir ve su istek yolları. |
-| `SCIENCE_ENDPOINTS` | Anahtarsız bilimsel v2 istekleri: tam demir kaydından alan seçimine, aramaya ve 400/404 hata gövdelerine kadar. |
+| `IRON_PATH`, `WATER_PATH`, `DENSEST_PATH`, `COMPARE_PATH`, `DENSITY_PATH`, `SEARCH_PATH`, `MOLAR_MASS_PATH`, `BALANCE_PATH`, `CSV_PATH` | Birden çok yerde kullanılan örnek istek yolları. |
+| `SCIENCE_ENDPOINTS` | Anahtarsız v2 örnekleri: yolu, adı ve ne gösterdiği. `section` alanı örneğin hangi doküman bölümünde çalışacağını söyler. |
+| `examplesOf(section)` | Bir doküman bölümünün örneklerini döner. |
 | `SIMULATION_ENDPOINTS` | Yalnız hesaplı derlemede gösterilen v1 kredi simülasyonu istekleri; bazıları anahtar ister (`keyed`). |
 | `isSciencePath(path)` | Yol `/api/v2` ile başlıyorsa (açık bilim API'si) true döner. |
 | `findEndpoint(path)` | Yolun tezgâh kataloğundaki girdisini döner; katalog dışıysa `undefined`. |
-| `SCIENCE_ROUTES` | `/developers` hızlı listesi için beş v2 yolu, döndürdükleri ve kabul ettikleri. |
-| `QUERY_PARAMETERS` | v2 sorgu parametreleri (`view`, `include`, `fields`, `q`, filtreler, sayfalama), nerede geçerli oldukları ve anlamları. |
+| `ROUTE_GROUPS` | Bütün v2 yolları, OpenAPI'deki gruplarıyla: döndürdükleri ve kabul ettikleri. |
+| `ELEMENT_PROPERTIES` / `COMPOUND_PROPERTIES` | Sıralama, aralık ve istatistikte kullanılan özellik anahtarları, Türkçe adları ve birimleri. |
+| `REQUEST_FORMS` | Deneme alanındaki formlar ve alanları. |
+| `QUERY_PARAMETERS` | v2 sorgu parametreleri, nerede geçerli oldukları ve anlamları. |
 | `SIMULATION_ROUTES` | v1 simülasyon yolları, yöntemleri, anahtar isteyip istemedikleri ve amaçları. |
+
+### `web-app/src/components/developer/EndpointGroups.tsx`
+v2 uçlarının iki sayfada da kullanılan listesi.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `EndpointGroups()` | `ROUTE_GROUPS` içindeki her grubu bir panelde gösterir: yol, döndürdüğü ve kabul ettiği parametreler. |
+
+### `web-app/src/components/developer/ExampleRequests.tsx`
+Birbirine yakın örnekler arasında geçiş yapılan istek konsolu.
+
+| Fonksiyon | Ne yapar |
+|---|---|
+| `ExampleRequests({ label, examples })` | Örnekleri çip olarak dizer; seçilen örneğin açıklamasını ve `LiveRequest` konsolunu gösterir. |
 
 ### `web-app/src/components/developer/InlineCode.tsx`
 Akan metin içindeki tek aralıklı kod parçası (parametre, başlık, yol adları).
@@ -2048,13 +2116,13 @@ Akan metin içindeki tek aralıklı kod parçası (parametre, başlık, yol adla
 | `InlineCode({ children })` | İçeriği ince çerçeveli, hafif dolgulu bir `<code>` içinde yazar. |
 
 ### `web-app/src/components/developer/LiveRequest.tsx`
-`/developers` sayfasının giriş konsolu: demir isteği curl, JavaScript ve Python olarak ve canlı yanıtı.
+Tek bir GET isteğinin konsolu: curl, JavaScript ve Python kodu ile canlı yanıtı. `/developers` sayfasının girişinde ve bütün çalıştırılabilen örneklerde kullanılır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `OFFLINE_SAMPLE` | API'ye ulaşılamadığında yanıtın şeklini göstermek için hazırlanmış çevrimdışı demir örneği. |
-| `LiveRequest()` | `GET` rozetli istek satırını, kod örneklerini ve `ResponsePanel`'i (hatada çevrimdışı örnekle) gösterir; açılışta bir kez yükler, altına yanıtın canlı mı yedek mi olduğunu yazar. |
-| `run()` | Gönderimi `api_example_run` olarak izler ve isteği yeniden gönderir. |
+| `LiveRequest({ path, label })` | `GET` rozetli istek satırını, "Çalıştır" düğmesini, kod örneklerini ve `ResponsePanel`'i gösterir. `path` verilmezse demir örneğini açılışta kendisi yükler, API'ye ulaşılamazsa çevrimdışı yanıtı gösterir. Öteki örnekler düğmeyi bekler. |
+| `run()` | Gönderimi `api_example_run` olarak izler ve isteği gönderir. |
 
 ### `web-app/src/components/developer/MethodBadge.tsx`
 HTTP yöntemi etiketi.
@@ -2071,23 +2139,24 @@ HTTP yöntemi etiketi.
 | `NextSteps()` | `/docs`, `/kilavuz` ve `/data` sayfalarını `LinkCard` olarak, yanında v2 OpenAPI ile element ve bileşik JSON şeması bağlantılarını "Makine sözleşmeleri" panelinde gösterir. |
 
 ### `web-app/src/components/developer/ReferenceSections.tsx`
-v2 başvuru bölümleri: sözleşmeler, örnekler, ETag ve parametreler.
+v2 başvuru bölümleri: uçlar, örnekler, ETag ve parametreler.
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `ReferenceSection()` | `#reference` bölümünde JSON şema ve OpenAPI bağlantılarını, element/bileşik kimlik kurallarını, v1 mağaza SKU'sunun bilimsel kimlik olmadığını ve `/api/v2/coverage`'ın yalnız atlas ana bilgisayarında (:5080) olduğunu anlatır. |
-| `ExamplesSection()` | `#examples` bölümünde demir, su ve arama için kopyalanabilir üç `curl` komutu gösterir. |
+| `ReferenceSection()` | `#reference` bölümünde bütün v2 uçlarını (`EndpointGroups`), JSON şema ve OpenAPI bağlantılarını, element ve bileşik kimlik kurallarını ve v1 mağaza SKU'sunun bilimsel kimlik olmadığını yazar. |
+| `ExampleSections()` | `#examples`, `#lists`, `#analysis`, `#search` ve `#tools` bölümlerini çalıştırılabilen örneklerle çizer. |
 | `EtagSection()` | `#etag` bölümünde zayıf ETag, bir saatlik önbellek ve `If-None-Match` ile 304'ü anlatır ve iki adımlı `curl` örneği verir. |
-| `ParametersSection()` | `#parameters` bölümünde `QUERY_PARAMETERS` tablosunu (parametre, nerede, ne işe yarar) çizer. |
+| `PropertyKeys({ title, properties })` | Özellik anahtarlarını Türkçe adı ve birimiyle açılır bir tabloda listeler. |
+| `ParametersSection()` | `#parameters` bölümünde `QUERY_PARAMETERS` listesini ve altında `sort`, `_min` ve `_max`'ın kabul ettiği özellik anahtarlarını gösterir. |
 
 ### `web-app/src/components/developer/ResponsePanel.tsx`
-Tezgâh isteğinin sonucu: yüklenirken iskelet, renkli JSON ile durum ve ETag ya da yeniden deneme düğmeli hata.
+Tezgâh isteğinin sonucu: yüklenirken iskelet, renkli JSON ya da CSV metni ile durum ve ETag, veya yeniden deneme düğmeli hata.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `ResponseStatus({ response })` | Yanıt başlık satırını çizer: tona göre renkli `HTTP n` rozeti, ETag ve gidiş-dönüş süresi (ms). |
 | `ResponseSkeleton({ height })` | JSON paneli şeklinde ve paneli kadar yüksek iskelet çizer. |
-| `ResponsePanel({ response, error, pending, onRetry, maxHeight, fallback })` | Hatada "İstek tamamlanmadı" uyarısını (ve varsa yedek içeriği), yanıt varsa durum başlıklı `CodeBlock`'u (yeni istek beklerken soluk), hiçbiri yoksa iskeleti gösterir; gönderimi ve gelen durumu ekran okuyucuya duyurur. |
+| `ResponsePanel({ response, error, pending, onRetry, maxHeight, fallback })` | Hatada "İstek tamamlanmadı" uyarısını (ve varsa yedek içeriği), yanıt varsa durum başlıklı `CodeBlock`'u, 429'da ayrıca kaç saniye bekleneceğini, hiçbiri yoksa iskeleti gösterir; gönderimi ve gelen durumu ekran okuyucuya duyurur. |
 
 ### `web-app/src/components/developer/ResponseSections.tsx`
 Yanıt biçimini anlatan doküman bölümleri.
@@ -2095,7 +2164,7 @@ Yanıt biçimini anlatan doküman bölümleri.
 | Fonksiyon | Ne yapar |
 |---|---|
 | `SummarySection()` | `#summary` bölümünde element ve bileşik özetinin neleri içerdiğini ve liste gövdesinin `{ info, results }` biçimini anlatır. |
-| `ErrorsSection()` | `#errors` bölümünde 400, 404, 304 ve 429 durumlarını problem+json başlıkları ve ne zaman oluştuklarıyla tablo yapar; tezgâhın atlas mı kapı mı profilinden okuduğunu `SCIENCE_BASE_URL`'den çıkarır ve 400/404 gövdeleri için `curl` örneği verir. |
+| `ErrorsSection()` | `#errors` bölümünde v2'nin durum kodlarını (304, 400, 404, 405, 414, 422, 429, 500, 502) problem+json başlığı ve ne zaman oluştuğuyla listeler; 400 ve 404 gövdeleri için `curl` örneği verir. |
 | `EnglishSection()` | `#english` bölümünde Türkçe okumayanlar için `lang="en"` işaretli kısa İngilizce özet yazar. |
 
 ### `web-app/src/components/developer/SimulationSection.tsx`
@@ -2111,10 +2180,10 @@ Tezgâhlar için API'ye GET isteği atan hook (`ApiResponse` türünü de dışa
 
 | Fonksiyon | Ne yapar |
 |---|---|
-| `requestApi(path, headers, signal)` | İsteği (v1 yolunda ve girişliyse `sessionFetch`, değilse `fetchJson` ile) önbelleksiz ve 10 sn zaman aşımıyla atar; durum, ETag, `playgroundView` ile hazırlanmış gövde ve süreyle yanıt sonucu döner; zaman aşımında "10 saniye içinde yanıt gelmedi.", ağ hatasında "Sunucuya ulaşılamadı." der, iptalde `null` döner. |
-| `useApiRequest(initialPath)` | Açılışta `initialPath`'i yükler, `response`, `error`, `pending` ve `send` döndürür; yeni istek gelirken son yanıt görünür kalır, bileşen kalkınca uçuştaki istek iptal edilir. |
+| `requestApi(path, headers, signal)` | İsteği (v1 yolunda ve girişliyse `sessionFetch`, değilse `fetchJson` ile) önbelleksiz ve 10 sn zaman aşımıyla atar; durum, ETag, `Retry-After`, `X-Total-Count`, `playgroundView` ile hazırlanmış gövde (CSV'de metin) ve süreyle yanıt sonucu döner; zaman aşımında "10 saniye içinde yanıt gelmedi.", ağ hatasında "Sunucuya ulaşılamadı." der, iptalde `null` döner. |
+| `useApiRequest(initialPath)` | Açılışta `initialPath`'i yükler, `null` ise `send`'i bekler. `response`, `error`, `pending`, `send` ve `sentPath` döndürür; bileşen kalkınca uçuştaki isteği iptal eder. |
 | `start(path, headers)` | Uçuştaki isteği iptal edip yenisini başlatır; yalnız en son isteğin sonucunu duruma yazar. |
-| `send(path, headers)` | Beklemede durumunu açıp `start`'ı çağırır. |
+| `send(path, headers)` | Önceki yanıtı siler, beklemede durumunu açar ve `start`'ı çağırır; eski yanıt yeni sorgunun yanında görünmez. |
 
 ### `web-app/src/components/developer/useScrollSpy.ts`
 İçindekiler listesini vurgulamak için görünen bölümü izleyen hook.
@@ -2248,13 +2317,13 @@ Yalnız science-service derlemesinde (`science-service/Dockerfile`, `npm run bui
 | (üst düzey betik kodu) | `VITE_PUBLIC_SITE_URL`'yi (yoksa `http://127.0.0.1:5080`) okur, HTTP(S) olmayan kökeni reddeder, `dist/` altındaki üç dosyada `__SITE_URL__`'yi kökenle değiştirir ve kullanılan kökeni yazdırır. |
 
 ### `web-app/scripts/write-coverage.mjs`
-Depodaki bilimsel snapshot'lardan `src/data/coverage.json` dosyasını (kayıt sayıları ve hiç verisi olmayan element bölümleri) üretir; `predev` ve `build` çalıştırır.
+`science-service/Data` altındaki iki veri dosyasından `src/data/coverage.json` dosyasını (kayıt sayıları, hiç verisi olmayan element bölümleri, alıntılanan kaynaklar ve lisansları) üretir; `predev` ve `build` çalıştırır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
 | `readJson(path)` | web-app klasörüne göre verilen JSON dosyasını okuyup çözer. |
 | `isPopulated(value)` | Değerin ya da içindeki herhangi bir şeyin veri taşıyıp taşımadığını söyler (null ve boş metin sayılmaz). |
-| (üst düzey betik kodu) | catalog ve compound snapshot'larını okur; hiçbir elementte dolu olmayan bölümleri, element ve bileşik sayısını, editoryal özeti olan kayıt sayısını, fotoğraflı element ve yapı görselli bileşik sayısını ve tekilleştirilmiş alım tarihlerini (`retrievedAt`) yazar. |
+| (üst düzey betik kodu) | İki veri dosyasını okur; hiçbir elementte dolu olmayan bölümleri, element ve bileşik sayısını, editoryal özeti olan kayıt sayısını, fotoğraflı element ve yapı görselli bileşik sayısını ve tekilleştirilmiş alım tarihlerini (`retrievedAt`) yazar. |
 
 ### `web-app/scripts/write-guide.mjs`
 `docs/kilavuz/*.md` sayfalarını uygulamadaki `/kilavuz` kılavuzu için `src/data/guide.json`'a çeviren el yazımı ayrıştırıcı (markdown bağımlılığı yok); kalıba uymayan dosyada `dosya:satır` ile hata verip derlemeyi durdurur, `predev`, `build` ve `pretest` çalıştırır.
@@ -2281,7 +2350,7 @@ Depodaki bilimsel snapshot'lardan `src/data/coverage.json` dosyasını (kayıt s
 | (ana çalıştırma bloğu) | Betik doğrudan çalıştırıldığında kılavuz klasörünün varlığını denetler ve sonucu sıkıştırılmış JSON olarak `src/data/guide.json`'a yazar. |
 
 ### `web-app/scripts/write-schema.mjs`
-Depodaki snapshot'ların tam kayıtlarından `public/schema/elements.schema.json` ve `compounds.schema.json` JSON şemalarını çıkarır; `predev`, `build` ve `pretest` çalıştırır.
+`science-service/Data` altındaki tam kayıtlardan `public/schema/elements.schema.json` ve `compounds.schema.json` JSON şemalarını çıkarır; `predev`, `build` ve `pretest` çalıştırır.
 
 | Fonksiyon | Ne yapar |
 |---|---|
@@ -2315,27 +2384,29 @@ Her bileşik, sabit sayfalar ve 118 element için `public/sitemap.xml` yazar; `_
 
 Kod `import.meta.env.DEV` değerini de okur: geliştirme sunucusunda `/_ui` rotası açılır ve bilim API'si göreli `/api/v2` adresinden istenir.
 
-`vite.config.ts` React ve Tailwind eklentilerini yükler, `/api/v2` isteklerini `http://127.0.0.1:5080`'e (bağımsız atlas veya `dotnet run` ile science-service) vekil olarak iletir, depo kökünden dosya okumaya izin verir (catalog-service ve compound-service'in JSON dosyaları içe aktarılır) ve `@` takma adını `src/` klasörüne bağlar. `/api/v1` için vekil yoktur; geliştirme sunucusu gateway'e doğrudan `VITE_API_BASE_URL` adresinden gider (gateway CORS listesinde 5173 vardır).
+`vite.config.ts` React ve Tailwind eklentilerini yükler, `/api/v2` isteklerini `http://127.0.0.1:5080`'e (bağımsız atlas veya `dotnet run` ile science-service) vekil olarak iletir, depo kökünden dosya okumaya izin verir (yedek veri `science-service/Data` altından gelir) ve `@` takma adını `src/` klasörüne bağlar. `/api/v1` için vekil yoktur; geliştirme sunucusu gateway'e doğrudan `VITE_API_BASE_URL` adresinden gider (gateway CORS listesinde 5173 vardır).
 
 `npm run build` sırasıyla `write-coverage.mjs` (`src/data/coverage.json`), `write-guide.mjs` (`src/data/guide.json`), `write-sitemap.mjs` (`public/sitemap.xml`), `write-schema.mjs` (`public/schema/*.schema.json`), `tsc -b` ve `vite build` çalıştırır; `npm run dev` öncesinde kapsam, şema ve kılavuz dosyaları da yazılır. Docker imajında (`web-app/Dockerfile`) derleme Node 22 ile yapılır, `nginx:stable-alpine` sunar. `nginx.conf` sıkıştırmayı açar, `/assets/` dosyalarını bir yıl değişmez, `/media/`, `/brand/`, `og.jpg` ve simgeleri yedi gün, `robots.txt` ve `sitemap.xml` dosyalarını bir saat önbelleğe aldırır; `index.html`'e düşen sayfa yollarında önbelleği kapatır.
 
 ## Testler
 
-Birim testleri `tests/*.test.mjs` altındaki 24 dosyadır ve Node'un yerleşik test koşucusuyla (`node --experimental-strip-types --test`) çalışır; testler `.ts` kaynaklarını doğrudan içe aktarır. `npm test` önce şemaları ve `guide.json`'u yeniden yazar. Bir kısmı saf fonksiyonları sınar, bir kısmı kaynak dosyanın metnini okuyup sayfa sözleşmesini (rota yolu, `noindex`, eski sınıf adlarının yokluğu) denetler. Konulara göre:
+Birim testleri `tests/*.test.mjs` altındadır ve Node'un yerleşik test koşucusuyla (`node --experimental-strip-types --test`) çalışır; testler `.ts` kaynaklarını doğrudan içe aktarır. `npm test` önce şemaları ve `guide.json`'u yeniden yazar. Bir kısmı saf fonksiyonları sınar, bir kısmı kaynak dosyanın metnini okuyup sayfa sözleşmesini (rota yolu, `noindex`, eski sınıf adlarının yokluğu) denetler. Konulara göre:
 
 - Sistem kılavuzu (`system-guide.test.mjs`): ayrıştırıcının tablo satırını yalnız kaçırılmamış dikey çizgilerden böldüğünü (`\|` hücrede kalır), satır içi kod/kalın/bağlantıyı, başlık-özet-özellik tablosunu, olmayan sayfaya bağlantının düz metne döndüğünü, listeleri, kod haritası dosyalarını ve kod bloklarını, ilk `##`'den önceki metnin dosya:satır hatasıyla reddedildiğini denetler; ayrıca gerçek `docs/kilavuz` sayfalarının hepsinin ayrıştığını, her servis sayfasında özet, en az dört özellik ve amaçlı dosyalardan oluşan kod haritası bulunduğunu, bağlantıların benzersiz olduğunu ve aramanın `createOrderWithSaga` fonksiyonunu bulduğunu doğrular.
-- Periyodik tablo, kayıtlar, bileşikler: `periodic-swatches.test.mjs` (118 elementlik tohum ve `rawElements` metni, f-bloğunun 8. ve 9. satırlara ayrılması, aile jetonları ve `familyOf`'un yalnız bilinen aileleri kabul etmesi, gateway kategorisi eşlemesi, gezgin yerleşimi, Türkçe katlamalı arama, Enter ile tam eşleşme, tabloda ve kartlarda klavye gezinmesi ve tek Tab durağı, renk mercekleri ve aile merceğinde değer yazılmaması), `museum-preview-dialog.test.mjs` (önizleme penceresinin genişliği, adlı kapatma düğmesi, kendi içinde kayması, odağı karoya geri vermesi; kayıtların tam sayfa yüklemeden açılması, `data-symbol`, tek başlık), `record-detail.test.mjs` (boş değerin sıfır sayılmaması, bölüm listesi ve sayaçları, alan süzme, kafes `c` ile Celsius ayrımı, Türkçe sayı biçimi, JSON'un CodeBlock ile gösterilmesi, `#geometry` bağlantısı, bulunamadı ve hata görünümlerinde `noindex`), `compounds-grid.test.mjs` (bileşik süzgecinde aksansız Türkçe ad, İngilizce ad, formül ve PubChem CID araması, grupla birleşme; yapı küçük resminin mürekkep sınırı, yakınlaştırma, sığdırma ve ortalama; kayıt sayfasının hiç küçültmeyen kare levhası), `element-photos.test.mjs` (75 seçilmiş fotoğraf, Pm/Tc/H'nin bilerek boş kalması, önemli örneklerin dosyasının diskte ve katalogla eşit olması, S/Ga/Hg seçimleri).
-- Laboratuvar, oyunlar, defter: `lab-games.test.mjs` (formül ve dedektif oyununda "Başka kayıt" ve "Pas geç"in sıradakine geçmesi, URL'den gelen sembolün harf büyüklüğünden bağımsız çözülmesi, dört farklı aday, sembol veya Türkçe adla cevap, yanlış atom sayılarının adlandırılması, oyun kaydının temizlenmesi), `lab-sandbox-outcome.test.mjs` (karışım sonucunun isabet, neredeyse, imkânsız ve boş ayrımı; çip sırası yardımcıları), `lab-void-chrome.test.mjs` (laboratuvar sayfalarının PageHeader, mod seçici ve SEO yolları, eski sınıfların yokluğu, tanılama olayları, sürükle-bırak hedefleri, dokunmatikte paletin kayabilmesi, atla düğmelerinin mevcut bulmacayı geçirmesi), `notebook-backup.test.mjs` (bilinmeyen bileşiklerin ve eksik rotaların atılması, iki cihazın birleşimi, sürüm 1 yedek dosyasının gidiş-dönüşü ve başka biçimlerin reddi).
+- Periyodik tablo, kayıtlar, bileşikler: `periodic-swatches.test.mjs` (118 elementlik tohum ve `rawElements` metni, f-bloğunun 8. ve 9. satırlara ayrılması, aile jetonları ve `familyOf`'un yalnız bilinen aileleri kabul etmesi, gateway kategorisi eşlemesi, gezgin yerleşimi, Türkçe katlamalı arama, Enter ile tam eşleşme, tabloda ve kartlarda klavye gezinmesi ve tek Tab durağı, renk mercekleri ve aile merceğinde değer yazılmaması), `museum-preview-dialog.test.mjs` (önizleme penceresinin genişliği, adlı kapatma düğmesi, kendi içinde kayması, odağı karoya geri vermesi; kayıtların tam sayfa yüklemeden açılması, `data-symbol`, tek başlık), `record-detail.test.mjs` (boş değerin sıfır sayılmaması, bölüm listesi ve sayaçları, alan süzme, kafes `c` ile Celsius ayrımı, Türkçe sayı biçimi, JSON'un CodeBlock ile gösterilmesi, `#geometry` bağlantısı, bulunamadı ve hata görünümlerinde `noindex`), `record-values.test.mjs` (çok küçük sayıların onun kuvveti olarak yazılması, yarı ömür ve kristal yapı metinlerinin Türkçesi; çevrilen alanlarda İngilizce kalmaması ve veri dosyasındaki her notun tanınması), `compounds-grid.test.mjs` (bileşik süzgecinde aksansız Türkçe ad, İngilizce ad, formül ve PubChem CID araması, grupla birleşme; yapı küçük resminin mürekkep sınırı, yakınlaştırma, sığdırma ve ortalama; kayıt sayfasının hiç küçültmeyen kare levhası), `element-photos.test.mjs` (75 seçilmiş fotoğraf, Pm/Tc/H'nin bilerek boş kalması, önemli örneklerin dosyasının diskte ve katalogla eşit olması, S/Ga/Hg seçimleri).
+- Laboratuvar, oyunlar, defter: `catalog-integrity.test.mjs` (laboratuvar kataloğu ile bilimsel kayıtların atom sayısı, CID ve kaynakta anlaşması; ipuçlarının bütün kataloğu açabilmesi; eş yazımların eski defterlerde korunması; kısmi veri yenilemesinin öteki kayıtlara dokunmaması), `lab-games.test.mjs` (formül ve dedektif oyununda "Başka kayıt" ve "Pas geç"in sıradakine geçmesi, URL'den gelen sembolün harf büyüklüğünden bağımsız çözülmesi, dört farklı aday, sembol veya Türkçe adla cevap, yanlış atom sayılarının adlandırılması, oyun kaydının temizlenmesi), `lab-sandbox-outcome.test.mjs` (karışım sonucunun isabet, neredeyse, imkânsız ve boş ayrımı; çip sırası yardımcıları), `lab-void-chrome.test.mjs` (laboratuvar sayfalarının PageHeader, mod seçici ve SEO yolları, eski sınıfların yokluğu, tanılama olayları, sürükle-bırak hedefleri, dokunmatikte paletin kayabilmesi, atla düğmelerinin mevcut bulmacayı geçirmesi), `notebook-backup.test.mjs` (bilinmeyen bileşiklerin ve eksik rotaların atılması, iki cihazın birleşimi, sürüm 1 yedek dosyasının gidiş-dönüşü ve başka biçimlerin reddi).
 - Kabuk, gezinme, tasarım yardımcıları: `product-nav.test.mjs` (birincil menünün atlas → lab → defter sırası, görünür API kısayolu, demonun "Daha fazla"nın sonunda olması, `/stack` → `/hakkinda`), `ui-lib.test.mjs` (Türkçe katlama, formül parçalama, tr-TR sayı biçimleri, işaretli kredi değişimi ve verilen saat diliminde tarih-saat, detay rotalarında etkin menü öğesi), `product-chrome.test.mjs` (başvuru sayfalarının ortak çerçevesi ve eski sınıfların yokluğu; KREDI şeridinin "gerçek para" uyarısı ve bütün ticaret rotalarını ve demoyu sarması).
 - İçerik sayfaları: `product-landing-css.test.mjs` (adı eskidir, artık CSS denetlemez: açılış sloganı, kristal görsel, WebSite JSON-LD, sayıların `coverage.json`'dan okunması, jeton kullanımı ve API örneğinin paketteki Fe kaydıyla eşleşmesi), `about-page.test.mjs` (tasarım sistemi, SEO yolu, açıklanan her sayfaya bağlantı, dürüst sınırlar), `guide-cards.test.mjs` (el kitabının laboratuvar, oyun ve deftere derin bağlantıları, hesaplar kapalıyken hesap sayfasına göndermemesi, laboratuvarı bugünkü hâliyle anlatması; sözlükte benzersiz bağlantılar, Türkçe alfabe sırası ve hesaplar kapalıyken `/demo`'ya yönlendirme).
+- v2 sözleşmesi (`free-api.test.mjs`): sayfalardaki uç, parametre ve özellik listelerinin `public/openapi.json` ile aynı olması, bütün örneklerin ve formların belgeli parametre göndermesi, kimya yazımının ve Türkçe harflerin URL'de doğru kodlanması, CSV örneklerinin metin okuması, OpenAPI bağlantılarının çözülmesi ve sitenin bütün listeyi tek istekle okuması.
 - Geliştirici sayfaları (`docs-auth-chrome.test.mjs`): deneme alanında 304'ün not olarak gösterilmesi, açık API için anahtarsız, v1 için anahtarı ortam değişkeninden okuyan kod örnekleri, durum kodu tonları, `lib/http.ts` çekirdeği (`abortAfter`'ın zaman aşımında `TimeoutError` vermesi ve çağıranın iptalini iletmesi; `fetchJson`'un JSON gönderip okuması, düz metin hata gövdesini `text`'te tutması ve zaman aşımında `isTimeout`'un tanıdığı hatayla reddetmesi), JSON renklendirmesinin işaretlemeyi kaçırması, API sayfalarının SEO'su, CodeBlock kullanımı, korunan bağlantılar ve deneme sayacı.
+- Hata cümleleri (`api-error.test.mjs`): kapalı serviste Türkçe "yeniden dene", reddedilen istekte sunucunun kendi cümlesi, açıklamasız hatada sayfanınki.
 - Hesap, güvenlik, gizlilik: `session.test.mjs` (oturum: eski `token` ve `apiKey` anahtarlarının silinmesi, notta kimlik bilgisi olmaması, isteklerin çerezle ve `Authorization` başlıksız gitmesi, bitmeye yakın token'ın önceden ve 401'in bir kez yenilenmesi, bir istek için iki kez yenilenmemesi, sekmedeki eşzamanlı yenilemelerin tek isteği paylaşması, başka sekmenin yenilemesinin kullanılması, yenileme 401'inde oturumun silinmesi ama ağ hatasında kalması, çıkışın notu hemen silip sunucuya ulaşılamadığını bildirmesi), `safe-return-to.test.mjs` (`returnTo`'nun yalnız aynı kökenli yolu kabul etmesi), `captcha-config.test.mjs` (Turnstile'ın `VITE_CAPTCHA_SITE_KEY`'e bağlı, açık temalı olması, giriş ve kaydın `captchaToken` göndermesi ve sunucu captcha beklerken uyarması), `feedback-void-chrome.test.mjs` (tanılamanın onaydan önce hiçbir şey yazmaması, onay geri alınınca silinmesi, e-posta gibi serbest metni saklamaması; geri bildirim sayfasının ağ çağrısı yapmayıp yalnız JSON indirmesi).
 - KREDI demosu: `commerce-model.test.mjs` (fiyat panosu sıralama ve süzme, işaretli Türkçe yüzdeler, ürün tanımları, varlık değerinin bid × çarpan olması ve imkânsız satışın engellenmesi, saga durumundan ilerleme ve rozet tonu, iptalin yalnız kargodan önceki iki durumda sunulması, "geç kaldın" yanıtının (409 `ORDER_NOT_CANCELLABLE`) diğer hatalardan ayrılması ve iptal edilen siparişin kendi satırına yazılması, defter türlerinin Türkçe adları, alış satırının bileşiğini siparişten alması ve satışın slug notu, yeni defter satırlarının üste bir kez eklenmesi ve ortak satır yoksa listenin baştan kurulması, eski sayfanın tekrarsız eklenmesi, sepette ask × çarpan fiyatı ve stok aşımı, anahtar maskeleme ve yalnız https webhook adresi), `demo-vitrin-chrome.test.mjs` (demo sayfasının sanal kredi olduğunu açıkça söylemesi ve bağlantıları, ticaret sayfalarının tek PageHeader'lı ortak çerçevesi, SEO yolları, hesap sayfasının `noindex` olması, eski CSS ve satır içi stil olmaması). `price-stream.test.mjs` canlı fiyat akışını tarayıcı olmadan dener (sahte `EventSource`, elle ilerletilen zamanlayıcılar): kare yalnız adı geçen satırların fiyat alanlarını değiştirir ve hiçbir satır geçmiyorsa aynı listeyi döner; bozuk kalem atılır, kare olmayan metin `null` olur; bütün aboneler tek bağlantıyı paylaşır ve son abone ayrılınca bağlantı kapanır; akış `ready` gelince canlı sayılır ve her kare her aboneye gider; tarayıcı kopan bağlantıyı yeniden kurarken ikinci bağlantı açılmaz; sunucu reddedince 10, 30, 60 sn bekleyip yeniden denenir; 45 sn sessiz kalan bağlantı bırakılır; gizli sekmede bağlantı kapanır, sekme görününce açılır; `EventSource` yoksa akış hiç canlı olmaz ve sayfalar yoklamayı sürdürür.
 - SEO (`seo-static.test.mjs`): `robots.txt` ve `sitemap.xml`'deki `__SITE_URL__` yer tutucusu ve kapalı yollar, `index.html`'deki Open Graph, Twitter ve JSON-LD etiketleri, `og.jpg`, `index.html`'deki `theme-color`'ın tuval rengi (`#f9fafb`) olması, giriş ve hesap sayfalarında `noindex`.
 
 Tarayıcı testleri Playwright ile üç yapılandırmada koşar:
 
-- `playwright.config.ts` → `e2e/`: masaüstü (1365×900) ve telefon (390×844, dokunmatik) Chromium projeleri, 2 işçi. `PLAYWRIGHT_BASE_URL` yoksa iki sunucu açar: `dotnet run` ile science-service (`127.0.0.1:5080`, .NET 10 SDK gerekir) ve hesaplar kapalı, bilim API'si 5080'e bağlı Vite (`127.0.0.1:5173`). `atlas-lab-notebook.spec.ts` tablo, laboratuvar ve defterin açıldığını; `periodic.spec.ts` "demir" + Enter'ın tam sayfa yüklemeden `/element/fe` açtığını ve aile çipinin kartları daralttığını; `record-detail.spec.ts` Fe kaydının başlık, temel değerler ve `fe-26.json` indirmesini, H₂O formülünü ve `/element/zz` için bulunamadı hâlini; `lab.spec.ts` yalnız klavyeyle suyun keşfedilip deftere düştüğünü, dedektifin `?element=fe` ile demiri açıp "Pas geç" ile başka vakaya geçtiğini ve formül oyununda "Başka kayıt"ın bileşiği değiştirdiğini; `system-guide.spec.ts` kılavuz aramasının `consumeSagaEvents` satırına derin bağlantıyla gittiğini; `accounts-off.spec.ts` `/market`'in hesap kapalı sayfası gösterdiğini ve `/`, `/periodic`, `/lab`, `/kilavuz` sayfalarının 390 px'te yatay taşmadığını; `auth-smoke.spec.ts` `/login`'in her iki derlemede çökmediğini denetler.
+- `playwright.config.ts` → `e2e/`: masaüstü (1365×900) ve telefon (390×844, dokunmatik) Chromium projeleri, 2 işçi. `PLAYWRIGHT_BASE_URL` yoksa iki sunucu açar: `dotnet run` ile science-service (`127.0.0.1:5080`, .NET 10 SDK gerekir) ve hesaplar kapalı, bilim API'si 5080'e bağlı Vite (`127.0.0.1:5173`). `atlas-lab-notebook.spec.ts` tablo, laboratuvar ve defterin açıldığını; `periodic.spec.ts` "demir" + Enter'ın tam sayfa yüklemeden `/element/fe` açtığını ve aile çipinin kartları daralttığını; `record-detail.spec.ts` Fe kaydının başlık, temel değerler ve `fe-26.json` indirmesini, H₂O formülünü ve `/element/zz` için bulunamadı hâlini; `lab.spec.ts` yalnız klavyeyle suyun keşfedilip deftere düştüğünü, dedektifin `?element=fe` ile demiri açıp "Pas geç" ile başka vakaya geçtiğini ve formül oyununda "Başka kayıt"ın bileşiği değiştirdiğini; `system-guide.spec.ts` kılavuz aramasının `sweepOverdueSagas` satırına derin bağlantıyla gittiğini; `science-fallback.spec.ts` API çalışırken yedek dosyanın hiç indirilmediğini, bağlantı yokken, 502'de ve 429'da kayıt ve listelerin yedekten geldiğini, 404'te gelmediğini ve "Yeniden dene"nin çalıştığını; `free-api.spec.ts` deneme alanının arama, sayfalama, ETag, aralık, sıralama, CSV ve hesap formlarını ve belgedeki her örneğin çalıştığını; `accounts-off.spec.ts` `/market`'in hesap kapalı sayfası gösterdiğini ve `/`, `/periodic`, `/lab`, `/kilavuz` sayfalarının 390 px'te yatay taşmadığını; `auth-smoke.spec.ts` `/login`'in her iki derlemede çökmediğini denetler.
 - `playwright.auth.config.ts` → `e2e-auth/account.spec.ts`: hesaplar açık, `VITE_API_BASE_URL=/api/v1` ile Vite `127.0.0.1:5174`'te açılır; arka uç yoktur, her `/api/v1` çağrısını identity-service biçiminde bellekteki bir sahte yanıtlar, beklenmeyen çağrı testi düşürür. Sahte, girişte `element_session` httpOnly çerezini kurar, oturumu yalnız bu çerezden tanır ve `Authorization` başlığı taşıyan her isteği hata sayar. Kayıtta doğrulama hatalarının isteği engellediğini ve alınmış e-postanın Identity gövdesinden (`DuplicateUserName`, `DuplicateEmail`) tek bir "Bu e-posta zaten kayıtlı." cümlesiyle reddedildiğini, başarılı kaydın giriş yapıp aynı kökenli `returnTo` ile ayarlara gittiğini, yanlış şifrenin reddedildiğini, girişte hesap menüsünün çıktığını ve site dışı `returnTo`'nun yok sayıldığını, çıkışın `POST /auth/session/logout` attığını, oturum notunu ve çerezi sildiğini ve kapanan menünün odağı yeni sayfanın `#main-content`'ine bıraktığını denetler; telefonda menü, tembel sayfa yüklenirken açılsa da kendiliğinden kapanmaz.
 - `playwright.live.config.ts` → `e2e-live/commerce-journey.spec.ts`: çalışan Docker platformuna (`WEB_BASE`, gateway 5000) karşı tek yolculuk: arayüzden yeni hesap, 10.000 KREDI hoş geldin bakiyesi, `/shop`'ta 1 g altın siparişi (202), saga "Teslim" olunca kasada altın ve düşen bakiye, `/market`'te geri satış ve cüzdanın satış tutarı kadar artması. Tek işçi, yeniden deneme yok; her koşuda gerçek bir hesap açar (rastgele `@example.test` adresi, şifre loglanmaz).
 

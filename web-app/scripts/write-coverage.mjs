@@ -1,15 +1,15 @@
-// Writes src/data/coverage.json: record counts and which element sections have
-// no data at all, computed from the bundled scientific snapshots.
+// Writes src/data/coverage.json: record counts, which element sections have no data
+// at all, and the licences of the quoted sources, computed from the bundled snapshots.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const webApp = new URL("../", import.meta.url);
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, webApp), "utf8"));
 
 const elements = readJson(
-  "../catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json",
+  "../science-service/Data/scientific-elements.json",
 );
 const compounds = readJson(
-  "../compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json",
+  "../science-service/Data/scientific-compounds.json",
 );
 const records = [...elements, ...compounds];
 
@@ -19,6 +19,13 @@ const isPopulated = (value) =>
   (typeof value === "object"
     ? Object.values(value).some(isPopulated)
     : value !== "");
+
+/** Each source the compound records quote, with its licence and the number of records that quote it; most used first. */
+const quotedSources = new Map();
+for (const credit of compounds.flatMap((record) => record.provenance.quoted_sources)) {
+  const known = quotedSources.get(credit.name);
+  quotedSources.set(credit.name, { ...credit, records: (known?.records ?? 0) + 1 });
+}
 
 const coverage = {
   unavailableElementSections: Object.keys(elements[0]).filter(
@@ -32,6 +39,9 @@ const coverage = {
   retrievedAt: [...new Set(records.map((record) => record.provenance.retrieved_at))]
     .sort()
     .join(" / "),
+  quotedSources: [...quotedSources.values()].sort(
+    (a, b) => b.records - a.records || a.name.localeCompare(b.name),
+  ),
 };
 
 mkdirSync(new URL("src/data/", webApp), { recursive: true });

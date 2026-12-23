@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using Npgsql;
 
 namespace Element.Services.IntegrationTests.Infrastructure;
@@ -23,6 +24,9 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
 
     /// <summary>Loopback URL of the running service; empty until <see cref="StartAsync"/> succeeds.</summary>
     public string BaseUrl { get; private set; } = "";
+
+    /// <summary>False once the service process has ended by itself.</summary>
+    public bool IsRunning => _process is { HasExited: false };
 
     /// <summary>
     /// Starts <c>node dist/index.js</c> on a free port, wired to the test containers and to
@@ -57,7 +61,6 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
         var databasePassword = Uri.EscapeDataString(database.Password!);
         startInfo.Environment["PORT"] = port.ToString();
         startInfo.Environment["DATABASE_URL"] = $"postgres://{databaseUser}:{databasePassword}@{database.Host}:{database.Port}/{database.Database}";
-        startInfo.Environment["REDIS_URL"] = $"redis://127.0.0.1:{containers.Redis.GetMappedPublicPort(6379)}";
         startInfo.Environment["RABBITMQ_HOST"] = containers.RabbitHost;
         startInfo.Environment["RABBITMQ_PORT"] = containers.RabbitPort.ToString();
         startInfo.Environment["RABBITMQ_USERNAME"] = "guest";
@@ -132,15 +135,21 @@ public sealed class OrderNodeTestHost : IAsyncDisposable
         return port;
     }
 
-    /// <summary>Walks up from the test binaries until it finds the folder that contains order-service.</summary>
-    internal static string FindRepoRoot()
+    /// <summary>
+    /// Walks up until it finds the folder that contains order-service. Starts from the calling source file,
+    /// because the binaries may be built outside the repository (<c>dotnet test --artifacts-path</c>).
+    /// </summary>
+    internal static string FindRepoRoot([CallerFilePath] string callerFile = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null)
+        foreach (var start in new[] { Path.GetDirectoryName(callerFile), AppContext.BaseDirectory })
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, "order-service")))
-                return directory.FullName;
-            directory = directory.Parent;
+            for (var directory = string.IsNullOrEmpty(start) ? null : new DirectoryInfo(start);
+                 directory != null;
+                 directory = directory.Parent)
+            {
+                if (Directory.Exists(Path.Combine(directory.FullName, "order-service")))
+                    return directory.FullName;
+            }
         }
 
         throw new InvalidOperationException("Could not locate repository root (order-service folder).");

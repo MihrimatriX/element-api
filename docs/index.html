@@ -79,14 +79,14 @@
 </header>
 
 <h2 id="genel">Genel görünüm</h2>
-<p>Tarayıcı yalnızca web uygulamasıyla ve API kapısıyla (gateway) konuşur. Gateway istekleri servislere iletir. Servisler birbirine doğrudan çağrı yapmak yerine RabbitMQ üzerinden olay gönderir. Her servisin kendi veritabanı vardır; başka bir servisin tablosuna kimse dokunmaz.</p>
+<p>Tarayıcı yalnızca web uygulamasıyla ve API kapısıyla (gateway) konuşur. Gateway istekleri servislere iletir. Servisler iş akışını RabbitMQ üzerinden olaylarla yürütür; birbirlerinden yalnız okurken HTTP kullanırlar (sipariş anında fiyat ve bakiye gibi). Her servisin kendi veritabanı vardır; başka bir servisin tablosuna kimse dokunmaz.</p>
 
 <div class="diagram" aria-label="Mimari şeması">
   <div class="tier">
     <div class="tier-label">İstemci</div>
     <div class="boxes">
       <div class="box"><b>web-app</b><span>React 19 · :6241</span></div>
-      <div class="box"><b>Açık API kullanıcıları</b><span>/api/v2, API anahtarı</span></div>
+      <div class="box"><b>Açık API kullanıcıları</b><span>/api/v2, anahtarsız</span></div>
     </div>
   </div>
   <div class="arrow">↓ HTTP</div>
@@ -100,6 +100,7 @@
   <div class="tier">
     <div class="tier-label">Servisler</div>
     <div class="boxes">
+      <div class="box"><b>science</b><span>.NET · :5009 · /api/v2</span></div>
       <div class="box"><b>identity</b><span>.NET · :5001</span></div>
       <div class="box"><b>catalog</b><span>.NET · :5002</span></div>
       <div class="box"><b>compound</b><span>.NET · :5007</span></div>
@@ -116,26 +117,27 @@
     <div class="boxes">
       <div class="box"><b>PostgreSQL 16</b><span>servis başına ayrı veritabanı</span></div>
       <div class="box"><b>RabbitMQ</b><span>servisler arası olaylar</span></div>
-      <div class="box"><b>Redis</b><span>yalnız gateway</span></div>
+      <div class="box"><b>Redis</b><span>gateway ve identity</span></div>
     </div>
   </div>
 </div>
-<p>Atlası tek başına açmak için ayrı bir <b>science</b> servisi de var (<code>docker-compose.science.yml</code>, :5080). Veritabanı ve broker kullanmaz.</p>
+<p><b>science</b> veritabanı ve broker kullanmaz. Aynı servis tek başına da çalışır (<code>docker-compose.science.yml</code>, :5080): atlas sayfasını ve <code>/api/v2</code> yanıtlarını tek süreçte sunar.</p>
 
 <h2 id="servisler">Servisler</h2>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Servis</th><th>Dil</th><th>Ne yapar</th><th>Korunan kural</th></tr></thead>
   <tbody>
-    <tr><td><b>gateway</b></td><td>.NET 10, YARP</td><td>Tek giriş noktası: yönlendirme, kimlik doğrulama, hız sınırı</td><td>Durum tutmaz</td></tr>
+    <tr><td><b>gateway</b></td><td>.NET 10, YARP</td><td>Tek giriş noktası: yönlendirme, kimlik doğrulama, hız sınırı</td><td>Kimliği belirsiz istek içeri giremez</td></tr>
+    <tr><td><b>science</b></td><td>.NET 10</td><td>Açık bilim API'si (<code>/api/v2</code>): kayıtlar, arama, karşılaştırma, istatistik, kimya hesapları</td><td>Bozuk sorgu ve denkleşmeyen denklem kabul edilmez</td></tr>
     <tr><td><b>identity</b></td><td>.NET 10</td><td>Hesap, oturum, API anahtarı, webhook aboneliği</td><td>Anahtar ve webhook sayısı sınırı, iptal edilen anahtar bir daha çalışmaz</td></tr>
-    <tr><td><b>catalog</b></td><td>.NET 10</td><td>Element verisi, piyasa fiyatları</td><td>Fiyat her tamamlanan sipariş için bir kez hareket eder</td></tr>
-    <tr><td><b>compound</b></td><td>.NET 10</td><td>Bileşik verisi (salt okuma)</td><td>Yok; yalnızca testler</td></tr>
+    <tr><td><b>catalog</b></td><td>.NET 10</td><td>Sanal piyasa fiyatları, element mağazası</td><td>Fiyat her tamamlanan sipariş için bir kez hareket eder</td></tr>
+    <tr><td><b>compound</b></td><td>.NET 10</td><td>Mağazanın bileşik ürünleri (salt okuma)</td><td>Geçersiz ürün listeye giremez</td></tr>
     <tr><td><b>order</b></td><td>Node 22, TypeScript</td><td>Siparişi alır, saga'yı yönetir</td><td>Sipariş yalnızca izin verilen geçişlerle ilerler</td></tr>
     <tr><td><b>wallet</b></td><td>Java 21, Spring Boot</td><td>KREDI bakiyesi, varlıklar, defter</td><td>Bakiye eksiye düşmez; bir sipariş bir kez tahsil, bir kez iade edilir</td></tr>
     <tr><td><b>inventory</b></td><td>Java 21, Spring Boot</td><td>Stok ve rezervasyon</td><td>Stok asla fazla satılmaz; rezervasyon bir kez kapanır</td></tr>
     <tr><td><b>shipment</b></td><td>.NET 10</td><td>Gönderim kaydı (simülasyon)</td><td>Bir sipariş için gönderim bir kez açılır</td></tr>
-    <tr><td><b>notification</b></td><td>.NET 10</td><td>E-posta ve webhook bildirimleri</td><td>Her webhook <code>X-Element-Delivery</code> kimliği taşır, alıcı tekrarı atabilir</td></tr>
+    <tr><td><b>notification</b></td><td>.NET 10</td><td>Webhook bildirimleri: sipariş durumu ve fiyatlar</td><td>Her webhook <code>X-Element-Delivery</code> kimliği taşır, alıcı tekrarı atabilir</td></tr>
   </tbody>
 </table>
 </div>
@@ -165,8 +167,11 @@
     <tr><td><code>OrderCompletedEvent</code></td><td>order</td><td>inventory: ayrılan stoğu kesin düşer · catalog: fiyatı bir kez yukarı iter</td></tr>
     <tr><td><code>OrderStockReleaseEvent</code></td><td>order (telafi)</td><td>inventory: ayrılan stoğu geri bırakır</td></tr>
     <tr><td><code>PaymentRefundRequestedEvent</code></td><td>order (telafi)</td><td>wallet: çekilen KREDI'yi iade eder (çekilmediyse hiçbir şey yapmaz)</td></tr>
-    <tr><td><code>UpdateOrderStatusEvent</code></td><td>order</td><td>notification: kullanıcıya e-posta ve webhook gönderir</td></tr>
+    <tr><td><code>UpdateOrderStatusEvent</code></td><td>order</td><td>notification: müşterinin webhook adreslerine gönderir</td></tr>
     <tr><td><code>ElementSoldEvent</code></td><td>wallet</td><td>inventory: stoğa geri ekler · catalog: fiyatı bir kez aşağı iter</td></tr>
+    <tr><td><code>StockLevelsChangedEvent</code></td><td>inventory</td><td>catalog: gösterdiği stok kopyasını günceller</td></tr>
+    <tr><td><code>ElementPricesChangedEvent</code></td><td>catalog</td><td>catalog: canlı fiyat akışı · notification: <code>price.updated</code> webhook'u</td></tr>
+    <tr><td><code>UserDeletedEvent</code></td><td>identity</td><td>wallet, order, shipment: silinen hesabın kayıtlarını siler</td></tr>
   </tbody>
 </table>
 </div>
@@ -178,7 +183,7 @@
   <summary>1. Mutlu yol: 10 g altın siparişi</summary>
   <ol class="steps">
     <li>Tarayıcı <code>POST /api/v1/orders</code> isteğini <code>Idempotency-Key</code> başlığıyla gönderir. Gateway oturumu doğrular ve isteği order'a iletir.</li>
-    <li>order fiyatı ve görünen stoğu catalog'dan, bakiyeyi wallet'tan sorar. Stok yetmiyorsa hemen <code>409</code>, bakiye yetmiyorsa <code>402</code> döner. Bu ağ çağrıları transaction'dan <b>önce</b> yapılır; transaction açıkken başka bir servisi beklemek kilitleri uzatırdı.</li>
+    <li>order fiyatı catalog'dan, satılabilir stoğu inventory'den, bakiyeyi wallet'tan sorar. Stok yetmiyorsa hemen <code>409</code>, bakiye yetmiyorsa <code>402</code> döner. Bu ağ çağrıları transaction'dan <b>önce</b> yapılır; transaction açıkken başka bir servisi beklemek kilitleri uzatırdı.</li>
     <li>order tek transaction'da siparişi <code>Submitted</code> olarak yazar, aynı transaction'da outbox tablosuna iki olay ekler: <code>UpdateOrderStatusEvent</code> ve <code>OrderSubmittedEvent</code>. Kullanıcı hemen <code>202 Accepted</code> alır; gerisi arka planda yürür.</li>
     <li>Outbox relay commit edilmiş satırları RabbitMQ'ya yayımlar ve broker onayını bekler.</li>
     <li>inventory, <code>Au</code> stok satırını kilitler (<code>FOR UPDATE</code>), 10 g ayırır, mesaj kimliğini inbox'a ve <code>StockReservedEvent</code>'i outbox'a aynı transaction'da yazar.</li>
@@ -186,7 +191,7 @@
     <li>wallet cüzdan satırını kilitler, bakiyeyi kontrol eder, KREDI'yi çeker, deftere kayıt atar, <code>PaymentProcessedEvent</code> yazar.</li>
     <li>order <code>Shipping</code> durumuna geçer; shipment gönderim kaydını açıp <code>TRK-…</code> takip numarasıyla <code>ShipmentDispatchedEvent</code> gönderir.</li>
     <li>order <code>Completed</code> olur. <code>AssetsCreditedEvent</code> ile wallet 10 g altını varlıklara ekler; <code>OrderCompletedEvent</code> ile inventory ayrılan stoğu kesin düşer, catalog altının fiyatını bir kez yukarı iter.</li>
-    <li>Her durum değişikliğinde notification kullanıcıya bildirim gönderir.</li>
+    <li>Her durum değişikliğinde notification müşterinin kayıtlı adreslerine imzalı bir webhook gönderir.</li>
   </ol>
 </details>
 
@@ -208,7 +213,7 @@
     <li>Stok ayrıldı, order <code>PaymentRequestedEvent</code> gönderdi.</li>
     <li>wallet cüzdanı kilitler; bakiye yetmediği için <code>Wallet</code> aggregate'i tahsilatı reddeder ve <code>INSUFFICIENT_ELX</code> nedeniyle <code>PaymentFailedEvent</code> gönderir.</li>
     <li>order <code>Failed</code> olur; <code>OrderStockReleaseEvent</code> ile inventory ayrılan 10 g'ı geri bırakır.</li>
-    <li>Kullanıcı "Ödeme başarısız" bildirimini alır. Bakiyesi ve stok, sipariş hiç verilmemiş gibi kalır.</li>
+    <li>Bakiye ve stok, sipariş hiç verilmemiş gibi kalır.</li>
   </ol>
 </details>
 
@@ -271,7 +276,7 @@
   <ol class="steps">
     <li>Kullanıcı <code>POST /api/v1/desk/sell</code> ile 3 g altın satar.</li>
     <li>wallet tek transaction'da varlığı azaltır, alış fiyatı (bid) üzerinden KREDI ekler, deftere yazar ve outbox'a <code>ElementSoldEvent</code> koyar.</li>
-    <li>inventory 3 g'ı stoğa geri ekler; catalog altının fiyatını bir kez aşağı iter. İkisi de satışı bir kez işlemek için mesaj kimliğine bakar.</li>
+    <li>inventory 3 g'ı stoğa geri ekler; catalog altının fiyatını bir kez aşağı iter. Aynı olay iki kez gelirse ikisi de satışı bir kez işler.</li>
   </ol>
 </details>
 
@@ -280,12 +285,12 @@
   <ol class="steps">
     <li>Docker bütün konteynerleri aynı anda başlatır; PostgreSQL birkaç saniye geç hazır olur.</li>
     <li>Servisler ilk bağlantı hatasını "geçici" olarak tanır ve 2 saniye arayla 30 kez dener. Yanlış şifre ya da bozuk migration gibi beklemekle düzelmeyecek hatalarda hemen durur, hata loglarda açıkça görünür.</li>
-    <li>Bu sayede servisler restart döngüsüne girmez. Test: PostgreSQL 20 sn kapatıldığında order dışındaki servislerin restart sayısı 0 kaldı. order bilerek bir kez yeniden başlar; o sırada gelen mesajlar RabbitMQ'da bekler.</li>
+    <li>Bu sayede servisler restart döngüsüne girmez. PostgreSQL çalışırken koparsa order bilerek bir kez kapanıp yeniden başlar; o sırada gelen mesajlar RabbitMQ'da bekler.</li>
   </ol>
 </details>
 
 <h2 id="tutarlilik">Tutarlılık kuralları (ACID)</h2>
-<p>Kurallar <a href="https://github.com/MihrimatriX/element-api/blob/main/docs/adr/0003-service-layering-outbox-tdd.md">ADR 0003</a> içinde yazılı ve bütün servislerde uygulanıyor.</p>
+<p>Kurallar <a href="https://github.com/MihrimatriX/element-api/blob/main/docs/adr/0003-service-layering-outbox-tdd.md">ADR 0003</a> içinde yazılı; hangi servisin hangisine ihtiyaç duyduğunu <a href="https://github.com/MihrimatriX/element-api/blob/main/docs/adr/0011-engineering-standard.md">ADR 0011</a> söyler.</p>
 <div class="cols">
   <div class="card">
     <h3>Bir iş, bir transaction</h3>
@@ -325,20 +330,20 @@
   </tbody>
 </table>
 </div>
-<p>Controller ve dinleyici girdiyi doğrular ve çevirir, repository saklar ve yükler; kararı aggregate verir. Kuralı olmayan servislere (compound, science, gateway) katman eklenmedi, yalnızca test yazıldı.</p>
+<p>Controller ve dinleyici girdiyi doğrular ve çevirir, repository saklar ve yükler; kararı aggregate verir. Durumu değişmeyen servislerde (compound, science, gateway, notification) aggregate yoktur; kurallar değişmez değer tiplerindedir. Her servisin mimari testi, bir kural sınıfı framework'e ya da veritabanına bağlanırsa düşer.</p>
 
 <h2 id="testler">Testler</h2>
 <p>Domain kuralları önce test yazılarak geliştirildi; bu testler veritabanı kullanmaz ve milisaniyeler içinde biter. Transaction garantileri Testcontainers ile gerçek PostgreSQL üzerinde sınanır: eş zamanlı yazanlar kuralı bozamaz, durum ve outbox birlikte commit ya da rollback olur.</p>
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Bölüm</th><th>Araç</th><th>Test sayısı</th></tr></thead>
+  <thead><tr><th>Bölüm</th><th>Araç</th><th>Komut</th></tr></thead>
   <tbody>
-    <tr><td>wallet</td><td>JUnit 5, Testcontainers</td><td>28</td></tr>
-    <tr><td>inventory</td><td>JUnit 5, Testcontainers</td><td>28</td></tr>
-    <tr><td>order</td><td>node:test</td><td>38</td></tr>
-    <tr><td>.NET servisleri</td><td>xUnit</td><td>217</td></tr>
-    <tr><td>web-app</td><td>Vitest</td><td>148</td></tr>
-    <tr><td>Uçtan uca duman testi</td><td><code>deploy/scripts/test-smoke.ps1</code></td><td>20 kontrol</td></tr>
+    <tr><td>wallet, inventory</td><td>JUnit 5, Testcontainers</td><td><code>mvn -B test</code> (servis klasöründe)</td></tr>
+    <tr><td>order</td><td>node:test, gerçek PostgreSQL</td><td><code>npm --prefix order-service test</code></td></tr>
+    <tr><td>.NET servisleri</td><td>xUnit</td><td><code>./deploy/scripts/test-unit.ps1</code></td></tr>
+    <tr><td>.NET entegrasyon</td><td>xUnit, Testcontainers</td><td><code>./deploy/scripts/test-all.ps1 -Integration</code></td></tr>
+    <tr><td>web-app</td><td>node:test, Playwright</td><td><code>npm --prefix web-app test</code></td></tr>
+    <tr><td>Çalışan sistem</td><td>duman testi</td><td><code>./deploy/scripts/test-smoke.ps1</code></td></tr>
   </tbody>
 </table>
 </div>
@@ -355,7 +360,7 @@
   <li><a href="https://github.com/MihrimatriX/element-api/blob/main/docs/SERVIS-KILAVUZU.md">Servis kılavuzu</a>: hangi servis ne işe yarar</li>
   <li><a href="https://github.com/MihrimatriX/element-api/tree/main/docs/kilavuz">Sistem kılavuzu</a>: her servisin uçları, mesajları ve kod haritası</li>
   <li><a href="https://github.com/MihrimatriX/element-api/tree/main/docs/adr">Mimari kararlar (ADR)</a></li>
-  <li><a href="https://github.com/MihrimatriX/element-api/blob/main/deploy/scientific-catalog.md">Bilimsel katalog API sözleşmesi</a></li>
+  <li><a href="https://github.com/MihrimatriX/element-api/blob/main/docs/kilavuz/science.md">Bilim API'si (v2)</a>: uçlar, parametreler, hatalar</li>
   <li><a href="https://github.com/MihrimatriX/element-api/blob/main/README.md">README</a></li>
 </ul>
 

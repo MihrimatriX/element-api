@@ -18,14 +18,16 @@ Require only `CI result`. The other jobs are skipped when their paths did not ch
 |-----|------------------------------|--------------|
 | `web-app` | `web-app/`, `docs/kilavuz/`, the two `scientific-*.json` files | `npm ci`, `npm run lint`, `npm test`, `npm run build` |
 | `order-service` | `order-service/`, `shared-lib/` | `npm ci`, `npm run check`, `npm test`, `npm run build` |
-| `.NET unit tests` | any .NET service, `shared-lib/`, `deploy/tests/` | the four projects of `deploy/scripts/test-unit.ps1` |
+| `.NET unit tests` | any .NET service (science-service included), `shared-lib/`, `deploy/tests/`, `web-app/public/openapi.json` | the four projects of `deploy/scripts/test-unit.ps1` |
 | `wallet-service`, `inventory-service` | the service's own folder | `mvn -B -q test` (Testcontainers) |
-| `Integration tests` | any .NET service, `shared-lib/`, `deploy/tests/`, `order-service/`, `wallet-service/` | `dotnet test deploy/tests/Element.Services.IntegrationTests --filter Category=Integration` |
+| `Integration tests` | any .NET service except science-service, `shared-lib/`, `deploy/tests/`, `order-service/`, `wallet-service/`, `deploy/Caddyfile*` | checks the public layout (`node --test deploy/tests/*.test.mjs`), builds order-service, then `dotnet test` with `Category=Integration` on `Element.Services.IntegrationTests` and `Element.Compound.Tests` |
 | `Playwright smoke` | anything the web build or science-service reads | `npm run test:e2e` against `dotnet run` of science-service |
-| `image <service>` | the inputs of that service's Dockerfile | `docker compose build <service>`, the build `server-up.sh` runs |
+| `image <service>` | the inputs of that service's Dockerfile | `docker compose build <service>`, the build `server-up.sh` runs; `image science-service` also starts the container and runs `test-scientific-api.mjs` against it |
 | `CI result` | always | fails when a job above failed or was cancelled |
 
 A change to `.github/`, `docker/` or a `docker-compose*.yml` file runs every job. A change that touches none of the paths above (the README, most of `docs/`) runs only `CI result`.
+
+science-service has two images from one Dockerfile: `science-service` is the API behind the gateway, `science` is the standalone atlas with the web build inside.
 
 The image jobs are the ones that catch a broken deploy: the web-app and science images copy `docs/kilavuz/` and run `web-app/scripts/*.mjs`, so deleting either fails `image web-app` and `image science` on the pull request.
 

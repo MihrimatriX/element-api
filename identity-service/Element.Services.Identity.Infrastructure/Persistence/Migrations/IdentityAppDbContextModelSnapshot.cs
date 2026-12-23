@@ -38,7 +38,10 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeletedAt")
                         .HasFilter("\"FollowUpSentAt\" IS NULL");
 
-                    b.ToTable("AccountErasures");
+                    b.ToTable("AccountErasures", t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountErasures_FollowUpSentAt", "\"FollowUpSentAt\" >= \"DeletedAt\"");
+                        });
                 });
 
             modelBuilder.Entity("Element.Services.Identity.Core.Entities.ApiKey", b =>
@@ -81,10 +84,125 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ApiKeys");
+                    b.ToTable("ApiKeys", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApiKeys_KeyHash", "NOT \"IsActive\" OR \"KeyHash\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("CK_ApiKeys_RateLimitTps", "NOT \"IsActive\" OR \"RateLimitTps\" BETWEEN 1 AND 10");
+                        });
                 });
 
-            modelBuilder.Entity("Element.Services.Identity.Core.Entities.ApplicationUser", b =>
+            modelBuilder.Entity("Element.Services.Identity.Core.Entities.EndedSession", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("SessionId");
+
+                    b.ToTable("EndedSessions");
+                });
+
+            modelBuilder.Entity("Element.Services.Identity.Core.Entities.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FamilyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("LatestEndAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreviousTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("RotatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyHash")
+                        .IsUnique();
+
+                    b.HasIndex("PreviousTokenHash");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserSessions", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserSessions_ExpiresAt", "\"ExpiresAt\" <= \"LatestEndAt\"");
+
+                            t.HasCheckConstraint("CK_UserSessions_TokenHash", "\"TokenHash\" ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Element.Services.Identity.Core.Entities.WebhookSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Events")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Secret")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("WebhookSubscriptions", t =>
+                        {
+                            t.HasCheckConstraint("CK_WebhookSubscriptions_Events", "btrim(\"Events\") <> ''");
+
+                            t.HasCheckConstraint("CK_WebhookSubscriptions_Secret", "btrim(\"Secret\") <> ''");
+
+                            t.HasCheckConstraint("CK_WebhookSubscriptions_Url", "\"Url\" ILIKE 'https://%'");
+                        });
+                });
+
+            modelBuilder.Entity("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -158,84 +276,6 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", (string)null);
-                });
-
-            modelBuilder.Entity("Element.Services.Identity.Core.Entities.UserSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("LatestEndAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("PreviousTokenHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTime>("RotatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PreviousTokenHash");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("UserSessions");
-                });
-
-            modelBuilder.Entity("Element.Services.Identity.Core.Entities.WebhookSubscription", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Events")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Secret")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("Url")
-                        .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("WebhookSubscriptions");
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.InboxState", b =>
@@ -538,7 +578,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Element.Services.Identity.Core.Entities.ApiKey", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -547,7 +587,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Element.Services.Identity.Core.Entities.UserSession", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -556,7 +596,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Element.Services.Identity.Core.Entities.WebhookSubscription", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -586,7 +626,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -595,7 +635,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -610,7 +650,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -619,7 +659,7 @@ namespace Element.Services.Identity.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
                 {
-                    b.HasOne("Element.Services.Identity.Core.Entities.ApplicationUser", null)
+                    b.HasOne("Element.Services.Identity.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)

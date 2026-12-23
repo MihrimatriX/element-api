@@ -13,7 +13,7 @@
  */
 import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { cleanMetadataText, imageExtension, OPEN_LICENSE_PATTERN, PHOTO_MIME_TYPES } from './refresh-atlas.mjs';
+import { cleanMetadataText, imageExtension, OPEN_LICENSE_PATTERN, PHOTO_MIME_TYPES, photoCreator } from './refresh-atlas.mjs';
 
 const root = new URL('../../', import.meta.url);
 const selectionsPath = new URL('deploy/data/atlas-photo-selections.json', root);
@@ -79,7 +79,7 @@ async function downloadPhoto(symbol, file, caption) {
     url: `/media/atlas/${filename}`,
     caption,
     source_url: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`,
-    creator: cleanMetadataText(metadata?.Artist?.value),
+    creator: photoCreator(metadata),
     license,
     license_url: cleanMetadataText(metadata?.LicenseUrl?.value) || null,
     retrieved_at: new Date().toISOString().slice(0, 10),

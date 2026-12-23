@@ -1,0 +1,186 @@
+{
+  "about": "Licence of every source the scientific records quote or use. Two switches: statements of the sources in not_quoted stay out of the records, because docs/API-TERMS.md lets clients use the API commercially; ghs_codes_from names the exception, sources in not_quoted whose GHS codes are taken all the same, because without them UO2, SO3 and 26 other compounds would show no hazard. What only such a source reports is marked in safety.ghs.non_commercial and may be reused non-commercially, with the source named. After a change run refresh-scientific-catalog.mjs from the cache; deploy/scientific-catalog.md describes both directions. Links to these sources and single facts (a CAS number, a measured number) stay. Names are spelled as PubChem spells them.",
+  "checked_at": "2026-12-23",
+  "not_quoted": [
+    "European Chemicals Agency (ECHA)",
+    "DrugBank",
+    "Human Metabolome Database (HMDB)",
+    "Toxin and Toxin Target Database (T3DB)",
+    "Haz-Map, Information on Hazardous Chemicals and Occupational Diseases",
+    "Joint FAO/WHO Expert Committee on Food Additives (JECFA)",
+    "Royal Society of Chemistry"
+  ],
+  "ghs_codes_from": [
+    "European Chemicals Agency (ECHA)"
+  ],
+  "sources": {
+    "PubChem": {
+      "license": "Public domain (US government)",
+      "license_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+      "commercial_use": "yes",
+      "evidence": "NCBI policy page: information created by the US government is in the public domain; contributed material keeps the terms of its owner. Covers what PubChem computes and its element table."
+    },
+    "Hazardous Substances Data Bank (HSDB)": {
+      "license": "Public domain (US government)",
+      "license_url": "https://www.nlm.nih.gov/web_policies.html",
+      "commercial_use": "yes",
+      "evidence": "LicenseURL in PubChem. NLM policy page: government works may be freely used; asks for \"Source: National Library of Medicine\". Some content can belong to third parties."
+    },
+    "CAMEO Chemicals": {
+      "license": "CAMEO Chemicals terms and conditions",
+      "license_url": "https://cameochemicals.noaa.gov/help/reference/terms_and_conditions.htm",
+      "commercial_use": "unclear",
+      "evidence": "Terms page: free of charge for those responsible for the safe handling of chemicals; says nothing on commercial reuse. Reserved to their owners: DuPont clothing data, CAS numbers and names, NFPA ratings, AEGL, ERPG. We quote none of these from CAMEO."
+    },
+    "ILO-WHO International Chemical Safety Cards (ICSCs)": {
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "commercial_use": "yes",
+      "evidence": "LicenseNote in PubChem: \"Creative Commons CC BY 4.0\". The cards carry \"© ILO and WHO\"; the ILO page puts databases published since 3 May 2023 under CC BY 4.0."
+    },
+    "NITE-CMC": {
+      "license": "NITE-CHRIP terms of use",
+      "license_url": "https://www.chem-info.nite.go.jp/en/chem/chrip/chrip_search/html/condUse.html",
+      "commercial_use": "yes",
+      "evidence": "LicenseURL in PubChem. Terms page: \"Commercial use is also possible\"; cite the source and say when the content was edited."
+    },
+    "European Chemicals Agency (ECHA)": {
+      "license": "ECHA legal notice, non-commercial use only",
+      "license_url": "https://echa.europa.eu/legal-notice",
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem: data \"may be reproduced, distributed and/or used, totally or in part, for non-commercial purposes\" when the source is acknowledged; links to its pages are welcome. The page itself refuses automated reading. We take its GHS codes only and mark them."
+    },
+    "Regulation (EC) No 1272/2008 of the European Parliament and of the Council": {
+      "license": "EUR-Lex reuse (Decision 2011/833/EU), consolidated texts CC BY 4.0",
+      "license_url": "https://eur-lex.europa.eu/content/legal-notice/legal-notice.html",
+      "commercial_use": "yes",
+      "evidence": "Legal notice: legal documents may be re-used \"for commercial or non-commercial purposes\"."
+    },
+    "EU Food Improvement Agents": {
+      "license": "EUR-Lex reuse (Decision 2011/833/EU), consolidated texts CC BY 4.0",
+      "license_url": "https://eur-lex.europa.eu/content/legal-notice/legal-notice.html",
+      "commercial_use": "yes",
+      "evidence": "No licence in PubChem. The statements are from Regulations (EU) No 231/2012 and 872/2012 on EUR-Lex, whose legal notice allows commercial reuse."
+    },
+    "Hazardous Chemical Information System (HCIS), Safe Work Australia": {
+      "license": "CC BY 4.0, © Commonwealth of Australia",
+      "license_url": "https://www.safeworkaustralia.gov.au/copyright",
+      "commercial_use": "yes",
+      "evidence": "No licence in PubChem. The quoted HCIS pages link to the copyright page of Safe Work Australia, which offers its material under CC BY 4.0 (read in a search result; the page refuses automated reading)."
+    },
+    "Occupational Safety and Health Administration (OSHA)": {
+      "license": "Public domain (US government)",
+      "license_url": "https://www.dol.gov/general/aboutdol/copyright",
+      "commercial_use": "yes",
+      "evidence": "LicenseNote in PubChem: federal materials \"may be used, reproduced and distributed without permission\"; some content can belong to third parties."
+    },
+    "PAC Chemical Database, U.S. Department of Energy": {
+      "license": "Public domain (US government)",
+      "license_url": "https://www.energy.gov/web-policies",
+      "commercial_use": "yes",
+      "evidence": "LicenseURL in PubChem. Policy page: government information is in the public domain and may be freely distributed; asks for acknowledgement."
+    },
+    "The National Institute for Occupational Safety and Health (NIOSH)": {
+      "license": "Public domain (US government)",
+      "license_url": "https://www.cdc.gov/other/agencymaterials.html",
+      "commercial_use": "yes",
+      "evidence": "CDC page: most information is in the public domain; name the agency, imply no endorsement, leave the substance unchanged, say that it is free of charge on the agency's website."
+    },
+    "ChEMBL": {
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "commercial_use": "yes",
+      "evidence": "LicenseNote in PubChem and the ChEMBL documentation: Attribution-ShareAlike 3.0. Whoever adapts these statements passes the same licence on."
+    },
+    "DrugBank": {
+      "license": "CC BY-NC 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem."
+    },
+    "Human Metabolome Database (HMDB)": {
+      "license": "CC BY-NC 4.0",
+      "license_url": "https://www.hmdb.ca/about",
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem: commercial use \"requires explicit permission of the authors\"."
+    },
+    "Toxin and Toxin Target Database (T3DB)": {
+      "license": "Commercial use only with permission",
+      "license_url": "http://www.t3db.ca/downloads",
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem. We only link to it."
+    },
+    "Haz-Map, Information on Hazardous Chemicals and Occupational Diseases": {
+      "license": "All rights reserved, personal use only",
+      "license_url": null,
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem: no part \"may be used for any purpose other than for personal use\"."
+    },
+    "Joint FAO/WHO Expert Committee on Food Additives (JECFA)": {
+      "license": "CC BY-NC-SA 3.0 IGO",
+      "license_url": "https://www.who.int/about/policies/publishing/copyright",
+      "commercial_use": "no",
+      "evidence": "LicenseNote in PubChem and the WHO copyright page."
+    },
+    "NORMAN Suspect List Exchange": {
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "commercial_use": "yes",
+      "evidence": "LicenseNote in PubChem. We only link to it."
+    },
+    "UniProt": {
+      "license": "CC BY 4.0",
+      "license_url": "https://www.uniprot.org/help/license",
+      "commercial_use": "yes",
+      "evidence": "UniProt licence page."
+    },
+    "Royal Society of Chemistry": {
+      "license": "Personal, non-commercial, non-public use only",
+      "license_url": "https://periodic-table.rsc.org/Help/References",
+      "commercial_use": "no",
+      "evidence": "Terms page of the periodic table: no copying, distribution or other use of the materials without written consent. We copy no text; numbers taken from it are single facts. The owner has to decide about them."
+    },
+    "NIST": {
+      "license": "NIST data licence, royalty-free",
+      "license_url": "https://www.nist.gov/open/license",
+      "commercial_use": "yes",
+      "evidence": "Licence page: the right to publish, adapt and distribute NIST data royalty-free; name NIST and say what was changed. The page excepts Standard Reference Data that NIST licenses separately; the isotope page does not say that it is one."
+    },
+    "CIAAW / IUPAC": {
+      "license": "© CIAAW/IUPAC, 2007-2026, reuse with acknowledgement",
+      "license_url": "https://www.ciaaw.org/impressum.htm",
+      "commercial_use": "unclear",
+      "evidence": "Legal notice: free for educational purposes; reproduction is permitted without formal permission when the source, ©, the name and the year are given. Nothing on commercial use. We take three atomic weights."
+    },
+    "mendeleev 1.4.0": {
+      "license": "MIT, Copyright (c) 2015 Lukasz Mentel",
+      "license_url": "https://pypi.org/project/mendeleev/1.4.0/",
+      "commercial_use": "yes",
+      "evidence": "Licence file of the package."
+    },
+    "pymatgen-core 2026.12.15": {
+      "license": "MIT, Copyright (c) 2011-2012 MIT & The Regents of the University of California, through Lawrence Berkeley National Laboratory",
+      "license_url": "https://pypi.org/project/pymatgen-core/2026.12.15/",
+      "commercial_use": "yes",
+      "evidence": "Licence file of the package."
+    },
+    "chemicals 1.5.2": {
+      "license": "MIT, Copyright (C) 2016-2021 Caleb Bell",
+      "license_url": "https://pypi.org/project/chemicals/1.5.2/",
+      "commercial_use": "yes",
+      "evidence": "Licence file of the package."
+    },
+    "Crystallography Open Database": {
+      "license": "CC0 1.0",
+      "license_url": "https://www.crystallography.net/cod/",
+      "commercial_use": "yes",
+      "evidence": "Start page: all data placed in the public domain by the contributors; CC0 licence page."
+    },
+    "Wikidata": {
+      "license": "CC0 1.0",
+      "license_url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "commercial_use": "yes",
+      "evidence": "Structured data of the main namespace is CC0."
+    }
+  }
+}

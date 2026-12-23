@@ -2,29 +2,42 @@ import { Link } from "react-router-dom";
 import { FileJson, SquareTerminal } from "lucide-react";
 import Seo from "@/components/Seo";
 import { ApiFacts } from "@/components/developer/ApiFacts";
+import { EndpointGroups } from "@/components/developer/EndpointGroups";
+import { ExampleRequests } from "@/components/developer/ExampleRequests";
 import { InlineCode } from "@/components/developer/InlineCode";
 import { LiveRequest } from "@/components/developer/LiveRequest";
-import { MethodBadge } from "@/components/developer/MethodBadge";
 import { NextSteps } from "@/components/developer/NextSteps";
-import { SCIENCE_ROUTES } from "@/components/developer/endpoints";
+import {
+  BALANCE_PATH,
+  COMPARE_PATH,
+  CSV_PATH,
+  DENSEST_PATH,
+  DENSITY_PATH,
+  MOLAR_MASS_PATH,
+  SCIENCE_ENDPOINTS,
+  SEARCH_PATH,
+} from "@/components/developer/endpoints";
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "@/components/ui/external-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import coverage from "@/data/coverage.json";
 
 const TERMS_URL =
   "https://github.com/MihrimatriX/element-api/blob/main/docs/API-TERMS.md";
 const CHANGELOG_URL =
   "https://github.com/MihrimatriX/element-api/blob/main/docs/API-CHANGELOG.md";
+
+const SHOWCASE_PATHS = [
+  DENSEST_PATH,
+  COMPARE_PATH,
+  DENSITY_PATH,
+  SEARCH_PATH,
+  MOLAR_MASS_PATH,
+  BALANCE_PATH,
+  CSV_PATH,
+];
+const SHOWCASE = SCIENCE_ENDPOINTS.filter((endpoint) => SHOWCASE_PATHS.includes(endpoint.path));
 
 const AUDIENCE = [
   "Uygulama, bot veya eklentiye element ve bileşik verisi çekenler",
@@ -33,8 +46,10 @@ const AUDIENCE = [
 ];
 
 const TERMS = [
-  "Toplu çekmede sayfala, ETag ile 304 kullan, yanıtı bir saat önbelleğe al.",
+  "Bütün katalog için pageSize=250 ile tek istek gönder, ETag ile 304 kullan, yanıtı bir saat önbelleğe al.",
   "Uygulamada görünür kaynak göster: “Veri: ElementAPI” ve bağlantı.",
+  "API ve verisi yalnız ticari olmayan kullanım içindir: ders, araştırma, kişisel proje, ücretsiz araç.",
+  "Kaynağı ECHA olan GHS kodlarını (safety.ghs.non_commercial) gösterirken ECHA’nın adını yaz.",
   "v1 cüzdan ve sipariş uçları kredi simülasyonudur; gerçek para gibi sunma.",
 ];
 
@@ -46,7 +61,7 @@ export default function Developers() {
     <main className="container-page pb-24 pt-10 lg:pt-14">
       <Seo
         title="API · ElementAPI"
-        description={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı için ücretsiz, anahtarsız bilimsel API. Alan seçimi, ETag, Türkçe kayıt. Deneme tezgâhı /docs.`}
+        description={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı için ücretsiz, anahtarsız bilimsel API. Sıralama, aralık süzgeci, CSV, karşılaştırma, istatistik, molar kütle ve denklem denkleştirme.`}
         path="/developers"
       />
 
@@ -54,7 +69,7 @@ export default function Developers() {
         <PageHeader
           eyebrow="ElementAPI · v2"
           title="Ücretsiz bilimsel API"
-          lead={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı JSON olarak. Sayılar PubChem, RSC ve NIST kaynaklı, anlatım Türkçe. Kayıt olmadan tarayıcıdan veya sunucundan kullan.`}
+          lead={`${coverage.elements} element ve ${coverage.compounds} bileşik kaydı JSON veya CSV olarak. Süz, sırala, karşılaştır; molar kütle hesapla, denklem denkleştir. Sayılar kaynaklı, anlatım Türkçe. Kayıt olmadan tarayıcıdan veya sunucundan kullan.`}
           actions={
             <>
               <Button asChild size="lg">
@@ -83,12 +98,19 @@ export default function Developers() {
       </Section>
 
       <Section
+        title="Neler sorabilirsin"
+        description="Bir örnek seç, çalıştır, kodunu kopyala."
+      >
+        <ExampleRequests label="Örnek istekler" examples={SHOWCASE} />
+      </Section>
+
+      <Section
         title="Uçlar"
         description={
           <>
-            Hepsi GET. <InlineCode>view</InlineCode>,{" "}
+            Hepsi GET ve HEAD ile çalışır. <InlineCode>view</InlineCode>,{" "}
             <InlineCode>include</InlineCode> ve <InlineCode>fields</InlineCode>{" "}
-            her uçta çalışır.
+            kayıt ve liste uçlarında geçerlidir.
           </>
         }
         actions={
@@ -97,35 +119,7 @@ export default function Developers() {
           </Button>
         }
       >
-        <div className="panel px-5 py-2 sm:px-6">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Yol</TableHead>
-                <TableHead>Döner</TableHead>
-                <TableHead>Kabul eder</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {SCIENCE_ROUTES.map((route) => (
-                <TableRow key={route.path}>
-                  <TableCell>
-                    <span className="flex items-center gap-3">
-                      <MethodBadge method="GET" />
-                      <code className="font-mono text-[13px] whitespace-nowrap text-ink">
-                        {route.path}
-                      </code>
-                    </span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{route.returns}</TableCell>
-                  <TableCell className="min-w-56 font-mono text-[13px] text-ink-3">
-                    {route.accepts}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <EndpointGroups />
       </Section>
 
       <Section title="Kim kullanır, hangi şartla">

@@ -2,12 +2,12 @@
 
 15 Eylül 2026. Ürün anlatımı: Elementleri kaynaklarıyla incele, bileşikleri keşfet, öğrendiklerini bir koleksiyonda biriktir.
 
-Bu dosya mevcut yetenekleri anlatır. Planlanan bir özelliği yapılmış gibi sunmaz. Test kanıtları [LOCAL-VERIFICATION.md](LOCAL-VERIFICATION.md), çalıştırma adımları [LOCAL-PRESENTATION.md](LOCAL-PRESENTATION.md) içinde.
+Bu dosya mevcut yetenekleri anlatır. Planlanan bir özelliği yapılmış gibi sunmaz. Test komutları [LOCAL-VERIFICATION.md](LOCAL-VERIFICATION.md), çalıştırma adımları [LOCAL-PRESENTATION.md](LOCAL-PRESENTATION.md) içinde.
 
 | Kurulum | Adres | Neler gösterilir? |
 |---|---|---|
 | Bağımsız atlas | http://127.0.0.1:5080 | Atlas, bilimsel API, laboratuvar, misafir koleksiyonu ve rotalar |
-| Tam platform | http://localhost:3000 | Bunlara ek hesap, eşitleme, API anahtarı ve sanal ticaret |
+| Tam platform | http://localhost:6241 | Bunlara ek hesap, eşitleme, API anahtarı ve sanal ticaret |
 
 ## 1. “Demir nerelerde kullanılır, bu bilgi nereden geliyor?”
 
@@ -90,7 +90,7 @@ Bu dosya mevcut yetenekleri anlatır. Planlanan bir özelliği yapılmış gibi 
 2. Bileşik kaydında formül, yapı görseli, kullanım alanları ve bileşen elementlerini incele.
 3. Bileşen element bağlantısıyla tekrar element kaydına dön.
 
-**Sonuç:** Element ile bileşik arasındaki ilişki iki yönde de keşfedilir. Kütüphane 214 kayıttır; 51'inin tam yapı görseli vardır. Formül oranı her zaman ayrı bir molekül anlamına gelmez.
+**Sonuç:** Element ile bileşik arasındaki ilişki iki yönde de keşfedilir. Kütüphane 214 kayıttır; 213'ünün yapı görseli vardır. Formül oranı her zaman ayrı bir molekül anlamına gelmez.
 
 ## 9. “Sipariş sisteminin baştan sona çalıştığını göstermek istiyorum.”
 

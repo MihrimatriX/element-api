@@ -1,99 +1,105 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { Grams, Kredi } from "./amounts.js";
+import { parseCustomerId, parseElementSymbol, parseOrderId } from "./ids.js";
 import {
   InvalidOrderError,
   isOrderTotalAllowed,
   Order,
+  parseOrderQuantity,
   type OrderFacts,
 } from "./order.js";
-import { sagaNextStatus } from "./sagaTransitions.js";
+import type { OrderStatus, SagaEvent } from "./sagaTransitions.js";
 
 const facts: OrderFacts = {
-  id: "11111111-1111-4111-8111-111111111111",
-  customerId: "22222222-2222-4222-8222-222222222222",
-  elementSymbol: "AU",
-  quantity: 2.5,
-  totalPrice: 120.1234,
+  id: parseOrderId("11111111-1111-4111-8111-111111111111")!,
+  customerId: parseCustomerId("22222222-2222-4222-8222-222222222222")!,
+  elementSymbol: parseElementSymbol("Au")!,
+  quantity: Grams.of(2.5),
+  totalPrice: Kredi.of(120.1234),
   compoundSlug: null,
   compoundFormula: null,
   productLabel: "AU",
+  placedAt: new Date("2026-12-01T10:00:00Z"),
 };
 
-const at = (status: string, overrides: Partial<OrderFacts> = {}) =>
+const LIMIT = Kredi.of(50_000);
+
+const at = (status: OrderStatus, overrides: Partial<OrderFacts> = {}) =>
   Order.restore({ ...facts, ...overrides }, status, null);
 const types = (order: Order) => order.events.map((event) => event.type);
-const compensation = ["OrderStockReleaseEvent", "PaymentRefundRequestedEvent"];
+const compensation = ["StockReleaseRequested", "RefundRequested"];
+
+const stockReserved: SagaEvent = { type: "StockReservedEvent" };
+const paymentProcessed: SagaEvent = { type: "PaymentProcessedEvent" };
+const dispatched: SagaEvent = { type: "ShipmentDispatchedEvent", trackingNumber: "TRK-1" };
 
 describe("Order.place", () => {
-  it("starts Submitted and records the status and submitted events", () => {
-    const order = Order.place(facts);
+  it("starts Submitted and announces its status and itself", () => {
+    const order = Order.place(facts, LIMIT);
     assert.equal(order.status, "Submitted");
     assert.deepEqual(order.events, [
-      {
-        type: "UpdateOrderStatusEvent",
-        payload: {
-          orderId: facts.id,
-          customerId: facts.customerId,
-          status: "Submitted",
-          errorMessage: null,
-        },
-      },
-      {
-        type: "OrderSubmittedEvent",
-        payload: {
-          orderId: facts.id,
-          customerId: facts.customerId,
-          elementSymbol: "AU",
-          quantity: 2.5,
-          totalPrice: 120.1234,
-        },
-      },
+      { type: "StatusChanged", status: "Submitted", reason: null },
+      { type: "OrderPlaced" },
     ]);
   });
 
-  it("allows totals above zero up to the inclusive credit limit", () => {
-    assert.equal(isOrderTotalAllowed(0.0001), true);
-    assert.equal(isOrderTotalAllowed(50_000), true);
-    assert.equal(isOrderTotalAllowed(50_000.0001), false);
-    assert.equal(isOrderTotalAllowed(0), false);
-    assert.equal(isOrderTotalAllowed(Number.NaN), false);
+  it("allows totals above zero up to and including the credit limit", () => {
+    for (const limit of [50_000, 250.5]) {
+      assert.equal(isOrderTotalAllowed(Kredi.of(0.0001), Kredi.of(limit)), true);
+      assert.equal(isOrderTotalAllowed(Kredi.of(limit), Kredi.of(limit)), true);
+      assert.equal(isOrderTotalAllowed(Kredi.of(limit + 0.0001), Kredi.of(limit)), false);
+      assert.equal(isOrderTotalAllowed(Kredi.ZERO, Kredi.of(limit)), false);
+    }
   });
 
   it("refuses an invalid total or quantity", () => {
     for (const bad of [
-      { totalPrice: 0 },
-      { totalPrice: 50_000.01 },
-      { totalPrice: Number.NaN },
-      { quantity: 0 },
-      { quantity: -1 },
-      { quantity: Number.POSITIVE_INFINITY },
+      { totalPrice: Kredi.ZERO },
+      { totalPrice: Kredi.of(50_000.01) },
+      { quantity: Grams.ZERO },
+      { quantity: Grams.of(1_000_000.0001) },
     ]) {
-      assert.throws(() => Order.place({ ...facts, ...bad }), InvalidOrderError);
+      assert.throws(() => Order.place({ ...facts, ...bad }, LIMIT), InvalidOrderError);
     }
+  });
+});
+
+describe("parseOrderQuantity", () => {
+  it("takes 0.0001 to 1,000,000 g with at most four decimals", () => {
+    for (const valid of [0.0001, 1.2345, 100, 999_999.9999, 1_000_000]) {
+      assert.equal(parseOrderQuantity(valid)?.toNumber(), valid);
+    }
+    for (const invalid of [null, "1", {}, true, Number.NaN, Number.POSITIVE_INFINITY, -1, 0, 0.00001, 1.00001, 1_000_000.0001]) {
+      assert.equal(parseOrderQuantity(invalid), null, String(invalid));
+    }
+  });
+
+  it("takes binary noise for the four-decimal value that was meant", () => {
+    assert.equal(parseOrderQuantity(0.1 + 0.2)?.toNumber(), 0.3);
   });
 });
 
 describe("Order.cancel", () => {
   it("lets the customer cancel before shipping: fails with the reason and compensates once", () => {
-    for (const status of ["Submitted", "StockReserved"]) {
+    for (const status of ["Submitted", "StockReserved"] as const) {
       const order = at(status);
       assert.equal(order.cancel("customer"), "cancelled");
       assert.equal(order.status, "Failed");
       assert.equal(order.statusChanged, true);
       assert.equal(order.failureReason, "Cancelled by customer");
-      assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
-      assert.deepEqual(order.events[0].payload, {
-        orderId: facts.id,
-        customerId: facts.customerId,
+      assert.deepEqual(types(order), ["StatusChanged", ...compensation]);
+      assert.deepEqual(order.events[0], {
+        type: "StatusChanged",
         status: "Failed",
-        errorMessage: "Cancelled by customer",
+        reason: "Cancelled by customer",
         trackingNumber: null,
       });
     }
   });
 
   it("is too late for the customer once the order is shipping or delivered", () => {
-    for (const status of ["Shipping", "Completed"]) {
+    for (const status of ["Shipping", "Completed"] as const) {
       const order = at(status);
       assert.equal(order.cancel("customer"), "too-late");
       assert.equal(order.status, status);
@@ -103,12 +109,12 @@ describe("Order.cancel", () => {
   });
 
   it("stops a deleted account's order in every unfinished state, shipping included", () => {
-    for (const status of ["Submitted", "StockReserved", "Shipping"]) {
+    for (const status of ["Submitted", "StockReserved", "Shipping"] as const) {
       const order = at(status);
       assert.equal(order.cancel("account-deleted"), "cancelled");
       assert.equal(order.status, "Failed");
       assert.equal(order.failureReason, "Account deleted");
-      assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
+      assert.deepEqual(types(order), ["StatusChanged", ...compensation]);
     }
     const delivered = at("Completed");
     assert.equal(delivered.cancel("account-deleted"), "too-late");
@@ -130,10 +136,10 @@ describe("Order.cancel", () => {
     const decided = order.events.length;
 
     // The wallet charged before it saw the cancellation: the late debit is refunded, not shipped.
-    order.apply("PaymentProcessedEvent");
+    order.apply(paymentProcessed, LIMIT);
     assert.equal(order.status, "Failed");
-    assert.deepEqual(types(order).slice(decided), ["PaymentRefundRequestedEvent"]);
-    order.apply("ShipmentDispatchedEvent", { trackingNumber: "TRK-9" });
+    assert.deepEqual(types(order).slice(decided), ["RefundRequested"]);
+    order.apply(dispatched, LIMIT);
     assert.equal(order.status, "Failed");
     assert.equal(order.trackingNumber, null);
   });
@@ -142,130 +148,96 @@ describe("Order.cancel", () => {
 describe("Order.apply", () => {
   it("requests payment once stock is reserved", () => {
     const order = at("Submitted");
-    order.apply("StockReservedEvent");
+    order.apply(stockReserved, LIMIT);
     assert.equal(order.status, "StockReserved");
     assert.equal(order.statusChanged, true);
-    assert.deepEqual(types(order), ["UpdateOrderStatusEvent", "PaymentRequestedEvent"]);
-    assert.deepEqual(order.events[1].payload, {
-      orderId: facts.id,
-      customerId: facts.customerId,
-      amount: 120.1234,
-      elementSymbol: "AU",
-      quantity: 2.5,
-    });
+    assert.deepEqual(types(order), ["StatusChanged", "PaymentRequested"]);
   });
 
-  it("fails an over-limit order instead of requesting payment", () => {
-    const order = at("Submitted", { totalPrice: 60_000 });
-    order.apply("StockReservedEvent");
-    assert.equal(order.status, "Failed");
-    assert.equal(order.failureReason, "Credit limit exceeded (50000 KREDI limit).");
-    assert.deepEqual(types(order), [
-      "UpdateOrderStatusEvent",
-      "UpdateOrderStatusEvent",
-      ...compensation,
-    ]);
+  it("fails an order above today's limit instead of requesting payment, and names the limit", () => {
+    for (const [limit, reason] of [
+      [50_000, "Credit limit exceeded (50000 KREDI limit)."],
+      [250.5, "Credit limit exceeded (250.5 KREDI limit)."],
+    ] as const) {
+      const order = at("Submitted", { totalPrice: Kredi.of(limit + 0.0001) });
+      order.apply(stockReserved, Kredi.of(limit));
+      assert.equal(order.status, "Failed");
+      assert.equal(order.failureReason, reason);
+      assert.deepEqual(types(order), ["StatusChanged", "StatusChanged", ...compensation]);
+    }
   });
 
   it("requests shipment once payment is processed", () => {
     const order = at("StockReserved");
-    order.apply("PaymentProcessedEvent");
+    order.apply(paymentProcessed, LIMIT);
     assert.equal(order.status, "Shipping");
-    assert.deepEqual(types(order), ["UpdateOrderStatusEvent", "ShipmentRequestedEvent"]);
-    assert.equal(order.events[0].payload.errorMessage, null);
-    assert.equal(order.events[0].payload.trackingNumber, null);
+    assert.deepEqual(order.events, [
+      { type: "StatusChanged", status: "Shipping", reason: null, trackingNumber: null },
+      { type: "ShipmentRequested" },
+    ]);
   });
 
-  it("completes with the tracking number and credits the assets", () => {
+  it("completes with the tracking number", () => {
     const order = at("Shipping");
-    order.apply("ShipmentDispatchedEvent", { trackingNumber: "TRK-1" });
+    order.apply(dispatched, LIMIT);
     assert.equal(order.status, "Completed");
     assert.equal(order.trackingNumber, "TRK-1");
-    assert.deepEqual(types(order), [
-      "UpdateOrderStatusEvent",
-      "AssetsCreditedEvent",
-      "OrderCompletedEvent",
+    assert.deepEqual(order.events, [
+      { type: "StatusChanged", status: "Completed", reason: null, trackingNumber: "TRK-1" },
+      { type: "OrderCompleted" },
     ]);
-    assert.equal(order.events[0].payload.trackingNumber, "TRK-1");
-    assert.deepEqual(order.events[1].payload, {
-      orderId: facts.id,
-      customerId: facts.customerId,
-      elementSymbol: "AU",
-      quantity: 2.5,
-      totalPrice: 120.1234,
-      compoundSlug: "elemental",
-      productLabel: "AU",
-    });
   });
 
   it("fails with the given reason and compensates once", () => {
-    for (const [status, event] of [
+    for (const [status, type] of [
       ["Submitted", "StockReservationFailedEvent"],
       ["StockReserved", "PaymentFailedEvent"],
       ["Shipping", "ShipmentFailedEvent"],
-    ]) {
+    ] as const) {
       const order = at(status);
-      order.apply(event, { reason: "boom" });
+      order.apply({ type, reason: "boom" }, LIMIT);
       assert.equal(order.status, "Failed");
       assert.equal(order.failureReason, "boom");
-      assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
-      assert.equal(order.events[0].payload.errorMessage, "boom");
+      assert.deepEqual(types(order), ["StatusChanged", ...compensation]);
     }
   });
 
-  it("uses a default reason for a payment failure without one", () => {
-    const order = at("StockReserved");
-    order.apply("PaymentFailedEvent");
-    assert.equal(order.failureReason, "Payment failed");
+  it("gives a payment failure without a reason a default one, and the others none", () => {
+    const unpaid = at("StockReserved");
+    unpaid.apply({ type: "PaymentFailedEvent", reason: null }, LIMIT);
+    assert.equal(unpaid.failureReason, "Payment failed");
+    const unshipped = at("Shipping");
+    unshipped.apply({ type: "ShipmentFailedEvent", reason: null }, LIMIT);
+    assert.equal(unshipped.failureReason, null);
   });
 
   it("compensates a late reservation or debit without reviving a failed order", () => {
-    const reserved = at("Failed");
-    reserved.apply("StockReservedEvent");
-    assert.equal(reserved.status, "Failed");
-    assert.equal(reserved.statusChanged, false);
-    assert.deepEqual(types(reserved), ["OrderStockReleaseEvent"]);
-
-    const debited = at("Failed");
-    debited.apply("PaymentProcessedEvent");
-    assert.equal(debited.statusChanged, false);
-    assert.deepEqual(types(debited), ["PaymentRefundRequestedEvent"]);
-  });
-
-  it("ignores stale, unknown and post-terminal events", () => {
-    for (const [status, event] of [
-      ["Submitted", "ShipmentDispatchedEvent"],
-      ["Shipping", "StockReservedEvent"],
-      ["Completed", "ShipmentFailedEvent"],
-      ["Completed", "PaymentProcessedEvent"],
-      ["Failed", "ShipmentDispatchedEvent"],
-      ["Failed", "StockReservationFailedEvent"],
-      ["Submitted", "SomethingElseEvent"],
-    ]) {
-      const order = at(status);
-      order.apply(event, { reason: "late" });
-      assert.equal(order.status, status, `${status} + ${event}`);
+    for (const [event, undo] of [[stockReserved, "StockReleaseRequested"], [paymentProcessed, "RefundRequested"]] as const) {
+      const order = at("Failed");
+      order.apply(event, LIMIT);
+      assert.equal(order.status, "Failed");
       assert.equal(order.statusChanged, false);
-      assert.deepEqual(order.events, []);
+      assert.deepEqual(types(order), [undo]);
     }
   });
 
-  it("follows the saga transition matrix for every status and event", () => {
-    const statuses = ["Submitted", "StockReserved", "Shipping", "Completed", "Failed"];
-    const events = [
-      "StockReservedEvent",
-      "StockReservationFailedEvent",
-      "PaymentProcessedEvent",
-      "PaymentFailedEvent",
-      "ShipmentDispatchedEvent",
-      "ShipmentFailedEvent",
+  it("ignores stale, repeated and post-terminal events", () => {
+    const late = "late";
+    const ignored: [OrderStatus, SagaEvent][] = [
+      ["Submitted", dispatched],
+      ["StockReserved", stockReserved],
+      ["Shipping", stockReserved],
+      ["Completed", { type: "ShipmentFailedEvent", reason: late }],
+      ["Completed", paymentProcessed],
+      ["Failed", dispatched],
+      ["Failed", { type: "StockReservationFailedEvent", reason: late }],
     ];
-    for (const status of statuses) {
-      for (const event of events) {
-        const order = at(status);
-        order.apply(event);
-        assert.equal(order.status, sagaNextStatus(status, event) ?? status, `${status} + ${event}`);
-      }
+    for (const [status, event] of ignored) {
+      const order = at(status);
+      order.apply(event, LIMIT);
+      assert.equal(order.status, status, `${status} + ${event.type}`);
+      assert.equal(order.statusChanged, false);
+      assert.deepEqual(order.events, []);
     }
   });
 });
@@ -276,13 +248,13 @@ describe("Order.expire", () => {
     assert.equal(order.expire(), true);
     assert.equal(order.status, "Failed");
     assert.equal(order.failureReason, "Saga timed out in state Shipping");
-    assert.deepEqual(types(order), ["UpdateOrderStatusEvent", ...compensation]);
+    assert.deepEqual(types(order), ["StatusChanged", ...compensation]);
     // The timeout status event has never carried a trackingNumber field.
-    assert.equal("trackingNumber" in order.events[0].payload, false);
+    assert.equal("trackingNumber" in order.events[0], false);
   });
 
   it("leaves a finished order alone", () => {
-    for (const status of ["Completed", "Failed"]) {
+    for (const status of ["Completed", "Failed"] as const) {
       const order = at(status);
       assert.equal(order.expire(), false);
       assert.equal(order.status, status);

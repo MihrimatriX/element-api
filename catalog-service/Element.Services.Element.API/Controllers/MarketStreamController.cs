@@ -45,6 +45,9 @@ public class MarketStreamController : ControllerBase
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
+        // The events free the place when they end, but nobody reads them when the client is gone before the first one.
+        HttpContext.Response.RegisterForDispose(subscription);
+
         // Ends with the request, and with the host: an open stream must not hold up a shutdown.
         var closed = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, _lifetime.ApplicationStopping);
         HttpContext.Response.RegisterForDispose(closed);

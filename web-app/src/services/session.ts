@@ -22,7 +22,12 @@ export const LEGACY_CREDENTIAL_KEYS = ["token", "apiKey"] as const;
 
 /** Renew this long before the access token runs out, not after a request has already failed. */
 const RENEW_MARGIN_MS = 10_000;
-const RENEW_TIMEOUT_MS = 10_000;
+/**
+ * Shorter than the 10 seconds in which identity-service still answers a token that it has
+ * already replaced: when the answer to a renewal is lost, the next try must fall inside them,
+ * or the server takes the old token for a stolen one and ends the session.
+ */
+const RENEW_TIMEOUT_MS = 5_000;
 const SIGN_OUT_TIMEOUT_MS = 5_000;
 
 /** What sign-in and renewal answer with; the tokens themselves travel in cookies. */

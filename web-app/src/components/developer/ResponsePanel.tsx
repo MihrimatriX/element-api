@@ -106,7 +106,7 @@ export function ResponsePanel({
           </Notice>
         )}
         <CodeBlock
-          language="json"
+          language={typeof response.body === "string" ? undefined : "json"}
           title={<ResponseStatus response={response} />}
           code={jsonSource(response.body)}
           maxHeight={maxHeight}

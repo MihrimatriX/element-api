@@ -23,11 +23,11 @@ Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `perf`. The sco
 | up (compose alias) | `docker compose --env-file docker/.env up -d --build` |
 | test (full gate) | `./deploy/scripts/test-all.ps1`, optionally with `-Browser` / `-Integration` / `-Live` / `-Recovery`; shortcut `./scripts/test.ps1` |
 | lint | `./scripts/lint.ps1` (web ESLint + order-service tsc) |
-| .NET unit | `./deploy/scripts/test-unit.ps1` (Gateway 20 + Services 115) |
+| .NET unit | `./deploy/scripts/test-unit.ps1` (Gateway, Compound, Science, Services) |
 | order unit | `npm --prefix order-service test` and `npm --prefix order-service run check` |
 | Java unit | `mvn -f wallet-service test` / `mvn -f inventory-service test` |
 | web unit | `npm --prefix web-app test` |
-| integration | `dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=Integration"` (Docker; run `npm --prefix order-service run build` first) |
+| integration | `dotnet test deploy/tests/Element.Services.IntegrationTests --filter "Category=Integration"` and the same for `deploy/tests/Element.Compound.Tests` (Docker; run `npm --prefix order-service run build` first) |
 | web e2e, accounts off | `npm --prefix web-app run test:e2e` (`web-app/e2e/`) |
 | web e2e, account flows | `npm --prefix web-app run test:e2e:auth` (`web-app/e2e-auth/`, mocked identity API) |
 | web e2e, live commerce | `npm --prefix web-app run test:e2e:live` (`web-app/e2e-live/`, full platform on :6241) |

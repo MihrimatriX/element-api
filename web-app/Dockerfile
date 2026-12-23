@@ -14,8 +14,8 @@ RUN npm ci
 COPY web-app/ .
 # scripts/write-guide.mjs turns docs/kilavuz into src/data/guide.json during the build.
 COPY docs/kilavuz/ /docs/kilavuz/
-COPY compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json /compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json
-COPY catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json /catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json
+COPY science-service/Data/scientific-compounds.json /science-service/Data/scientific-compounds.json
+COPY science-service/Data/scientific-elements.json /science-service/Data/scientific-elements.json
 RUN npm run build
 
 # Stage 2: Serve (stable branch: security fixes without mainline churn)

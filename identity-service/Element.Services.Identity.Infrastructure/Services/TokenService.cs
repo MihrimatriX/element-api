@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Element.Services.Identity.Core.Entities;
+using Element.Services.Identity.Core.Application.Ports;
 using Element.Shared.Sessions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -10,10 +10,10 @@ using Microsoft.IdentityModel.Tokens;
 namespace Element.Services.Identity.Infrastructure.Services;
 
 /// <summary>
-/// Creates the signed access token (a JWT) of a session. Program.cs and the gateway validate incoming tokens
-/// with the same JwtSettings.
+/// Creates the signed access token (a JWT) of a session. The API project and the gateway validate incoming
+/// tokens with the same JwtSettings.
 /// </summary>
-public class TokenService
+public class TokenService : IAccessTokens
 {
     /// <summary>Claim that carries the user's security stamp; a token whose stamp is out of date is rejected.</summary>
     public const string SecurityStampClaimType = "security_stamp";
@@ -31,15 +31,17 @@ public class TokenService
     public const double DefaultExpiryMinutes = 15;
 
     private readonly IConfiguration _configuration;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates the service; JWT settings are read on every call so configuration changes apply immediately.</summary>
-    public TokenService(IConfiguration configuration)
+    public TokenService(IConfiguration configuration, TimeProvider clock)
     {
         _configuration = configuration;
+        _clock = clock;
     }
 
     /// <summary>How long an access token is valid (JwtSettings:ExpiryMinutes).</summary>
-    public TimeSpan AccessTokenLifetime => ReadAccessTokenLifetime(_configuration);
+    public TimeSpan Lifetime => ReadAccessTokenLifetime(_configuration);
 
     /// <summary>Reads JwtSettings:ExpiryMinutes; whoever needs the lifetime without a token service uses this.</summary>
     public static TimeSpan ReadAccessTokenLifetime(IConfiguration configuration)
@@ -56,7 +58,7 @@ public class TokenService
     /// the session it belongs to. It stops working when it runs out, when the password changes (the stamp)
     /// and when the session ends.
     /// </summary>
-    public string GenerateJwtToken(ApplicationUser user, Guid sessionId)
+    public string Issue(Account account, Guid sessionId)
     {
         var secretKey = _configuration["JwtSettings:Secret"]
             ?? throw new InvalidOperationException("JWT Secret key not configured.");
@@ -68,20 +70,20 @@ public class TokenService
 
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+            new(JwtRegisteredClaimNames.Sub, account.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, account.Email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new(SecurityStampClaimType, user.SecurityStamp ?? string.Empty),
+            new(SecurityStampClaimType, account.SecurityStamp ?? string.Empty),
             new(WebSession.SessionIdClaim, sessionId.ToString("D")),
-            new("firstName", user.FirstName),
-            new("lastName", user.LastName),
+            new("firstName", account.FirstName),
+            new("lastName", account.LastName),
         };
 
         var token = new JwtSecurityToken(
             issuer: issuer,
             audience: audience,
             claims: claims,
-            expires: DateTime.UtcNow.Add(AccessTokenLifetime),
+            expires: _clock.GetUtcNow().UtcDateTime.Add(Lifetime),
             signingCredentials: signingCredentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

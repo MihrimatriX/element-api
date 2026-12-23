@@ -1,6 +1,6 @@
 /**
  * Checks the running local platform: health/info of every service port, the built SPA routes and
- * assets, and two cross-service routes through the gateway. Prints a JSON summary; exit code 1 on
+ * assets, and three service routes through the gateway. Prints a JSON summary; exit code 1 on
  * any failure. API_BASE / WEB_BASE override the URLs but must stay on localhost.
  *
  * Run: node deploy/scripts/test-platform.mjs
@@ -23,6 +23,7 @@ const services = [
   ['notification', 5006],
   ['compound', 5007],
   ['inventory', 5008],
+  ['science', 5009],
 ];
 const results = [];
 
@@ -65,6 +66,10 @@ await check('web: SPA routes and static assets', async () => {
     assert.ok(assets.length > 0, `${path}: missing built assets`);
     for (const asset of assets) await request(web + asset[1]);
   }
+});
+await check('scientific API via gateway', async () => {
+  assert.equal((await json(`${api}/api/v2/elements/fe?fields=symbol`)).symbol, 'Fe');
+  assert.equal((await json(`${api}/api/v2/coverage`)).elements, 118);
 });
 await check('REST ticker resolves live catalog prices through the gateway', async () => {
   const body = await json(`${api}/api/v1/elements/Au/ticker`);

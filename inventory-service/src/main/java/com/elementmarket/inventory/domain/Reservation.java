@@ -20,28 +20,36 @@ public final class Reservation {
     }
 
     private final UUID id;
-    private final String symbol;
+    private final Symbol symbol;
     private final Grams quantity;
     private Status status;
 
-    public Reservation(UUID id, String symbol, Grams quantity, Status status) {
+    public Reservation(UUID id, Symbol symbol, Grams quantity, Status status) {
         this.id = id;
         this.symbol = symbol;
         this.quantity = quantity;
         this.status = status;
     }
 
-    public static Reservation reserved(UUID orderId, String symbol, Grams quantity) {
-        return new Reservation(orderId, symbol, quantity, Status.RESERVED);
+    public static Reservation reserved(UUID orderId, Symbol symbol, Grams quantity) {
+        return new Reservation(orderId, symbol, aboveZero(quantity), Status.RESERVED);
     }
 
     /** A release that arrived before its OrderSubmitted: the closed row makes the late submit a no-op. */
-    public static Reservation releasedBeforeReserve(UUID orderId, String symbol) {
+    public static Reservation releasedBeforeReserve(UUID orderId, Symbol symbol) {
         return new Reservation(orderId, symbol, Grams.ZERO, Status.RELEASED);
     }
 
-    public static Reservation sale(UUID saleId, String symbol, Grams grams) {
-        return new Reservation(saleId, symbol, grams, Status.SOLD);
+    public static Reservation sale(UUID saleId, Symbol symbol, Grams grams) {
+        return new Reservation(saleId, symbol, aboveZero(grams), Status.SOLD);
+    }
+
+    /** Only a tombstone may hold nothing; the stock_reservations_hold_grams constraint says the same. */
+    private static Grams aboveZero(Grams grams) {
+        if (grams.isZero()) {
+            throw new IllegalArgumentException("a reservation or sale of zero grams");
+        }
+        return grams;
     }
 
     /** What a second OrderSubmitted for this id means: confirm a live reservation again, ignore a closed one. */
@@ -64,7 +72,7 @@ public final class Reservation {
         return id;
     }
 
-    public String symbol() {
+    public Symbol symbol() {
         return symbol;
     }
 

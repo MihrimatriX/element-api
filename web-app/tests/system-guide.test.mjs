@@ -24,7 +24,7 @@ const SAMPLE = `# Örnek servis (sample-service)
 
 ## Ne işe yarar?
 
-İlk paragraf **kalın \`kod\`** ve [sipariş](order.md#kod-haritasi) ile [eksik](web-app.md).
+İlk paragraf **kalın \`kod\`** ve [sipariş](order.md#kod-haritası) ile [eksik](web-app.md).
 
 1. Birinci adım
 2. İkinci adım
@@ -161,10 +161,26 @@ describe("docs/kilavuz", () => {
     for (const page of pages) assert.ok(page.title, `${page.file} başlıksız`);
   });
 
-  it("gives every service page a summary, facts and a code map whose files explain themselves", () => {
-    for (const page of pages.slice(1)) {
+  it("opens every page with a summary and facts", () => {
+    for (const page of pages) {
       assert.ok(inlineText(page.summary).length > 20, `${page.file}: özet yok`);
       assert.ok(page.facts.length >= 4, `${page.file}: özellik tablosu eksik`);
+    }
+  });
+
+  it("puts the usage, architecture and technology guides first in the sidebar, without a code map", () => {
+    const [start] = groupGuidePages(pages).groups;
+    assert.equal(start.label, "Başlangıç");
+    assert.deepEqual(start.pages.map((page) => page.slug), ["kullanim", "mimari", "teknoloji"]);
+    for (const page of start.pages) {
+      const files = page.sections.flatMap((section) => section.blocks.filter((block) => block.type === "file"));
+      assert.deepEqual(files, [], `${page.file}: ### başlık kod dosyası sayılır, ## kullan`);
+    }
+  });
+
+  it("gives every service page a code map whose files explain themselves", () => {
+    const start = groupGuidePages(pages).groups[0].pages;
+    for (const page of pages.slice(1).filter((page) => !start.includes(page))) {
       const codeMap = page.sections.find((section) => section.anchor === "kod-haritasi");
       const files = codeMap?.blocks.filter((block) => block.type === "file") ?? [];
       assert.ok(files.length > 0, `${page.file}: kod haritası yok`);
@@ -196,9 +212,9 @@ describe("docs/kilavuz", () => {
       tag: "order-service",
     });
 
-    const { results } = searchGuide(buildGuideSearchIndex(pages), "createOrderWithSaga");
-    assert.equal(results[0].name, "createOrderWithSaga(order)");
-    assert.equal(results[0].href, "/kilavuz/order#src-db-orders-ts-createorderwithsaga-order");
+    const { results } = searchGuide(buildGuideSearchIndex(pages), "sweepOverdueSagas");
+    assert.equal(results[0].name, "sweepOverdueSagas(saga)");
+    assert.equal(results[0].href, "/kilavuz/order#src-saga-timeoutsweeper-ts-sweepoverduesagas-saga");
     assert.equal(searchGuide(buildGuideSearchIndex(pages), "   ").total, 0);
   });
 });

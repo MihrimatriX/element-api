@@ -3,7 +3,104 @@
 v2 kayıt şeması eklemeyle büyür; kırıcı değişiklik yeni sürüm ister.
 Web özeti: `/developers`.
 
-## Yayıma hazırlık · Ücretsiz bilimsel API
+## 2026-12-23 — v2: filtreler, karşılaştırma, araçlar; düzeltilmiş veriler
+
+Kayıt şemasından alan silinmedi. Yeni uçlar ve parametreler eklendi, bazı değerler düzeltildi.
+Tam liste: `/api/v2` ve `/api/v2/openapi.json`.
+
+- Eklendi, yeni uçlar: `/api/v2/search` (iki katalogda birlikte arama), `/api/v2/elements/compare`,
+  `/elements/{id}/neighbors`, `/elements/{id}/compounds`, `/elements/random`, `/compounds/random`,
+  `/api/v2/classifications`, `/api/v2/properties` ve `/properties/{key}`,
+  `/api/v2/tools/molar-mass`, `/api/v2/tools/balance`, `/api/v2` (uçların listesi) ve
+  `/api/v2/openapi.json`.
+- Eklendi, liste parametreleri: `sort` (`-density,name`), aralıklar (`density_min`, `density_max`),
+  `has`, `ids`, elementlerde `state`, bileşiklerde `contains`, `made_of`, `hazard`.
+  `category`, `block`, `group` ve `period` virgülle birden çok değer alır.
+- Eklendi: listeler ve `/properties/{key}` CSV verir (`format=csv`).
+- Değişti: `pageSize` en çok 250 (önceden 100). Bütün katalog tek istekle alınabilir.
+- Değişti: birden çok kelimelik `q` araması kelimeleri tek tek arar; kayıtta hepsi geçmelidir.
+- Değişti: `/api/v2` altındaki her adres ağ geçidinden de açıktır; `/api/v2/coverage` dahil. Aşağıdaki
+  17 Eylül kararının yerini alır.
+- Eklendi: ağ geçidinde bir IP'nin aynı anda en çok 40 açık v2 yanıtı olabilir; fazlası `429` ve
+  `Retry-After: 1` alır. Zaman başına sınır değişmedi.
+- Eklendi: v2 aynı anda en çok 400 açık isteğe yanıt verir. Fazlası ya da hazırlanması 5 saniyede sıraya
+  giremeyen yanıt `503` ve `Retry-After: 5` alır. Bir istek, istemci yanıtı bütünüyle alana kadar açık sayılır.
+- Değişti: yanıtı saniyede ortalama 4 KB'den yavaş okuyan bağlantı kesilir. Başlıkları 8 KB'yi geçen v2 isteği
+  `431` alır.
+- Eklendi: `HEAD` istekleri. Yazma yöntemleri `405` ve `Allow` başlığı alır.
+- Eklendi: her v2 yanıtında `X-Request-Id`. Sorun bildirirken bu değeri yaz.
+- Değişti: bilinmeyen bir `…_min` / `…_max` parametresi `400` alır. Diğer bilinmeyen parametreler yok
+  sayılır.
+- Veri: kaynağı olan birçok boş alan dolduruldu. Hangi alanın dolu olduğunu `/api/v2/coverage` ve
+  `/api/v2/properties` söyler. Kayıtlara `provenance.notes` eklendi: o kayıtta neyin neden eksik ya da
+  farklı olduğunu yazar.
+- Veri: önceden yalnız formülü olan 163 bileşik PubChem'den dolduruldu (yapı tanımlayıcıları, CAS, erime
+  noktası, yoğunluk, çözünürlük, GHS, NFPA 704, OSHA sınırı). Eklenen alanlar: `safety.nfpa_704.sources`,
+  `safety.toxicology.occupational_exposure_limits.sources`, `provenance.conversions`.
+- Değişti: olmayan metin artık `null`; önceden `""` ya da `"Unknown"` olabiliyordu. PubChem'in vermediği
+  `names.iupac`, `inchi`, `inchi_key`, `smiles` ve `connectivity_smiles` ile yazarı bilinmeyen fotoğrafın
+  `creator` alanı `null` olabilir.
+- Düzeltme: lityum (6,94), kükürt (32,06) ve bromun (79,904) atom kütlesi, hidrojenin CAS numarası
+  (1333-74-0), alüminyumun erime noktası (933,473 K) ve paladyumun esneklik modülleri yanlıştı.
+- Düzeltme: bazı bileşiklerin PubChem numarası başka bir maddenindi (ör. CCl₄ artık `5943`). Eski
+  numarayla sorgu `404` döner; adres olarak kısa adı (`ccl4`) kullanmak güvenlidir. Yeni numaralar:
+  `na2o` 73971, `caf2` 84512, `ccl4` 5943, `cro3` 14915, `sro` 73975, `caoh2` 6093208, `mgoh2` 73981,
+  `feo` 449809, `cuo` 164827, `zns` 9833931, `nio` 179931, `b2o3` 11073337, `bi2o3` 14776. Bileşiklerin mol
+  kütlesi elementlerin güncel atom kütlesinden hesaplanır, bu yüzden son basamak değişmiş olabilir.
+- Düzeltme: bileşiğin `cas` listesinde yalnız kendi numarası kalır (suda `7732-18-5`). Başka maddelere ait GHS
+  kodları ve ölçümler çıkarıldı. Boş GHS listesi "bildirilmedi" demektir, "güvenli" demek değildir.
+- **Değişti: lisansı ticari kullanımı yasaklayan kaynakların ifadeleri kayıtlardan çıkarıldı** (DrugBank, HMDB,
+  Haz-Map, JECFA). Yerlerine izinli kaynakların ifadeleri geçti. RSC'nin metni olan `youngs_modulus_reported`
+  ve `shear_modulus_reported` artık `null`; sayısal alanlar yerindedir.
+- **Koşul: kaynağı ECHA olan GHS kodları yalnız ticari olmayan amaçla, ECHA'nın adı anılarak yeniden
+  kullanılabilir.** Kodlar kayıtlarda kalır. Yeni `safety.ghs.non_commercial` alanı, yalnız ECHA'nın bildirdiği
+  kodları, uyarı sözcüklerini ve piktogramları sayar (110 bileşikte tehlike kodu).
+- **Koşul değişti: API ve verisi yalnız ticari olmayan kullanım içindir.** Proje ticari değildir. Alanlar ve
+  yanıtlar aynıdır; ayrıntı `docs/API-TERMS.md` içindedir.
+- Eklendi: `provenance.sources[].license` ve `license_url`; bileşiklerde alıntılanan her kaynağı lisansı ve
+  ticari kullanım bilgisiyle (`commercial_use`) sayan `provenance.quoted_sources`. Kurallar: `docs/API-TERMS.md`, "Kaynak gösterme".
+
+v1 tarafında:
+
+- Değişti: silinen hesabın siparişleri, sipariş bittikten ve silme duyurusu geldikten en az 10 dakika sonra silinir.
+  Önceden bitmiş siparişler birkaç saniyede silinirdi; duyuru kesintiye denk gelirse bazıları kalabiliyordu.
+- Değişti: ağ geçidi, bağlantıyı 2 saniyede kabul etmeyen servis için `502`, kabul edip susan servis için
+  `504` döner (30 saniye, katalogda 60).
+- Değişti: `POST /api/v1/desk/sell` başka bir satışta kullanılmış bir `Idempotency-Key` ile gelirse
+  `409` alır. Önceden ilk satışın yanıtı dönüyordu. Aynı satışın tekrarı eskisi gibi çalışır.
+- Değişti: ticker'daki 24 saatlik özet (`volume24hGrams`, en yüksek, en düşük) en çok 5 saniye eski
+  olabilir.
+- Değişti, webhook'lar: `price.updated` için 2 saniyeden geç gelen yanıt, `200` olsa bile başarısız sayılır;
+  art arda 3 kez olursa adres 10 dakika atlanır. `order.updated` için art arda 3 kez başarısız olan adresi aynı
+  anda en çok 8 olay bekler; o sırada gelen diğer olaylar o adrese gönderilmez. İlk başarılı teslim sınırı
+  kaldırır. Uzun işi yanıttan sonra yap.
+- Düzeltme: oturum yenilemesinin yanıtı yolda kaybolursa oturum kapanmaz. Aynı yenileme çerezi 10 saniye
+  içinde yeniden gelirse `POST /api/v1/auth/session/refresh` aynı yeni çerezi bir kez daha kurar.
+- Değişti: şifre değiştirmek ve sıfırlamak, oturumları ve API anahtarlarını kapattığı gibi webhook'ları da
+  siler; yeniden kaydetmek gerekir. İki yanıtın `message` metni bunu söyler.
+- Düzeltme: bileşik ürünleri araması (`/api/v1/compounds`) aksan ve Türkçe harf farkına bakmaz. Yalnız bir aksan
+  işaretinden oluşan arama sonuç getirmez, geçersiz bir Unicode karakteri artık `500` üretmez.
+- Değişti: veritabanı kısa süre cevap vermezse element listesi, istatistikler ve piyasa tablosu en çok 1 dakika
+  önceki değerlerle, bileşik listesi son bilinen haliyle yanıt vermeye devam eder. Ticker'daki fiyat her zaman canlıdır.
+- Değişti: veritabanına ulaşılamadığında v1 uçları en geç 5 saniyede `503` ve `Retry-After: 5` döner. Önceden 8 ile
+  30 saniye bekletip `500` ya da `504` dönüyordu. Aynı isteği biraz sonra yeniden gönder.
+- Değişti: `POST /api/v1/desk/sell`, fiyatı ya da bileşiği o an soramıyorsa `503` ve `Retry-After: 5` döner.
+  Önceden `400` dönüyordu ve istek yanlışmış gibi görünüyordu. Bilinmeyen sembol ve bileşik yine `400` alır.
+- Değişti: `POST /api/v1/orders`, fiyatı, stoğu ya da bileşiği o an soramıyorsa `503` ve `Retry-After: 5` döner; hiçbir
+  şey kaydedilmez, aynı `Idempotency-Key` ile yeniden gönderilebilir. Önceden `400` dönüyor ya da stoğun katalogdaki
+  kopyasına bakıyordu. Bilinmeyen sembol ve bileşik yine `400` alır.
+- Değişti: ağ geçidi, bir servis kapalıyken döndüğü `502` ve `504` yanıtlarına v1'de de JSON problem gövdesi ve
+  `Retry-After: 5` ekler (v2'de gövde zaten vardı, başlık yeni). Çağıran denetlenemiyorsa (Redis kapalı) anahtarlı
+  uçlar `429` yerine `503` ve `Retry-After: 5` döner. `401` ile `503` gövdelerinin `title` alanı artık farklıdır.
+- Değişti: olmayan bir v1 adresi (`404`), yanlış yöntem (`405`) ve oturum isteyen adreslerdeki `401` de JSON problem
+  gövdesi taşır. Önceden gövdeleri boştu; durum kodları ve başlıklar aynıdır.
+- Değişti: ağ geçidinin kendisi kapalıyken (örneğin yayın sırasında) gelen `502` de bir problem gövdesi ve
+  `Retry-After: 5` taşır; v2'de her siteden okunabilir.
+- Düzeltme: posta sunucusu maili almazsa `POST /api/v1/auth/email/send-verification` `503` döner ve hemen yeniden
+  denenebilir. Önceden `500` dönüyor, iki dakika içindeki ikinci istek de mail gitmediği hâlde "gönderildi" diyordu.
+- Düzeltme: `/api/v1/market/stream` bir elementin eski fiyatını yenisinden sonra göndermez.
+
+## 2026-12-22 — ücretsiz bilimsel API
 
 - `q` araması ad değerlerini kullanır. Dil etiketleri ve boş alanlar sonuç üretmez. Gösterim formülleri ile alt simgeler desteklenir. Örneğin `XeF₂` ve `XeF2` aynı kaydı bulur.
 - `/api/v2/compounds/24547` artık OF₂ döndürür. XeF₂ için `83674` veya `xef2` kullanın. Eski sayısal eşleşmeyi önbelleğinizden silin.

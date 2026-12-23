@@ -11,7 +11,7 @@ import { catalogSize, discover, hint, normalizeDiscoveries } from "../src/servic
 import { mergeLearning, normalizeLearning } from "../src/services/lessons.ts";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const records = read("../../compound-service/Element.Services.Compound.Infrastructure/Data/scientific-compounds.json");
+const records = read("../../science-service/Data/scientific-compounds.json");
 const bySlug = new Map(records.map((row) => [row.slug, row]));
 
 test("every scientific record agrees with the lab on atoms, CID and source", () => {

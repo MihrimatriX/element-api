@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Text;
 using Element.Services.Element.Core.Entities;
+using Element.Shared.Text;
 
 namespace Element.Services.Element.Core.Domain;
 
@@ -126,26 +126,16 @@ public sealed class ElementFilter
             return true;
         }
 
-        var term = Fold(Search.Trim());
+        var term = SearchText.Fold(Search.Trim());
+        if (term.Length == 0)
+        {
+            // A lone accent folds to nothing, and every text contains nothing.
+            return false;
+        }
 
-        return Fold(element.Name).Contains(term, StringComparison.Ordinal)
-            || Fold(element.Symbol).Contains(term, StringComparison.Ordinal)
-            || Fold(element.NameTr ?? string.Empty).Contains(term, StringComparison.Ordinal)
+        return SearchText.Fold(element.Name).Contains(term, StringComparison.Ordinal)
+            || SearchText.Fold(element.Symbol).Contains(term, StringComparison.Ordinal)
+            || SearchText.Fold(element.NameTr ?? string.Empty).Contains(term, StringComparison.Ordinal)
             || element.AtomicNumber.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.Ordinal);
-    }
-
-    // Same folding as the v2 catalogue search (shared-lib ScientificCatalog.Fold; this project does not
-    // reference shared-lib): lower-case, Turkish İ and ı to i, accents stripped. Ordinal-ignore-case alone
-    // never matched "iyot" to "İyot" or "bakir" to "Bakır".
-    private static string Fold(string value)
-    {
-        var decomposed = value
-            .Replace('İ', 'i')
-            .ToLowerInvariant()
-            .Replace('ı', 'i')
-            .Normalize(NormalizationForm.FormD);
-
-        return string.Concat(decomposed.Where(character =>
-            CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark));
     }
 }

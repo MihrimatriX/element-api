@@ -2,7 +2,7 @@
 
 Her madde bitince işaretle. Öncelik sırası P0, P1, P2.
 
-Son güncelleme: 2026-09-26 (Europe/Istanbul). Sprint A/B/C repo tarafında tamamlandı.
+Son güncelleme: 2026-12-23 (Europe/Istanbul). Sprint A/B/C repo tarafında tamamlandı.
 PR kapısı GitHub Actions (`.github/workflows/ci.yml`, 2026-11-28); Jenkins hattı (path-based) isteğe bağlı olarak duruyor.
 
 ---
@@ -125,8 +125,8 @@ yerelde uçtan uca sınandı. Kalan iş koddan değil, sunucudan ibaret.
 
 ### Senin yapacakların (sırayla, toplam yaklaşık bir saat)
 
-- [ ] 0. Önce push: değişiklikler `release/go-live-prep` dalında commit'li ama GitHub'a gönderilmedi.
-      Dalı `main`'e birleştirip push et; sunucu repoyu GitHub'dan klonlar, push edilmeden 3. adım eski kodu alır.
+- [ ] 0. Önce push: sunucu repoyu GitHub'dan klonlar. Son değişiklikler `main`'e ulaşmadan 3. adım eski kodu alır.
+      Yayında sıra: `docs/DEPLOY-CHECKLIST.md`.
 - [ ] 1. Sunucu al: 4 GB RAM / 2 vCPU, Ubuntu 24.04. Yığın boşta yaklaşık 1,2 GB kullanıyor (ölçüldü);
       8 GB rahat eder. Paylaşımlı hosting olmaz, Docker çalıştıran bir VPS gerekir.
 - [ ] 2. DNS: Hostinger hPanel'de `elements-api` için yalnız A kaydı aç (AAAA ekleme, bkz. PUBLIC-HOST.md).

@@ -1,42 +1,13 @@
-using System.Buffers.Text;
-using System.Security.Cryptography;
-using System.Text;
-
 namespace Element.Services.Identity.Core.Entities;
-
-/// <summary>What presenting a refresh token to its session means.</summary>
-public enum RefreshTokenStanding
-{
-    /// <summary>The session's current token: the session is renewed and the token replaced.</summary>
-    Current,
-
-    /// <summary>
-    /// The token this session replaced a moment ago. Two tabs asked at once, or the answer to the first
-    /// request was lost; the caller gets a new access token and the session is left as it is.
-    /// </summary>
-    JustReplaced,
-
-    /// <summary>
-    /// A token that was replaced longer ago. Whoever holds the current one and whoever sent this one are not
-    /// the same browser, so the session is ended (ADR 0009).
-    /// </summary>
-    Reused,
-}
 
 /// <summary>
 /// One sign-in of the web app (ADR 0009). The browser holds the refresh token in an httpOnly cookie and
-/// trades it for a new one each time its access token runs out; only the SHA-256 of the current token and
-/// of the one before it are stored. A row exists while the session is open: signing out, a new password,
-/// deleting the account and a reused token all delete it.
+/// trades it for a new one each time its access token runs out; only hashes of the current token, of the one
+/// before it and of their common family are stored. A row exists while the session is open: signing out, a new
+/// password, deleting the account and a reused token all delete it, and leave an <see cref="EndedSession"/>.
 /// </summary>
 public class UserSession
 {
-    /// <summary>Every raw refresh token starts with this prefix, followed by 32 random bytes in base64url.</summary>
-    public const string RawTokenPrefix = "ele_rt_";
-
-    /// <summary>Length of a raw refresh token: the prefix and 43 base64url characters.</summary>
-    public const int RawTokenLength = 50;
-
     /// <summary>
     /// An account keeps at most this many open sessions; signing in once more ends the one used longest ago.
     /// Without a cap a script that signs in every minute would leave a row behind each time.
@@ -45,12 +16,11 @@ public class UserSession
 
     /// <summary>
     /// For this long after a token was replaced, presenting it again counts as the same browser asking twice
-    /// and not as theft. Long enough for two tabs that woke up together, short enough to be useless to
-    /// someone who copied the token earlier.
+    /// and not as theft. Long enough for two tabs that woke up together or an answer that got lost, and short,
+    /// because within it a copied token is answered too. Such a copy is noticed when its holder and the browser
+    /// next renew more than this apart.
     /// </summary>
     public static readonly TimeSpan ReplacedTokenGrace = TimeSpan.FromSeconds(10);
-
-    private const int RandomByteCount = 32;
 
     // EF Core materialises rows through this constructor.
     private UserSession()
@@ -62,11 +32,17 @@ public class UserSession
 
     public Guid UserId { get; private set; }
 
-    /// <summary>SHA-256 of the refresh token the browser holds now.</summary>
-    public string TokenHash { get; private set; } = string.Empty;
+    /// <summary>Hash of the refresh token the browser holds now.</summary>
+    public SecretHash TokenHash { get; private set; } = null!;
 
-    /// <summary>SHA-256 of the token <see cref="TokenHash"/> replaced; null until the first renewal.</summary>
-    public string? PreviousTokenHash { get; private set; }
+    /// <summary>Hash of the token <see cref="TokenHash"/> replaced; null until the first renewal.</summary>
+    public SecretHash? PreviousTokenHash { get; private set; }
+
+    /// <summary>
+    /// Hash of what all tokens of this session have in common; finds the session for a token that was replaced
+    /// more than one renewal ago. Null for a session opened before families existed, until its next renewal.
+    /// </summary>
+    public SecretHash? FamilyHash { get; private set; }
 
     /// <summary>When the user signed in.</summary>
     public DateTime CreatedAt { get; private set; }
@@ -80,77 +56,60 @@ public class UserSession
     /// <summary>No renewal moves <see cref="ExpiresAt"/> past this: after it the user signs in again.</summary>
     public DateTime LatestEndAt { get; private set; }
 
-    /// <summary>
-    /// Opens a session at sign-in. Returns the raw refresh token (sent to the browser once, never stored) and
-    /// the row to store. The session ends after <paramref name="idleLifetime"/> without a renewal and, however
-    /// often it is renewed, <paramref name="longestLifetime"/> after the sign-in.
-    /// </summary>
-    public static (string RawToken, UserSession Session) Start(
-        Guid userId, DateTime now, TimeSpan idleLifetime, TimeSpan longestLifetime)
+    /// <summary>Opens a session at sign-in. Returns the refresh token (sent to the browser once) and the row to store.</summary>
+    public static (RefreshToken Token, UserSession Session) Start(Guid userId, DateTime now, SessionLifetimes lifetimes)
     {
-        var rawToken = NewRawToken();
-        var latestEndAt = now + longestLifetime;
+        var token = RefreshToken.NewFamily();
+        var latestEndAt = now + lifetimes.Longest;
         var session = new UserSession
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            TokenHash = Hash(rawToken),
+            TokenHash = token.Hash,
+            FamilyHash = token.FamilyHash,
             CreatedAt = now,
             RotatedAt = now,
-            ExpiresAt = Earlier(now + idleLifetime, latestEndAt),
+            ExpiresAt = Earlier(now + lifetimes.Idle, latestEndAt),
             LatestEndAt = latestEndAt,
         };
-        return (rawToken, session);
+        return (token, session);
     }
-
-    /// <summary>Lowercase hex SHA-256 of a raw refresh token; the only form that is stored or looked up.</summary>
-    public static string Hash(string rawToken) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
-
-    /// <summary>True for a string that has the shape of a raw refresh token; anything else is not looked up.</summary>
-    public static bool LooksLikeRawToken(string? value) =>
-        value is { Length: RawTokenLength } && value.StartsWith(RawTokenPrefix, StringComparison.Ordinal);
 
     /// <summary>True until the session's time is up.</summary>
     public bool IsOpen(DateTime now) => now < ExpiresAt;
 
     /// <summary>
-    /// Says what a token with this hash is to the session. Only ask for a session that was found by this
-    /// hash: a hash that is neither the current nor the previous one is reported as <see cref="RefreshTokenStanding.Reused"/>.
+    /// Decides what a presented token is worth and, when it is the current one, replaces it and moves the end of
+    /// the session forward (never past <see cref="LatestEndAt"/>). Only ask for a session that was found by this
+    /// token: any token that is neither the current one nor the one replaced within
+    /// <see cref="ReplacedTokenGrace"/> is <see cref="RefreshOutcome.Reused"/>.
     /// </summary>
-    public RefreshTokenStanding StandingOf(string tokenHash, DateTime now)
+    public RefreshOutcome Refresh(RefreshToken presented, DateTime now, SessionLifetimes lifetimes, RenewalKey key)
     {
-        if (FixedTimeEquals(tokenHash, TokenHash))
+        if (!IsOpen(now))
         {
-            return RefreshTokenStanding.Current;
+            return new RefreshOutcome.Expired();
         }
 
-        return PreviousTokenHash is not null
-            && FixedTimeEquals(tokenHash, PreviousTokenHash)
-            && now - RotatedAt <= ReplacedTokenGrace
-            ? RefreshTokenStanding.JustReplaced
-            : RefreshTokenStanding.Reused;
-    }
+        var next = presented.Next(key);
+        if (presented.Hash.Matches(TokenHash))
+        {
+            PreviousTokenHash = TokenHash;
+            TokenHash = next.Hash;
+            FamilyHash = next.FamilyHash;
+            RotatedAt = now;
+            ExpiresAt = Earlier(now + lifetimes.Idle, LatestEndAt);
+            return new RefreshOutcome.Renewed(next);
+        }
 
-    /// <summary>
-    /// Replaces the refresh token and moves the end of the session forward by <paramref name="idleLifetime"/>,
-    /// never past <see cref="LatestEndAt"/>. Returns the new raw token.
-    /// </summary>
-    public string Renew(DateTime now, TimeSpan idleLifetime)
-    {
-        var rawToken = NewRawToken();
-        PreviousTokenHash = TokenHash;
-        TokenHash = Hash(rawToken);
-        RotatedAt = now;
-        ExpiresAt = Earlier(now + idleLifetime, LatestEndAt);
-        return rawToken;
-    }
+        if (!presented.Hash.Matches(PreviousTokenHash) || now - RotatedAt > ReplacedTokenGrace)
+        {
+            return new RefreshOutcome.Reused();
+        }
 
-    private static string NewRawToken() =>
-        RawTokenPrefix + Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(RandomByteCount));
+        // Only ever the session's current token: any other one would sign the browser out at its next renewal.
+        return new RefreshOutcome.JustReplaced(next.Hash.Matches(TokenHash) ? next : null);
+    }
 
     private static DateTime Earlier(DateTime first, DateTime second) => first < second ? first : second;
-
-    private static bool FixedTimeEquals(string left, string right) =>
-        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(left), Encoding.ASCII.GetBytes(right));
 }

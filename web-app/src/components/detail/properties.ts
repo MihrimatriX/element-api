@@ -1,6 +1,7 @@
 import type { JsonValue, ScientificRecord } from "@/services/science";
 import { formatNumber } from "../../lib/format.ts";
 import { matchesSearch } from "../../lib/text.ts";
+import { powerOfTen } from "./sourceText.ts";
 
 /**
  * Turkish labels for scientific record keys. A top-level key that appears here
@@ -76,9 +77,9 @@ const PROPERTY_LABELS: Record<string, string> = {
   vickers_hardness_mpa: "Vickers sertliği (MPa)",
   brinell_hardness_mpa: "Brinell sertliği (MPa)",
   youngs_modulus_gpa: "Young modülü (GPa)",
-  youngs_modulus_reported: "Young modülü · koşullarıyla (GPa)",
+  youngs_modulus_reported: "Young modülü · RSC sayfasında yazan (GPa)",
   shear_modulus_gpa: "Kayma modülü (GPa)",
-  shear_modulus_reported: "Kayma modülü · koşullarıyla (GPa)",
+  shear_modulus_reported: "Kayma modülü · RSC sayfasında yazan (GPa)",
   bulk_modulus_gpa: "Hacim modülü (GPa)",
   poissons_ratio: "Poisson oranı",
   speed_of_sound_m_s: "Ses hızı (m/s)",
@@ -179,11 +180,21 @@ const PROPERTY_LABELS: Record<string, string> = {
 /** Reading notes shown at the top of a few sections whose numbers are easy to misread. */
 export const SECTION_NOTES: Partial<Record<string, string>> = {
   isotopes:
-    "NIST referans izotop bileşimleri. Doğal bolluk, kararlılık veya yarı ömür anlamına gelmez. Parantezli sayılar kaynak belirsizliğini korur.",
+    "Bileşimler NIST’ten; yarı ömür, spin ve bozunma biçimi NUBASE2020’den. “Kararlı”, bozunması gözlenmemiş demektir. EC elektron yakalama, SF kendiliğinden bölünmedir; 24Ne gibi bir ad, yayılan çekirdektir. Kesinleşmemiş spinler ayrıca işaretlenmez. Parantezli sayılar kaynak belirsizliğini korur.",
+  molecular_properties:
+    "PubChem bu değerleri çizdiği yapı için hesaplar. Tuz, oksit ve benzeri ağ yapılı katılarda bu, katının kendisi değil tek bir formül birimidir.",
+  physical_properties:
+    "Değerler kaynakların kendi sözleri, birimleri ve koşullarıyla durur; farklı ölçümler tek sayıya indirgenmez. Çözelti, hidrat ve karışım ölçümleri alınmaz.",
   safety:
-    "Farklı derişim ve deney koşullarına ait raporlar birlikte bulunabilir. Kaynak ve ürün güvenlik bilgi formundaki koşulları inceleyin.",
+    "Boş bir tehlike listesi “bildirilmemiş” demektir, “güvenli” değil. Kaynağı ECHA olan kodlar, ECHA’nın adı anılarak ve yalnız ticari olmayan amaçla yeniden kullanılabilir. Farklı derişim ve deney koşullarına ait raporlar birlikte bulunabilir. Kaynak ve ürün güvenlik bilgi formundaki koşulları inceleyin.",
   thermodynamic_properties:
-    "Kaynakta belirtilmeyen yoğunluk ölçüm koşulu varsayılmaz. °C = K − 273,15.",
+    "Kaynakta belirtilmeyen yoğunluk ölçüm koşulu varsayılmaz. °C = K − 273,15. Buharlaşma entalpisi normal kaynama noktasındadır.",
+  mechanical_properties:
+    "Sertlik ve esneklik, numunenin saflığına ve işlenmesine göre değişir. Kaynak, katılardaki ses hızının dalga türünü yazmaz; değerler ince çubuktaki dalgaya uyar.",
+  electromagnetic_and_optical:
+    "Özdirenç yaklaşık 293 K, ısıl iletkenlik yaklaşık 300 K içindir. İletkenlik, özdirencin tersidir. Isıl genleşme oda sıcaklığı dolayında, kristal yönlerinin ortalamasıdır. Kırılma indisi 0 °C ve 101,325 kPa’daki gaz içindir.",
+  crystallography:
+    "Tek bir ölçülmüş yapı gösterilir; sıcaklığı ölçüm koşullarında yazar. Oda sıcaklığında sıvı veya gaz olan elementlerde yapı, donmuş hâle aittir.",
 };
 
 /** One collapsible property section: its record key, Turkish title and raw value. */
@@ -210,11 +221,21 @@ export function propertyLabel(key: string, parentKey?: string): string {
 // Identifiers and years read wrong with thousands separators ("1.735", "23.925").
 const UNGROUPED_NUMBER_KEY = /year|_cid$|number$/;
 
-/** Turkish number formatting that keeps source precision (up to 14 significant digits). */
+const PRECISION = { maximumSignificantDigits: 14 };
+
+/** Turkish number formatting that keeps source precision; below 0,0001 as a power of ten. */
 export function formatPropertyNumber(value: number, key?: string): string {
   if (key && UNGROUPED_NUMBER_KEY.test(key)) return String(value);
-  return formatNumber(value, { maximumSignificantDigits: 14 });
+  if (value !== 0 && Math.abs(value) < 1e-4) {
+    const [mantissa, exponent] = value.toExponential().split("e").map(Number);
+    return powerOfTen(formatNumber(mantissa, PRECISION), exponent);
+  }
+  return formatNumber(value, PRECISION);
 }
+
+/** A section without `safety.ghs.non_commercial`: for API clients, it repeats codes the page already lists. */
+const onPage = (section: JsonValue): JsonValue =>
+  JSON.parse(JSON.stringify(section, (key, value) => (key === "non_commercial" ? undefined : value)));
 
 /** Labelled top-level sections of a record, in record order; empty ones only when `showMissing`. */
 export function propertySections(
@@ -223,7 +244,7 @@ export function propertySections(
 ): PropertySection[] {
   return Object.entries(record)
     .filter(([key, value]) => key in PROPERTY_LABELS && (showMissing || isPopulated(value)))
-    .map(([key, value]) => ({ key, label: PROPERTY_LABELS[key], value }));
+    .map(([key, value]) => ({ key, label: PROPERTY_LABELS[key], value: onPage(value) }));
 }
 
 /**

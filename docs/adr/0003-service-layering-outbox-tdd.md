@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-22
+- **Sharpened by:** [ADR 0011](./0011-engineering-standard.md) (2026-12-23), which turns these rules into a standard for every service. The rollout table below was brought up to date then.
 - **Context:** The project is a pilot for microservice practice (SOLID, ACID, DDD, TDD). Service boundaries were already right (one database per service, events between them), but inside the services business rules were spread over controllers, listeners and SQL; Java and .NET services published events in or after their database transaction (dual write); several money and stock paths had no tests. wallet-service is the reference implementation of this ADR.
 
 ## Decision
@@ -18,7 +19,7 @@ Controllers and listeners authenticate, validate and translate; they do not deci
 
 ### 2. Tactical DDD only where there are invariants
 
-Model aggregates and value objects where the service protects a rule that can be broken: balance never negative, stock never oversold, an order moving only along allowed transitions. Read-only or pass-through services (science, compound reads, gateway) stay simple: SOLID and tests, no aggregates. A layer without a rule to protect is cost without benefit.
+Model aggregates and value objects where the service protects a rule that can be broken: balance never negative, stock never oversold, an order moving only along allowed transitions. Read-only or pass-through services (science, compound, gateway) stay simple: SOLID and tests, no aggregates. A layer without a rule to protect is cost without benefit.
 
 ### 3. ACID rules
 
@@ -41,18 +42,19 @@ Model aggregates and value objects where the service protects a rule that can be
 
 | Service | Invariants worth an aggregate | Work |
 |---|---|---|
-| wallet (Java) | balance, charge/refund once, assets only for paid orders | Done: domain model, ports, outbox, CHECKs, Testcontainers |
-| inventory (Java) | stock never oversold, reservation closed once | Done: StockItem/Reservation, outbox, CHECKs, Testcontainers |
-| order (Node) | saga transitions, compensation | Done: Order aggregate on the transition functions; outbox/inbox already existed |
-| catalog (.NET) | price moves once per completed order or desk sale | Done: behaviour in ChemicalElement/StockReservation, row locks, MassTransit EF Core outbox + inbox (its old reservation consumers were never registered and were removed; stock belongs to inventory) |
-| shipment, notification (.NET) | shipment decided once; at-least-once delivery | Done: ShipmentRecord.Open + EF outbox/inbox; notification has no DB, webhooks carry X-Element-Delivery for dedupe |
-| identity (.NET) | API key and webhook limits, revocation | Done: rules in ApiKey/WebhookSubscription; publishes no events, so no outbox |
-| compound, science, gateway | none (read or pass-through) | Done: tests only, no production change needed |
+| [wallet](../kilavuz/wallet.md#tasarım-ilkeleri) (Java) | balance, charge/refund once, assets only for paid orders | Done: domain model, ports, outbox, CHECKs, Testcontainers |
+| [inventory](../kilavuz/inventory.md#tasarım-ilkeleri) (Java) | stock never oversold, reservation closed once | Done: StockItem/Reservation, outbox, CHECKs, Testcontainers |
+| [order](../kilavuz/order.md#tasarım-ilkeleri) (Node) | saga transitions, compensation | Done: Order aggregate on the transition functions; outbox/inbox already existed |
+| [catalog](../kilavuz/catalog.md#tasarım-ilkeleri) (.NET) | price moves once per completed order or desk sale | Done: behaviour in `ChemicalElement`, one `TradeMarker` per trade, row locks, MassTransit EF Core outbox + inbox (its old reservation consumers were never registered and were removed; stock belongs to inventory) |
+| [shipment](../kilavuz/shipment.md#tasarım-ilkeleri), [notification](../kilavuz/notification.md#tasarım-ilkeleri) (.NET) | shipment decided once; no event lost between broker and service | Done: `OrderShipment.Open` + EF outbox/inbox; notification has no DB, webhooks carry X-Element-Delivery for dedupe |
+| [identity](../kilavuz/identity.md#tasarım-ilkeleri) (.NET) | API key and webhook limits, revocation, one open session per refresh token | Done: rules in `ApiKey`, `WebhookSubscription`, `UserSession`. Since ADR 0006 it publishes `UserDeletedEvent` through the MassTransit EF Core outbox; it consumes nothing, so it has no inbox |
+| [compound](../kilavuz/compound.md#tasarım-ilkeleri), [science](../kilavuz/science.md#tasarım-ilkeleri), [gateway](../kilavuz/gateway.md#tasarım-ilkeleri) | no state that changes, so no aggregate | Done: rules in value types, folder direction guarded by an architecture test |
 
 ## Consequences
 
 - More files per service (domain, ports, adapters), in exchange for rules that live in one place and are tested without infrastructure.
 - Events are delivered at least once and slightly later (relay poll, default 500 ms); every consumer must stay idempotent.
 - The outbox and inbox tables grow; both are pruned at startup (outbox: published rows older than 7 days).
-- Every stateful service waits for Postgres at startup (shared-lib `IsTransientStartupError`, order-service `waitForDatabase`) instead of crash-looping while it boots.
+- Every stateful service waits for Postgres at startup (shared-lib `IsTransientStartupError`, order-service `DatabaseOutages`) instead of crash-looping while it boots.
+- order-service also stays up when Postgres or RabbitMQ goes away later (2026-12-23; before, it exited and let Docker restart it, and its port refused connections for the whole outage). It answers 503 for what needs the database, keeps saga messages unacknowledged without counting an attempt, and reconnects to the broker in the process. Without a broker it still accepts orders: order and events are one transaction, and nothing is charged before the saga runs.
 - Testcontainers is pinned to 1.21.4 in Java services because Spring Boot 3.4.1 ships 1.20.4, which Docker Engine 29 rejects. (Superseded 2026-11-14: the services run on Spring Boot 4.1, which manages Testcontainers 2; the pin is gone.)

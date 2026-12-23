@@ -37,7 +37,7 @@ public class ParkedMessageMonitorTests
     {
         var (monitor, _, _) = Create(BrokerList);
 
-        var report = await monitor.ReadAsync(CancellationToken.None);
+        var report = await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
 
         Assert.True(report.BrokerReachable);
         Assert.Equal("parked", report.Status);
@@ -58,7 +58,7 @@ public class ParkedMessageMonitorTests
     {
         var (monitor, _, _) = Create("""[{"name":"wallet-service_failed","messages":0},{"name":"wallet-service","messages":9}]""");
 
-        var report = await monitor.ReadAsync(CancellationToken.None);
+        var report = await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
 
         Assert.Equal("ok", report.Status);
         Assert.Equal(0, report.Total);
@@ -69,7 +69,7 @@ public class ParkedMessageMonitorTests
     {
         var (monitor, _, _) = Create(status: HttpStatusCode.Unauthorized);
 
-        var report = await monitor.ReadAsync(CancellationToken.None);
+        var report = await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
 
         Assert.False(report.BrokerReachable);
         Assert.Equal("unknown", report.Status);
@@ -81,13 +81,13 @@ public class ParkedMessageMonitorTests
     {
         var (monitor, handler, time) = Create(BrokerList);
 
-        await monitor.ReadAsync(CancellationToken.None);
+        await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
         time.Advance(ParkedMessageMonitor.CacheLifetime - TimeSpan.FromSeconds(1));
-        await monitor.ReadAsync(CancellationToken.None);
+        await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
         Assert.Equal(1, handler.Calls);
 
         time.Advance(TimeSpan.FromSeconds(1));
-        await monitor.ReadAsync(CancellationToken.None);
+        await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
         Assert.Equal(2, handler.Calls);
     }
 
@@ -96,7 +96,7 @@ public class ParkedMessageMonitorTests
     {
         var (monitor, handler, _) = Create(BrokerList);
 
-        await monitor.ReadAsync(CancellationToken.None);
+        await monitor.ReadAsync(CancellationToken.None).WaitAsync(WebhookPipeline.Limit);
 
         Assert.Equal("http://rabbitmq:15672/api/queues?columns=name,messages", handler.LastUri?.ToString());
         Assert.Equal("Basic", handler.LastAuthorization?.Scheme);

@@ -13,7 +13,7 @@ A price is a value that is replaced within seconds. Everything that carries it i
 - **Servers get a webhook.** notification-service takes the events in batches, keeps the latest price per element and sends one `price.updated` body to every subscriber. Batching makes a tick and the sales around it one delivery, and turns a backlog into one delivery instead of a queue of old prices.
 - **Subscribers are read in pages.** `GET /api/v1/internal/webhooks` pages by primary key (`after`, `limit`). An order event still goes to the at most 10 hooks of one customer; a price event walks every page.
 - **No retries for prices.** A hook gets one attempt per delivery. A page that cannot be read ends the round. Events older than 30 s are dropped, and the broker drops a price event nobody took after 60 s. Retrying would deliver an old price late; the next tick carries every price again.
-- **Dead hooks cool off.** After 3 failed deliveries in a row a hook is left out for 10 minutes, then tried once. A broadcast runs on every tick for ever, so without this every abandoned endpoint would hold one of 20 delivery slots for its 4 s timeout on each round.
+- **Dead hooks cool off.** After 3 failed deliveries in a row a hook is left out for 10 minutes, then tried once. A broadcast runs on every tick for ever, so without this every abandoned endpoint would hold one of 20 delivery slots for its 4 s timeout on each round. Since 2026-12-23 an answer that takes longer than 2 s counts as a failure too, also a 200, and order events use the same record: once a hook has failed 3 times in a row, at most 8 order events wait for it and the others skip it. Before, 300 events for one customer's dead hook delayed the next customer by 72 s.
 
 Options not taken:
 

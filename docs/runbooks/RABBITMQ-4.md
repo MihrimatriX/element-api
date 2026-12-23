@@ -89,7 +89,7 @@ docker exec element-prod-rabbitmq rabbitmqctl enable_feature_flag all
 
 ## What was verified, and what was not
 
-- Verified in CI: the .NET services (MassTransit 8.3.4), the Node order service (amqplib 0.10.9) and the Java wallet service run their integration tests against a fresh `rabbitmq:4.4-management-alpine` broker.
+- Verified in CI: the .NET services (MassTransit 8.3.4 at the time), the Node order service (amqplib 0.10.9) and the Java wallet service run their integration tests against a fresh `rabbitmq:4.4-management-alpine` broker.
 - Not verified: the switch on the production server. Nobody has run this runbook there yet; update this section after the first run.
 - Not covered by an integration test: inventory-service against the broker. Its RabbitMQ classes are the same code as wallet-service's.
 

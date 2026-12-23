@@ -40,6 +40,12 @@ public class ElementAnalyticsTests
         Make("Fe", "Iron", 26, "transition metal", price: 0.38m, mass: 55.85m, period: 4, group: 8, melting: 1811m, density: 7.87m)
     ];
 
+    private static ChemicalElement WithTurkishName(ChemicalElement element, string nameTr)
+    {
+        element.Describe(new ElementDescription(nameTr, "", null, null, "", null, "", 4m, 0, null));
+        return element;
+    }
+
     [Fact]
     public void ComputeStatistics_ReportsLeadersAndAverages()
     {
@@ -108,13 +114,21 @@ public class ElementAnalyticsTests
             .Should().ContainSingle().Which.Symbol.Should().Be("Au");
     }
 
+    [Theory]
+    [InlineData("\uFFFE")] // not valid Unicode
+    [InlineData("\u0301")] // an accent without a letter: nothing is left of it, and nothing is not "everything"
+    public void Query_SearchForTextNoNameHas_FindsNothing(string search)
+    {
+        ElementAnalytics.Query(Sample(), new ElementFilter { Search = search }).Should().BeEmpty();
+    }
+
     [Fact]
     public void Query_SearchFindsTurkishNamesTypedWithoutTurkishLetters()
     {
         var elements = new List<ChemicalElement>
         {
-            new() { Symbol = "I", Name = "Iodine", NameTr = "İyot", AtomicNumber = 53 },
-            new() { Symbol = "Cu", Name = "Copper", NameTr = "Bakır", AtomicNumber = 29 },
+            WithTurkishName(new() { Symbol = "I", Name = "Iodine", AtomicNumber = 53 }, "İyot"),
+            WithTurkishName(new() { Symbol = "Cu", Name = "Copper", AtomicNumber = 29 }, "Bakır"),
         };
 
         foreach (var query in new[] { "iyot", "İYOT", "İyot" })

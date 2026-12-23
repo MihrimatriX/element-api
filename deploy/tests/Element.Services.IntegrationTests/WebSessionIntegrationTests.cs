@@ -90,7 +90,7 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
 
         // Only the hash of the refresh token is stored.
         var stored = await ScalarAsync<string>("SELECT \"TokenHash\" FROM \"UserSessions\" WHERE \"UserId\" = @id", body.UserId);
-        Assert.Equal(UserSession.Hash(browser.Cookie(RefreshCookie)!), stored);
+        Assert.Equal(SecretHash.Of(browser.Cookie(RefreshCookie)!).Value, stored);
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
     }
 
     [Fact]
-    public async Task Refresh_ReplacesBothTokens_AndTheReplacedOneWorksOnceMoreOnlyForAMoment()
+    public async Task Refresh_ReplacesBothTokens_AndTheReplacedOneGetsTheSameNewOneForAMoment()
     {
-        var clock = new ShiftedClock();
+        var clock = new HandMovedClock();
         await using var identity = CreateIdentityFactory(clock);
         var browser = await SignInAsync(identity);
         var firstAccess = browser.Cookie(AccessCookie);
@@ -125,12 +125,13 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
         Assert.NotEqual(firstAccess, browser.Cookie(AccessCookie));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(ProfilePath, bearer: browser.Cookie(AccessCookie))).StatusCode);
 
-        // Another tab that woke up at the same moment still holds the token that was just replaced.
-        // It gets a new access token, and the session keeps the refresh token the first tab received.
+        // Another tab that woke up at the same moment still holds the token that was just replaced. It gets
+        // a new access token and the very refresh token the first tab received: tabs share one cookie jar, and
+        // whichever answer comes last must leave the session's current token in it.
         var rerun = await otherTab.PostAsync(RefreshPath);
         rerun.EnsureSuccessStatusCode();
         Assert.Contains(SetCookies(rerun), cookie => cookie.StartsWith(AccessCookie + "="));
-        Assert.DoesNotContain(SetCookies(rerun), cookie => cookie.StartsWith(RefreshCookie + "="));
+        Assert.Equal(browser.Cookie(RefreshCookie), otherTab.Cookie(RefreshCookie));
         Assert.Equal(HttpStatusCode.OK, (await otherTab.GetAsync(ProfilePath, bearer: otherTab.Cookie(AccessCookie))).StatusCode);
 
         // The browser's own next renewal works as usual.
@@ -139,9 +140,78 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
     }
 
     [Fact]
+    public async Task RenewalWhoseAnswerIsLost_IsAskedForAgain_AndTheBrowserStaysSignedIn()
+    {
+        var clock = new HandMovedClock();
+        await using var identity = CreateIdentityFactory(clock);
+        var browser = await SignInAsync(identity);
+        for (var quarterOfAnHour = 0; quarterOfAnHour < 3; quarterOfAnHour++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(15));
+            // The server renews, but its answer never arrives: the browser keeps the cookies it had.
+            (await browser.Copy().PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+            clock.Advance(TimeSpan.FromSeconds(9));
+
+            (await browser.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        }
+
+        // Every renewal so far had to be asked for twice. The next one finds the session's current token.
+        clock.Advance(TimeSpan.FromMinutes(15));
+        (await browser.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(ProfilePath, bearer: browser.Cookie(AccessCookie))).StatusCode);
+    }
+
+    [Fact]
+    public async Task CopiedToken_PresentedWithinTheMoment_IsStillNoticedAtTheNextRenewal()
+    {
+        var clock = new HandMovedClock();
+        await using var identity = CreateIdentityFactory(clock);
+        var browser = await SignInAsync(identity);
+        var thief = browser.Copy();
+        (await browser.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        // Within the ten seconds nobody can tell the copy from a second tab.
+        (await thief.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+
+        clock.Advance(TimeSpan.FromMinutes(15));
+        (await browser.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        clock.Advance(TimeSpan.FromMinutes(15));
+
+        // Two holders of one token cannot both be the one that renews it.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await thief.PostAsync(RefreshPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.PostAsync(RefreshPath)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RenewalByAnOlderVersionOfTheService_IsRepeatedAsThatVersionDid_AndEndsNothing()
+    {
+        await using var identity = CreateIdentityFactory();
+        var browser = await SignInAsync(identity);
+        // During a rollout an old replica replaces the token with one that only it could name: the row looks
+        // like after any renewal, but the new token cannot be made again here.
+        await using (var connection = new Npgsql.NpgsqlConnection(IdentityConnectionString))
+        await using (var command = new Npgsql.NpgsqlCommand("""
+            UPDATE "UserSessions" SET "PreviousTokenHash" = "TokenHash", "TokenHash" = @unknown, "RotatedAt" = now() WHERE "TokenHash" = @current
+            """, connection))
+        {
+            await connection.OpenAsync();
+            command.Parameters.AddWithValue("unknown", RefreshToken.NewFamily().Hash.Value);
+            command.Parameters.AddWithValue("current", SecretHash.Of(browser.Cookie(RefreshCookie)!).Value);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        }
+
+        var repeated = await browser.PostAsync(RefreshPath);
+
+        repeated.EnsureSuccessStatusCode();
+        Assert.Contains(SetCookies(repeated), cookie => cookie.StartsWith(AccessCookie + "="));
+        // Better no cookie than one that is not the session's.
+        Assert.DoesNotContain(SetCookies(repeated), cookie => cookie.StartsWith(RefreshCookie + "="));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(ProfilePath, bearer: browser.Cookie(AccessCookie))).StatusCode);
+    }
+
+    [Fact]
     public async Task ReplacedRefreshToken_ThatComesBackLater_EndsTheSessionForEveryone()
     {
-        var clock = new ShiftedClock();
+        var clock = new HandMovedClock();
         await using var identity = CreateIdentityFactory(clock);
         var browser = await SignInAsync(identity);
         // Someone copied the refresh token out of the browser before it was renewed.
@@ -164,19 +234,42 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
     }
 
     [Fact]
-    public async Task TwoRenewalsAtOnce_WithTheSameToken_BothSucceed_AndOnlyOneReplacesIt()
+    public async Task ReplacedRefreshToken_IsRecognised_HoweverOftenTheThiefRenewedInTheMeantime()
     {
         await using var identity = CreateIdentityFactory();
+        var browser = await SignInAsync(identity);
+        // Someone copied the refresh token and renews at once, several times: the token the browser still
+        // holds is not the one before the current one any more.
+        var thief = browser.Copy();
+        for (var renewal = 0; renewal < 3; renewal++)
+        {
+            (await thief.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        }
+
+        // The browser wakes up with the token it was given at sign-in.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.PostAsync(RefreshPath)).StatusCode);
+
+        // That gives the thief away: the session is over for both, not only for the owner.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await thief.PostAsync(RefreshPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await thief.GetAsync(ProfilePath, bearer: thief.Cookie(AccessCookie))).StatusCode);
+    }
+
+    [Fact]
+    public async Task RenewalsAtOnce_WithTheSameToken_AllSucceed_AndAllGetTheSameNewToken()
+    {
+        var clock = new HandMovedClock();
+        await using var identity = CreateIdentityFactory(clock);
         var browser = await SignInAsync(identity);
         var tabs = Enumerable.Range(0, 4).Select(_ => browser.Copy()).ToArray();
 
         var answers = await Task.WhenAll(tabs.Select(tab => tab.PostAsync(RefreshPath)));
 
         Assert.All(answers, answer => Assert.Equal(HttpStatusCode.OK, answer.StatusCode));
-        var replaced = Assert.Single(answers, answer => SetCookies(answer).Any(cookie => cookie.StartsWith(RefreshCookie + "=")));
-        // The one new refresh token is the session's current one.
-        var winner = tabs[Array.IndexOf(answers, replaced)];
-        (await winner.PostAsync(RefreshPath)).EnsureSuccessStatusCode();
+        // The browser keeps the cookie of whichever answer arrives last, so it must not matter which one that is.
+        var current = Assert.Single(tabs.Select(tab => tab.Cookie(RefreshCookie)).Distinct());
+        Assert.NotEqual(browser.Cookie(RefreshCookie), current);
+        clock.Advance(TimeSpan.FromMinutes(15));
+        (await tabs[^1].PostAsync(RefreshPath)).EnsureSuccessStatusCode();
     }
 
     [Theory]
@@ -203,7 +296,7 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
     [Fact]
     public async Task Session_EndsAfterFourteenDaysWithoutARenewal_AndNinetyDaysAfterTheSignInAtTheLatest()
     {
-        var clock = new ShiftedClock();
+        var clock = new HandMovedClock();
         await using var identity = CreateIdentityFactory(clock);
         var idle = await SignInAsync(identity);
         var busy = await SignInAsync(identity);
@@ -296,7 +389,7 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
     [Fact]
     public async Task TwentyFirstSignIn_EndsTheSessionThatWasUsedLongestAgo()
     {
-        var clock = new ShiftedClock();
+        var clock = new HandMovedClock();
         await using var identity = CreateIdentityFactory(clock);
         var oldest = await SignInAsync(identity);
         clock.Advance(TimeSpan.FromMinutes(1));
@@ -548,14 +641,17 @@ public class WebSessionIntegrationTests : IClassFixture<IntegrationTestContainer
         public HttpClient CreateClient(string name) => new(identity.Server.CreateHandler());
     }
 
-    /// <summary>The system clock moved forward by as much as a test asks for.</summary>
-    private sealed class ShiftedClock : TimeProvider
+    /// <summary>
+    /// Starts at the current time and stands still until a test moves it: on a slow machine a repeat would
+    /// otherwise come too late and count as theft.
+    /// </summary>
+    private sealed class HandMovedClock : TimeProvider
     {
-        private TimeSpan _ahead = TimeSpan.Zero;
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
 
-        public void Advance(TimeSpan by) => _ahead += by;
+        public void Advance(TimeSpan by) => _now += by;
 
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + _ahead;
+        public override DateTimeOffset GetUtcNow() => _now;
     }
 
     /// <summary>

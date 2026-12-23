@@ -1,170 +1,134 @@
+using Element.Services.Identity.Core.Application;
+using Element.Services.Identity.Core.Application.Ports;
 using Element.Services.Identity.Core.Entities;
-using Element.Services.Identity.Infrastructure.Persistence;
-using Element.Services.Identity.Infrastructure.Services;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 
 namespace Element.Services.UnitTests.Identity;
 
 /// <summary>
-/// Lookup and revocation on the in-memory provider, and what a revocation tells the gateway's key cache.
-/// IssueKeyAsync locks the account row (FOR UPDATE), so it is covered against real PostgreSQL in
-/// LearningIntegrationTests (20-key cap under concurrency, revoked-history pruning). The cache itself, with
-/// the real gateway and Redis, is covered in GatewayApiKeyIntegrationTests.
+/// Issuing, listing, revoking and validating keys. The cap under requests that arrive at once is covered on
+/// PostgreSQL in LearningIntegrationTests, the gateway's cache with a real Redis in GatewayApiKeyIntegrationTests.
 /// </summary>
 public class ApiKeyServiceTests
 {
-    private static (ApiKeyService Service, IdentityAppDbContext Db) CreateSut() => CreateSut(new RecordingGatewayKeyCache());
+    private readonly IdentityWorld _world = new();
+    private readonly Account _account;
 
-    private static (ApiKeyService Service, IdentityAppDbContext Db) CreateSut(IGatewayKeyCache gatewayKeys)
+    public ApiKeyServiceTests() => _account = _world.Accounts.Add();
+
+    [Fact]
+    public async Task Issuing_locks_the_account_and_returns_the_raw_key_once()
     {
-        var options = new DbContextOptionsBuilder<IdentityAppDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-        var db = new IdentityAppDbContext(options);
+        var issued = (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.Issued>().Which;
 
-        return (new ApiKeyService(db, gatewayKeys), db);
-    }
-
-    /// <summary>Stands in for the gateway's Redis: keeps the key hashes it was told are revoked.</summary>
-    private sealed class RecordingGatewayKeyCache : IGatewayKeyCache
-    {
-        public List<string> Revoked { get; } = [];
-
-        public Task MarkRevokedAsync(IReadOnlyCollection<string> keyHashes)
-        {
-            Revoked.AddRange(keyHashes);
-            return Task.CompletedTask;
-        }
-
-        public Task MarkSessionsEndedAsync(IReadOnlyCollection<Guid> sessionIds) => Task.CompletedTask;
-    }
-
-    private static async Task<(string RawKey, ApiKey Key)> StoreKeyAsync(IdentityAppDbContext db, Guid userId, DateTime? createdAt = null)
-    {
-        var issued = ApiKey.Issue(userId, "test", 10, createdAt ?? DateTime.UtcNow);
-        db.ApiKeys.Add(issued.Key);
-        await db.SaveChangesAsync();
-        return issued;
+        _world.Keys.Stored.Should().ContainSingle().Which.KeyHash.Should().Be(SecretHash.Of(issued.RawKey));
+        _world.Journal.Should().Equal("begin", "lock", "commit");
+        $"{issued}".Should().NotContain(issued.RawKey);
     }
 
     [Fact]
-    public async Task ValidateKeyAsync_ReturnsKey_WhenActiveInDatabase()
+    public async Task A_session_from_before_a_password_change_gets_no_key_even_when_the_change_finished_while_it_waited()
     {
-        var (service, db) = CreateSut();
-        var userId = Guid.NewGuid();
-        var (rawKey, _) = await StoreKeyAsync(db, userId);
+        _world.Accounts.WhileWaitingForTheLock = () => _world.Accounts.SetPassword(_account.Id, "AnotherPassword2!");
 
-        var validated = await service.ValidateKeyAsync(rawKey);
+        (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.StaleSession>();
 
-        validated.Should().NotBeNull();
-        validated!.UserId.Should().Be(userId);
-        validated.IsActive.Should().BeTrue();
+        _world.Keys.Stored.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_deleted_account_gets_no_key()
+    {
+        _world.Accounts.WhileWaitingForTheLock = () => _world.Accounts.Stored.Clear();
+
+        (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.StaleSession>();
+    }
+
+    [Fact]
+    public async Task The_twenty_first_active_key_is_refused_and_revoking_one_makes_room()
+    {
+        for (var key = 0; key < ApiKey.MaxActivePerAccount; key++)
+        {
+            (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.Issued>();
+        }
+
+        (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.LimitReached>();
+
+        await _world.ApiKeyService.RevokeAsync(_account.Id, _world.Keys.Stored[0].Id);
+        (await IssueAsync()).Should().BeOfType<IssueKeyOutcome.Issued>();
+    }
+
+    [Fact]
+    public async Task Issuing_keeps_only_the_newest_twenty_revoked_keys()
+    {
+        for (var age = 0; age < 25; age++)
+        {
+            _world.Keys.Store(_account.Id, IdentityWorld.Start.AddDays(-age)).Key.Revoke();
+        }
+
+        await IssueAsync();
+
+        var revoked = _world.Keys.Stored.Where(key => !key.IsActive).ToList();
+        revoked.Should().HaveCount(ApiKey.MaxRevokedKept);
+        revoked.Should().OnlyContain(key => key.CreatedAt > IdentityWorld.Start.AddDays(-20));
+    }
+
+    [Fact]
+    public async Task Revoking_tells_the_gateway_after_the_commit_and_names_only_that_key()
+    {
+        var (rawKey, key) = _world.Keys.Store(_account.Id);
+        _world.Keys.Store(_account.Id);
+
+        (await _world.ApiKeyService.RevokeAsync(_account.Id, key.Id)).Should().BeTrue();
+
+        key.IsActive.Should().BeFalse();
+        // The gateway looks the key up by the same hash, so this is the entry it reads.
+        _world.Gateway.RevokedKeys.Should().Equal(SecretHash.Of(rawKey));
+        _world.Journal.Should().Equal("begin", "lock", "commit", "mark keys");
+    }
+
+    [Fact]
+    public async Task Someone_elses_key_is_not_found_and_stays_active()
+    {
+        var (_, key) = _world.Keys.Store(Guid.NewGuid());
+
+        (await _world.ApiKeyService.RevokeAsync(_account.Id, key.Id)).Should().BeFalse();
+
+        key.IsActive.Should().BeTrue();
+        _world.Gateway.RevokedKeys.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Only_an_active_key_is_valid()
+    {
+        var (rawKey, key) = _world.Keys.Store(_account.Id);
+
+        (await _world.ApiKeyService.ValidateAsync(rawKey)).Should().Be(key);
+        key.Revoke();
+        (await _world.ApiKeyService.ValidateAsync(rawKey)).Should().BeNull();
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("ele_live_ffffffffffffffffffffffffffffffff")]
-    public async Task ValidateKeyAsync_ReturnsNull_ForBlankOrUnknownKey(string rawKey)
+    public async Task A_blank_or_unknown_key_is_not_valid(string? rawKey)
     {
-        var (service, db) = CreateSut();
-        await StoreKeyAsync(db, Guid.NewGuid());
+        _world.Keys.Store(_account.Id);
 
-        (await service.ValidateKeyAsync(rawKey)).Should().BeNull();
+        (await _world.ApiKeyService.ValidateAsync(rawKey)).Should().BeNull();
     }
 
     [Fact]
-    public async Task RevokeKeyAsync_ReturnsFalse_WhenKeyNotOwned()
+    public async Task The_list_shows_the_users_keys_newest_first()
     {
-        var (service, db) = CreateSut();
-        var (_, key) = await StoreKeyAsync(db, Guid.NewGuid());
+        var (_, older) = _world.Keys.Store(_account.Id, IdentityWorld.Start.AddMinutes(-5));
+        var (_, newer) = _world.Keys.Store(_account.Id);
+        _world.Keys.Store(Guid.NewGuid());
 
-        var result = await service.RevokeKeyAsync(Guid.NewGuid(), key.Id);
-
-        result.Should().BeFalse();
-        (await db.ApiKeys.FindAsync(key.Id))!.IsActive.Should().BeTrue();
+        (await _world.ApiKeyService.ListAsync(_account.Id)).Should().Equal(newer, older);
     }
 
-    [Fact]
-    public async Task RevokeKeyAsync_DeactivatesKey_ForOwner()
-    {
-        var (service, db) = CreateSut();
-        var userId = Guid.NewGuid();
-        var (_, key) = await StoreKeyAsync(db, userId);
-
-        var revoked = await service.RevokeKeyAsync(userId, key.Id);
-
-        revoked.Should().BeTrue();
-        (await db.ApiKeys.FindAsync(key.Id))!.IsActive.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task RevokeKeyAsync_MarksTheKeyInTheGatewaysCache_AndNothingWhenTheKeyIsNotTheCallers()
-    {
-        var gatewayKeys = new RecordingGatewayKeyCache();
-        var (service, db) = CreateSut(gatewayKeys);
-        var userId = Guid.NewGuid();
-        var (rawKey, key) = await StoreKeyAsync(db, userId);
-        var (_, kept) = await StoreKeyAsync(db, userId);
-
-        await service.RevokeKeyAsync(Guid.NewGuid(), key.Id);
-        gatewayKeys.Revoked.Should().BeEmpty();
-
-        await service.RevokeKeyAsync(userId, key.Id);
-
-        // The gateway looks the key up by the same hash, so this is the entry it reads.
-        gatewayKeys.Revoked.Should().Equal(ApiKey.Hash(rawKey));
-        gatewayKeys.Revoked.Should().NotContain(kept.KeyHash);
-    }
-
-    [Fact]
-    public async Task MarkRevokedKeysAsync_MarksEveryRevokedKeyOfTheUser_AndNoActiveOrForeignKey()
-    {
-        var gatewayKeys = new RecordingGatewayKeyCache();
-        var (service, db) = CreateSut(gatewayKeys);
-        var userId = Guid.NewGuid();
-        var (_, first) = await StoreKeyAsync(db, userId);
-        var (_, second) = await StoreKeyAsync(db, userId);
-        var (_, stillActive) = await StoreKeyAsync(db, userId);
-        var (_, someoneElses) = await StoreKeyAsync(db, Guid.NewGuid());
-        // What RevokeAllAsync leaves behind (its set-based UPDATE does not run on the in-memory provider).
-        first.Revoke();
-        second.Revoke();
-        someoneElses.Revoke();
-        await db.SaveChangesAsync();
-
-        await service.MarkRevokedKeysAsync(userId);
-
-        gatewayKeys.Revoked.Should().BeEquivalentTo([first.KeyHash, second.KeyHash]);
-        gatewayKeys.Revoked.Should().NotContain([stillActive.KeyHash, someoneElses.KeyHash]);
-    }
-
-    [Fact]
-    public async Task ValidateKeyAsync_ReturnsNull_WhenKeyRevoked()
-    {
-        var (service, db) = CreateSut();
-        var userId = Guid.NewGuid();
-        var (rawKey, key) = await StoreKeyAsync(db, userId);
-
-        await service.RevokeKeyAsync(userId, key.Id);
-        var validated = await service.ValidateKeyAsync(rawKey);
-
-        validated.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task ListAsync_ReturnsOnlyTheUsersKeys_NewestFirst_WithoutHashes()
-    {
-        var (service, db) = CreateSut();
-        var userId = Guid.NewGuid();
-        var (_, older) = await StoreKeyAsync(db, userId, DateTime.UtcNow.AddMinutes(-5));
-        var (_, newer) = await StoreKeyAsync(db, userId);
-        await StoreKeyAsync(db, Guid.NewGuid());
-
-        var keys = await service.ListAsync(userId);
-
-        keys.Select(key => key.Id).Should().Equal(newer.Id, older.Id);
-        keys[0].MaskedKey.Should().Be(newer.MaskedKey);
-    }
+    private Task<IssueKeyOutcome> IssueAsync() => _world.ApiKeyService.IssueAsync(_account.Id, _account.SecurityStamp, "script", 10);
 }

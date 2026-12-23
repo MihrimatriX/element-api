@@ -43,7 +43,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-line">
         <div className="container-page flex flex-col gap-2 py-6 text-[13px] text-ink-3 sm:flex-row sm:items-center sm:justify-between">
-          <p>Veriler: PubChem · Kod: MIT lisansı</p>
+          <p>Veriler: PubChem, RSC, NIST ve açık lisanslı derlemeler · Kod: MIT lisansı</p>
           <p className="font-mono tabular">© {new Date().getFullYear()} ElementAPI</p>
         </div>
       </div>

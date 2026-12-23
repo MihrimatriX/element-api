@@ -1,12 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using Element.Gateway.Adapters;
+using Element.Gateway.Callers;
 using Element.Gateway.Middleware;
-using Element.Gateway.Middleware.Sessions;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using Moq;
-using StackExchange.Redis;
 using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
@@ -28,12 +27,7 @@ public class TrustedHeaderTests
     public async Task ClientSuppliedTrustHeaders_AreStripped_OnRoutesWithoutApiKey()
     {
         IHeaderDictionary? forwarded = null;
-        var middleware = new ApiKeyValidationMiddleware(
-            ctx => { forwarded = ctx.Request.Headers; return Task.CompletedTask; },
-            Mock.Of<IConnectionMultiplexer>(),
-            Mock.Of<IHttpClientFactory>(),
-            new ConfigurationBuilder().Build(),
-            NoSessions);
+        var middleware = Middleware(ctx => forwarded = ctx.Request.Headers, new FakeKeyDirectory());
 
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/stock/fe";
@@ -54,15 +48,11 @@ public class TrustedHeaderTests
     {
         var owner = Guid.NewGuid();
         IHeaderDictionary? forwarded = null;
-        var middleware = new ApiKeyValidationMiddleware(
-            ctx => { forwarded = ctx.Request.Headers; return Task.CompletedTask; },
-            GatewayHandlerTests.MultiplexerFor(GatewayHandlerTests.RedisWithCounter(1)),
-            GatewayHandlerTests.IdentityFactory(owner),
-            ConfigWithInternalKey(),
-            NoSessions);
+        var middleware = Middleware(ctx => forwarded = ctx.Request.Headers, new FakeKeyDirectory(new ApiKeyOwner(owner, 10)));
 
         var context = ProtectedRequest();
-        context.Request.Headers["X-API-Key"] = GatewayHandlerTests.ValidKey;
+        context.Request.Headers["X-API-Key"] = ApiKeyTests.Valid;
+        context.Request.Headers.Authorization = "Bearer not-for-backends";
         context.Request.Headers["X-User-Id"] = Guid.NewGuid().ToString();
         context.Request.Headers["INTERNAL_API_KEY"] = "guessed-key";
 
@@ -71,6 +61,9 @@ public class TrustedHeaderTests
         forwarded.Should().NotBeNull();
         forwarded!["X-User-Id"].ToString().Should().Be(owner.ToString());
         forwarded["INTERNAL_API_KEY"].ToString().Should().Be(ConfiguredInternalKey);
+        // The credential did its work at the gateway; a backend that logs its headers must not log it.
+        forwarded.ContainsKey("X-API-Key").Should().BeFalse();
+        forwarded.ContainsKey("Authorization").Should().BeFalse();
         context.Response.Headers.CacheControl.ToString().Should().Be("private, no-store");
     }
 
@@ -78,12 +71,7 @@ public class TrustedHeaderTests
     public async Task ProtectedRoute_WithoutKey_IsRejectedWithJsonProblem_AndNeverReachesBackend()
     {
         var backendCalled = false;
-        var middleware = new ApiKeyValidationMiddleware(
-            _ => { backendCalled = true; return Task.CompletedTask; },
-            Mock.Of<IConnectionMultiplexer>(),
-            Mock.Of<IHttpClientFactory>(),
-            ConfigWithInternalKey(),
-            NoSessions);
+        var middleware = Middleware(_ => backendCalled = true, new FakeKeyDirectory());
 
         var context = ProtectedRequest();
         context.Request.Headers["X-User-Id"] = Guid.NewGuid().ToString();
@@ -104,10 +92,19 @@ public class TrustedHeaderTests
         problem.RootElement.GetProperty("instance").GetString().Should().Be("/api/v1/orders");
     }
 
-    private static IConfiguration ConfigWithInternalKey() =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["INTERNAL_API_KEY"] = ConfiguredInternalKey })
-            .Build();
+    private static ApiKeyValidationMiddleware Middleware(Action<HttpContext> next, FakeKeyDirectory identity)
+    {
+        var store = new FakeCallerStore();
+        var quota = new CallerQuota(store, new ManualClock());
+        return new ApiKeyValidationMiddleware(
+            context => { next(context); return Task.CompletedTask; },
+            new ApiKeyAuthenticator(store, identity, quota),
+            new SessionAuthenticator(store, quota),
+            NoSessions,
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["INTERNAL_API_KEY"] = ConfiguredInternalKey })
+                .Build());
+    }
 
     // A request matched to a YARP route whose metadata says RequireApiKey = "true".
     private static DefaultHttpContext ProtectedRequest()

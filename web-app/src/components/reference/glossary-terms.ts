@@ -177,7 +177,7 @@ const TERMS: readonly GlossaryTerm[] = [
     group: "kablo",
     link: { to: "/periodic", label: "118 hücre" },
     definition:
-      "Türkçe anlatım + lisanslı fotoğraf veya şema + kaynaklı sayı. Sayı PubChem, RSC ve NIST’ten; anlatım editöryel. Fotoğrafı olmayan hücre şemaya düşer; boşluk çoğu zaman bilinçli.",
+      "Türkçe anlatım + lisanslı fotoğraf veya şema + kaynaklı sayı. Sayı PubChem, RSC, NIST ve açık lisanslı derlemelerden; anlatım editöryel. Fotoğrafı olmayan hücre şemaya düşer; boşluk çoğu zaman bilinçli.",
   },
   {
     id: "slug",

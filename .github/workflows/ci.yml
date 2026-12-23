@@ -154,14 +154,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: order-service/package-lock.json
+      - name: Check the public layout (env templates, Caddy without a gateway)
+        run: node --test deploy/tests/*.test.mjs
       # OrderNodeTestHost starts `node dist/index.js`, so the service has to be built first.
       - name: Build order-service
         working-directory: order-service
         run: npm ci && npm run build
       - name: Run the integration tests
-        run: >
-          dotnet test deploy/tests/Element.Services.IntegrationTests -c Release
-          --filter "Category=Integration" --verbosity minimal
+        run: |
+          for project in Element.Services.IntegrationTests Element.Compound.Tests; do
+            dotnet test "deploy/tests/$project" -c Release --filter "Category=Integration" --verbosity minimal
+          done
 
   e2e:
     name: Playwright smoke
@@ -215,6 +218,14 @@ jobs:
           COMPOSE_FILE: ${{ matrix.target.compose }}
           SERVICE: ${{ matrix.target.service }}
         run: docker compose build "$SERVICE"
+      # The API image needs nothing else to run, so prove that it starts and keeps the published contract.
+      - name: Check the live v2 contract
+        if: matrix.target.service == 'science-service'
+        env:
+          SCIENCE_API_BASE: http://127.0.0.1:5009
+        run: |
+          docker compose up -d --wait science-service
+          node deploy/scripts/test-scientific-api.mjs
 
   result:
     name: CI result

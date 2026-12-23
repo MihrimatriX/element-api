@@ -4,6 +4,7 @@ import com.elementmarket.inventory.application.InventoryService;
 import com.elementmarket.inventory.application.StockLevel;
 import com.elementmarket.inventory.application.StockOverview;
 import com.elementmarket.inventory.domain.StockItem;
+import com.elementmarket.inventory.domain.Symbol;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -43,18 +44,17 @@ public class StockController {
             problem.setProperty("error", INVALID_SYMBOL);
             return ResponseEntity.of(problem).build();
         }
-        StockItem item = inventory.stockOf(symbol);
+        StockItem item = inventory.stockOf(Symbol.of(symbol));
         return ResponseEntity.ok(Map.of(
-                "symbol", item.symbol(),
-                "stockGrams", item.stock().value().doubleValue(),
-                "reservedGrams", item.reserved().value().doubleValue(),
-                "availableGrams", item.available().value().doubleValue()));
+                "symbol", item.symbol().value(),
+                "stockGrams", item.stock().value(),
+                "reservedGrams", item.reserved().value(),
+                "availableGrams", item.available().value()));
     }
 
     /**
      * Returns the whole shelf in one read-only call: every symbol that has a stock row, with its version, and
-     * the default stock that every other symbol reports. Grams are exact decimals here (not doubles), because
-     * services copy them into their own tables.
+     * the default stock that every other symbol reports. Services copy these exact decimals into their own tables.
      */
     @GetMapping("/api/v1/stock")
     public Map<String, Object> allStock() {

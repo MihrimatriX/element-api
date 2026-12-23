@@ -61,7 +61,7 @@ describe("Landing page", () => {
 
   it("shows an API sample that matches the shipped Fe record", () => {
     const snapshot = JSON.parse(
-      read("../catalog-service/Element.Services.Element.Infrastructure/Data/scientific-elements.json"),
+      read("../science-service/Data/scientific-elements.json"),
     );
     const iron = snapshot.find((element) => element.symbol === "Fe");
     assert.equal(API_SAMPLE_PATH, `/api/v2/elements/fe?fields=${API_SAMPLE_FIELDS.join(",")}`);

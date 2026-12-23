@@ -1,30 +1,28 @@
 package com.elementmarket.wallet.application;
 
+import com.elementmarket.wallet.application.SellResult.Completed;
+import com.elementmarket.wallet.application.SellResult.KeyReused;
+import com.elementmarket.wallet.application.SellResult.Refused;
+import com.elementmarket.wallet.application.WalletCommand.ChargeOrder;
+import com.elementmarket.wallet.application.WalletCommand.EraseAccount;
 import com.elementmarket.wallet.domain.ChargeOutcome;
 import com.elementmarket.wallet.domain.Grams;
 import com.elementmarket.wallet.domain.Money;
-import com.elementmarket.wallet.infrastructure.JdbcOutbox;
-import com.elementmarket.wallet.infrastructure.JdbcWalletRepository;
+import com.elementmarket.wallet.domain.PermanentRefusalException;
+import com.elementmarket.wallet.domain.SaleOutcome.Refusal;
+import com.elementmarket.wallet.domain.Symbol;
+import com.elementmarket.wallet.domain.UnitPrice;
 import com.elementmarket.wallet.infrastructure.OutboxRelay;
-import org.junit.jupiter.api.BeforeAll;
+import com.elementmarket.wallet.support.PostgresTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -34,46 +32,29 @@ import java.util.concurrent.Future;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Runs the application service against a real Postgres to prove the transaction guarantees the unit tests
- * cannot: row locks under concurrency, ledger + outbox committing together and the CHECK constraints.
+ * Runs the use cases against a real PostgreSQL to prove what the tests with fakes cannot: ledger, holdings and
+ * outbox commit together, the SQL keeps what the domain decided, and a deleted account leaves nothing behind.
+ * Races between transactions are in {@link WalletConcurrencyTest}.
  */
-@Testcontainers(disabledWithoutDocker = true)
-class WalletServiceIntegrationTest {
+class WalletServiceIntegrationTest extends PostgresTest {
 
-    @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
-
-    private static final Money LIMIT = Money.of("50000");
-    private static final Money GRANT = Money.of("100");
-
-    private static JdbcTemplate jdbc;
-    private static TransactionTemplate tx;
-    private final ObjectMapper mapper = new JsonMapper();
     private WalletService service;
-
-    @BeforeAll
-    static void createSchema() {
-        DriverManagerDataSource dataSource =
-                new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
-        jdbc = new JdbcTemplate(dataSource);
-        tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-    }
+    private DeskService desk;
 
     @BeforeEach
     void setUp() {
         jdbc.execute("TRUNCATE outbox, processed_messages");
-        service = new WalletService(new JdbcWalletRepository(jdbc), new JdbcOutbox(jdbc, mapper), tx, LIMIT, GRANT);
+        service = new WalletService(wallets, outbox, tx, LIMIT, GRANT);
+        desk = new DeskService(wallets, outbox, goldAt25(), tx, GRANT);
     }
 
     @Test
     void concurrentChargesNeverOverdraw() throws Exception {
-        UUID user = UUID.randomUUID();
+        UUID user = customer();
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Callable<ChargeOutcome>> charges = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            charges.add(() -> service.chargeOrder(delivery("PaymentRequestedEvent"), user,
-                    new BigDecimal("10"), "FE", Grams.of("1")).orElseThrow());
+            charges.add(() -> service.chargeOrder(charge(user, UUID.randomUUID(), FE, "10")).orElseThrow());
         }
         List<ChargeOutcome> outcomes = new ArrayList<>();
         for (Future<ChargeOutcome> outcome : pool.invokeAll(charges)) {
@@ -90,13 +71,27 @@ class WalletServiceIntegrationTest {
 
     @Test
     void aRedeliveredMessageIsAppliedOnce() {
-        UUID user = UUID.randomUUID();
-        Delivery delivery = delivery("PaymentRequestedEvent");
-        assertTrue(service.chargeOrder(delivery, user, new BigDecimal("30"), "FE", Grams.of("1")).isPresent());
-        assertTrue(service.chargeOrder(delivery, user, new BigDecimal("30"), "FE", Grams.of("1")).isEmpty());
+        UUID user = customer();
+        ChargeOrder delivery = charge(user, UUID.randomUUID(), FE, "30");
+        assertTrue(service.chargeOrder(delivery).isPresent());
+        assertTrue(service.chargeOrder(delivery).isEmpty());
 
         assertEquals(0, new BigDecimal("70").compareTo(balanceOf(user)));
         assertEquals(1, countOutbox("PaymentProcessedEvent"));
+    }
+
+    @Test
+    void whatOneUserPaidIsNeitherDeliveredNorRefundedToAnother() {
+        UUID payer = customer();
+        UUID stranger = customer();
+        UUID order = UUID.randomUUID();
+        service.chargeOrder(charge(payer, order, FE, "40"));
+
+        assertThrows(PermanentRefusalException.class, () -> service.creditAssets(credit(stranger, order, FE)));
+        service.refundOrder(refund(stranger, order, FE));
+
+        assertEquals(List.of(), service.holdingsOf(stranger));
+        assertEquals(GRANT, service.walletOf(stranger).balance());
     }
 
     @Test
@@ -104,79 +99,81 @@ class WalletServiceIntegrationTest {
         UUID user = UUID.randomUUID();
         service.walletOf(user);
         Outbox broken = (type, payload) -> { throw new IllegalStateException("outbox down"); };
-        WalletService failing = new WalletService(new JdbcWalletRepository(jdbc), broken, tx, LIMIT, GRANT);
-        Delivery delivery = delivery("PaymentRequestedEvent");
+        WalletService failing = new WalletService(wallets, broken, tx, LIMIT, GRANT);
+        ChargeOrder delivery = charge(user, UUID.randomUUID(), FE, "30");
 
-        assertThrows(IllegalStateException.class,
-                () -> failing.chargeOrder(delivery, user, new BigDecimal("30"), "FE", Grams.of("1")));
+        assertThrows(IllegalStateException.class, () -> failing.chargeOrder(delivery));
 
         assertEquals(0, new BigDecimal("100").compareTo(balanceOf(user)), "charge rolled back");
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM processed_messages", Integer.class),
                 "dedupe mark rolled back, so the redelivery is applied");
-        assertTrue(service.chargeOrder(delivery, user, new BigDecimal("30"), "FE", Grams.of("1")).isPresent());
+        assertTrue(service.chargeOrder(delivery).isPresent());
     }
 
     @Test
     void refundReturnsTheChargeAndAssetsNeedAPaidOrder() {
-        UUID user = UUID.randomUUID();
-        UUID order = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
-                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+        UUID user = customer();
+        UUID cancelled = UUID.randomUUID();
+        service.chargeOrder(charge(user, cancelled, AU, "40"));
+        service.refundOrder(refund(user, cancelled, AU));
+        assertEquals(0, new BigDecimal("100").compareTo(balanceOf(user)));
+
+        UUID delivered = UUID.randomUUID();
+        service.chargeOrder(charge(user, delivered, AU, "40"));
+        service.creditAssets(credit(user, delivered, AU));
         assertEquals(Grams.of("2"), service.holdingsOf(user).getFirst().grams());
         assertEquals(Money.of("20"), service.holdingsOf(user).getFirst().averageCost());
 
-        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", order), user, "AU", Grams.of("2"));
-        assertEquals(0, new BigDecimal("100").compareTo(balanceOf(user)));
+        assertThrows(PermanentRefusalException.class, () -> service.creditAssets(credit(user, UUID.randomUUID(), AU)), "unpaid");
+        assertThrows(PermanentRefusalException.class, () -> service.creditAssets(credit(user, cancelled, AU)), "refunded");
+    }
 
-        UUID unpaid = UUID.randomUUID();
-        assertThrows(IllegalStateException.class, () -> service.creditAssets(
-                new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", unpaid), user,
-                "AU", Grams.of("1"), Money.of("10"), "elemental", null));
+    @Test
+    void theGramsOfAnOrderAreCreditedOnceEvenUnderANewMessageIdAndThenItCannotBeRefunded() {
+        UUID user = customer();
+        UUID order = UUID.randomUUID();
+        service.chargeOrder(charge(user, order, AU, "40"));
+        assertTrue(service.creditAssets(credit(user, order, AU)));
+        // processed_messages forgets an id after 30 days and a republished event has a new one.
+        assertFalse(service.creditAssets(credit(user, order, AU)));
+        assertThrows(PermanentRefusalException.class, () -> service.refundOrder(refund(user, order, AU)));
+
+        assertEquals(Grams.of("2"), service.holdingsOf(user).getFirst().grams());
+        assertEquals(0, new BigDecimal("60").compareTo(balanceOf(user)));
     }
 
     @Test
     void sellCreditsProceedsAndQueuesElementSoldInTheSameTransaction() {
-        UUID user = UUID.randomUUID();
+        UUID user = customer();
         UUID order = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
-                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+        service.chargeOrder(charge(user, order, AU, "40"));
+        service.creditAssets(credit(user, order, AU));
 
-        assertEquals("over_holding", service.sell(user, "AU", Grams.of("3"), new BigDecimal("25"), "elemental", null).failure());
-        assertEquals("no_holding", service.sell(user, "AG", Grams.of("1"), new BigDecimal("25"), "elemental", null).failure());
+        assertEquals(new Refused(Refusal.OVER_HOLDING), sell(user, "3", null));
+        assertEquals(new Refused(Refusal.NO_HOLDING), sell(UUID.randomUUID(), "1", null));
 
-        WalletService.SaleResult sale = service.sell(user, "AU", Grams.of("2"), new BigDecimal("25"), "elemental", null);
-        assertNull(sale.failure());
-        assertEquals(Money.of("50"), sale.proceeds());
-        assertEquals(Money.of("110"), sale.balance());
+        assertEquals(new Completed(UnitPrice.of("25"), Money.of("50"), Money.of("110")), sell(user, "2", null));
         assertTrue(service.holdingsOf(user).isEmpty());
         assertEquals(1, countOutbox("ElementSoldEvent"));
     }
 
     @Test
     void aRetriedSaleWithTheSameKeySellsOnce() {
-        UUID user = UUID.randomUUID();
+        UUID user = customer();
         UUID order = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
-                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
+        service.chargeOrder(charge(user, order, AU, "40"));
+        service.creditAssets(credit(user, order, AU));
         UUID saleKey = UUID.randomUUID();
 
-        WalletService.SaleResult first = service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", saleKey);
-        WalletService.SaleResult retry = service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", saleKey);
+        SellResult first = sell(user, "1", saleKey);
 
-        assertNull(retry.failure());
-        assertEquals(first.proceeds(), retry.proceeds());
-        assertEquals(first.balance(), retry.balance());
-        assertEquals(Grams.of("1"), service.holdingsOf(user).get(0).grams(), "the retry must not sell a second gram");
+        assertInstanceOf(Completed.class, first);
+        assertEquals(first, sell(user, "1", saleKey));
+        assertEquals(new KeyReused(), sell(user, "0.5", saleKey), "the key belongs to the sale of one gram");
+        assertEquals(Grams.of("1"), service.holdingsOf(user).getFirst().grams(), "the retry must not sell a second gram");
         assertEquals(1, countOutbox("ElementSoldEvent"));
         // The same key from another account is a different sale, never a clash.
-        assertEquals("no_holding", service.sell(
-                UUID.randomUUID(), "AU", Grams.of("1"), new BigDecimal("25"), "elemental", saleKey).failure());
+        assertEquals(new Refused(Refusal.NO_HOLDING), sell(UUID.randomUUID(), "1", saleKey));
     }
 
     @Test
@@ -189,8 +186,8 @@ class WalletServiceIntegrationTest {
 
     @Test
     void theRelayPublishesEachPendingEventOnceWithItsRowIdAsMessageId() {
-        UUID user = UUID.randomUUID();
-        service.chargeOrder(delivery("PaymentRequestedEvent"), user, new BigDecimal("10"), "FE", Grams.of("1"));
+        UUID user = customer();
+        service.chargeOrder(charge(user, UUID.randomUUID(), FE, "10"));
         UUID rowId = jdbc.queryForObject("SELECT id FROM outbox", UUID.class);
 
         List<UUID> sent = new ArrayList<>();
@@ -207,77 +204,105 @@ class WalletServiceIntegrationTest {
 
     @Test
     void aDeletedAccountLosesItsWalletHoldingsAndLedgerAndNobodyElseDoes() {
-        UUID deleted = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
+        UUID deleted = customer();
+        UUID other = customer();
         for (UUID user : List.of(deleted, other)) {
             UUID order = UUID.randomUUID();
-            service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                    new BigDecimal("40"), "AU", Grams.of("2"));
-            service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
-                    "AU", Grams.of("2"), Money.of("40"), "elemental", null);
-            service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", null);
+            service.chargeOrder(charge(user, order, AU, "40"));
+            service.creditAssets(credit(user, order, AU));
+            sell(user, "1", null);
         }
         new OutboxRelay(jdbc, tx, (id, type, json) -> { }).publishPending();
         int rowsOfOther = rowsOf(other);
 
-        // Wallet, one holding, three ledger lines (grant, buy, sell) and the published ElementSoldEvent.
-        assertEquals(6, service.eraseUser(deleted));
+        // Wallet, one holding, three ledger lines (grant, buy, sell), the delivery mark and the published ElementSoldEvent.
+        assertEquals(7, service.eraseAccount(new EraseAccount(deleted)));
 
         assertEquals(0, rowsOf(deleted));
         assertEquals(rowsOfOther, rowsOf(other));
-        assertEquals(0, service.eraseUser(deleted), "a repeat finds nothing");
+        assertEquals(0, service.eraseAccount(new EraseAccount(deleted)), "a repeat finds nothing");
     }
 
     @Test
     void anEventNotYetPublishedStaysInTheOutboxWhenItsAccountIsDeleted() {
-        UUID user = UUID.randomUUID();
+        UUID user = customer();
         UUID order = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", order), user,
-                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
-        service.sell(user, "AU", Grams.of("2"), new BigDecimal("25"), "elemental", null);
+        service.chargeOrder(charge(user, order, AU, "40"));
+        service.creditAssets(credit(user, order, AU));
+        sell(user, "2", null);
 
-        service.eraseUser(user);
+        service.eraseAccount(new EraseAccount(user));
 
         // inventory-service still has to put the sold grams back on the shelf.
         assertEquals(1, countOutbox("ElementSoldEvent"));
     }
 
+    /** Both announcements of a deletion can be over by then, so nothing would ever remove what is stored here. */
     @Test
-    void anOrderStillInFlightBringsTheWalletBackAndTheSecondAnnouncementRemovesItAgain() {
+    void theOrdersStillOnTheirWayStoreNothingAboutADeletedAccount() {
+        UUID user = customer();
+        UUID paid = UUID.randomUUID();
+        service.chargeOrder(charge(user, paid, AU, "40"));
+        service.eraseAccount(new EraseAccount(user));
+
+        // The saga cancels the paid order after the deletion, and says so again under a new message id.
+        service.refundOrder(refund(user, paid, AU));
+        service.refundOrder(refund(user, paid, AU));
+        // It reserves the stock of another order only now, and then a charge comes late for the cancelled one.
+        UUID unpaid = UUID.randomUUID();
+        service.chargeOrder(charge(user, unpaid, AU, "40"));
+        service.chargeOrder(charge(user, paid, AU, "40"));
+        // The order was complete just before order-service heard of the deletion.
+        assertFalse(service.creditAssets(credit(user, paid, AU)));
+
+        assertEquals(List.of(), tablesNaming(user));
+        assertEquals("NO_WALLET", refusalOf(unpaid));
+        assertEquals("NO_WALLET", refusalOf(paid));
+        assertEquals(1, countOutbox("PaymentProcessedEvent"), "only the charge from before the deletion");
+    }
+
+    @Test
+    void aRefundForSomebodyWithoutAWalletStillClosesTheOrder() {
         UUID user = UUID.randomUUID();
         UUID order = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", order), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.eraseUser(user);
+        service.refundOrder(refund(user, order, AU));
+        assertEquals(List.of(), tablesNaming(user));
 
-        // The saga cancels the order after the deletion; the refund finds no charge and returns nothing.
-        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", order), user, "AU", Grams.of("2"));
-        assertEquals(0, GRANT.amount().compareTo(balanceOf(user)), "a new wallet with only the welcome grant");
+        service.walletOf(user);
+        service.chargeOrder(charge(user, order, AU, "40"));
 
-        assertTrue(service.eraseUser(user) > 0);
-        assertEquals(0, rowsOf(user));
+        assertEquals("ORDER_CANCELLED", refusalOf(order));
+        assertEquals(GRANT, service.walletOf(user).balance());
+    }
+
+    /** Only a row older than the constraint can hold this. It must not hold up everybody else's orders either. */
+    @Test
+    void aBalanceThatIsBelowZeroAlreadyIsRefusedForGood() {
+        UUID user = customer();
+        jdbc.execute("ALTER TABLE wallets DROP CONSTRAINT wallets_balance_non_negative");
+        jdbc.update("UPDATE wallets SET balance_elx = -3 WHERE user_id = ?", user);
+        runSchemaScript(dataSource);
+
+        assertThrows(PermanentRefusalException.class,
+                () -> service.chargeOrder(charge(user, UUID.randomUUID(), AU, "40")));
+        assertTrue(service.eraseAccount(new EraseAccount(user)) > 0, "and the account can still be deleted");
     }
 
     @Test
     void theLedgerReadsNewestFirstAndPagesWithoutSkippingOrRepeatingALine() {
-        UUID user = UUID.randomUUID();
+        UUID user = customer();
         UUID paid = UUID.randomUUID();
         UUID cancelled = UUID.randomUUID();
         UUID neverCharged = UUID.randomUUID();
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", paid), user,
-                new BigDecimal("40"), "AU", Grams.of("2"));
-        service.creditAssets(new Delivery(UUID.randomUUID(), "AssetsCreditedEvent", paid), user,
-                "AU", Grams.of("2"), Money.of("40"), "elemental", null);
-        service.chargeOrder(new Delivery(UUID.randomUUID(), "PaymentRequestedEvent", cancelled), user,
-                new BigDecimal("15"), "FE", Grams.of("3"));
-        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", cancelled), user, "FE", Grams.of("3"));
+        service.chargeOrder(charge(user, paid, AU, "40"));
+        service.creditAssets(credit(user, paid, AU));
+        service.chargeOrder(charge(user, cancelled, FE, "15"));
+        service.refundOrder(refund(user, cancelled, FE));
         // A refund for an order that was never charged leaves a zero tombstone, which is not a movement.
-        service.refundOrder(new Delivery(UUID.randomUUID(), "PaymentRefundRequestedEvent", neverCharged), user, "AG", Grams.of("1"));
-        service.sell(user, "AU", Grams.of("1"), new BigDecimal("25"), "elemental", null);
+        service.refundOrder(refund(user, neverCharged, FE));
+        sell(user, "1", null);
         // Somebody else's lines must never show up.
-        service.chargeOrder(delivery("PaymentRequestedEvent"), UUID.randomUUID(), new BigDecimal("10"), "FE", Grams.of("1"));
+        service.chargeOrder(charge(customer(), UUID.randomUUID(), FE, "10"));
         // Every line in the same microsecond: only the id can order them now, the hardest case for a cursor.
         jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123456Z' WHERE user_id = ?", user);
 
@@ -310,7 +335,7 @@ class WalletServiceIntegrationTest {
     void theLedgerIsNewestFirstAndKeepsTheStoredMicrosecond() {
         UUID user = UUID.randomUUID();
         service.walletOf(user);
-        service.chargeOrder(delivery("PaymentRequestedEvent"), user, new BigDecimal("10"), "FE", Grams.of("1"));
+        service.chargeOrder(charge(user, UUID.randomUUID(), FE, "10"));
         jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123456Z' WHERE user_id = ? AND kind = 'grant'", user);
         jdbc.update("UPDATE ledger SET created_at = '2026-11-30T10:00:15.123457Z' WHERE user_id = ? AND kind = 'buy'", user);
 
@@ -318,9 +343,9 @@ class WalletServiceIntegrationTest {
         LedgerPage second = service.ledgerOf(user, first.next(), 1);
 
         assertEquals("buy", first.lines().getFirst().kind().column());
-        assertEquals(java.time.Instant.parse("2026-11-30T10:00:15.123457Z"), first.lines().getFirst().createdAt());
+        assertEquals(Instant.parse("2026-11-30T10:00:15.123457Z"), first.lines().getFirst().createdAt());
         assertEquals("FE", first.lines().getFirst().symbol());
-        assertEquals(Grams.of("1"), first.lines().getFirst().grams());
+        assertEquals(Grams.of("2"), first.lines().getFirst().grams());
         assertEquals("grant", second.lines().getFirst().kind().column());
         assertNull(second.lines().getFirst().symbol());
         assertNull(second.lines().getFirst().grams());
@@ -338,24 +363,56 @@ class WalletServiceIntegrationTest {
         assertEquals(0, rowsOf(stranger));
     }
 
-    /** Rows that name the user: wallet, holdings, ledger and outbox events. */
+    /** Somebody who can order: order-service asks for the balance first, and that opens the wallet. */
+    private UUID customer() {
+        UUID user = UUID.randomUUID();
+        service.walletOf(user);
+        return user;
+    }
+
+    /** Every table with a row that names the user anywhere, so that a table added later is not forgotten here. */
+    private static List<String> tablesNaming(UUID user) {
+        return jdbc.queryForList("SELECT tablename FROM pg_tables WHERE schemaname = 'public'", String.class).stream()
+                .filter(table -> count("\"" + table + "\" AS t WHERE t::text LIKE ?", "%" + user + "%") > 0)
+                .toList();
+    }
+
+    /** The reason the saga hears for the order, from the last reply. */
+    private static String refusalOf(UUID order) {
+        return jdbc.queryForObject(
+                "SELECT payload ->> 'reason' FROM outbox WHERE payload ->> 'orderId' = ? ORDER BY created_at DESC LIMIT 1",
+                String.class, order.toString());
+    }
+
+    private SellResult sell(UUID user, String grams, UUID key) {
+        return desk.sell(new SellGrams(user, AU, Grams.of(grams), null, key));
+    }
+
+    private static Market goldAt25() {
+        return new Market() {
+            @Override
+            public Optional<UnitPrice> bidFor(Symbol symbol) {
+                return Optional.of(UnitPrice.of("25"));
+            }
+
+            @Override
+            public Optional<CompoundOffer> compound(Symbol symbol, String slug) {
+                return Optional.empty();
+            }
+        };
+    }
+
+    /** Rows that name the user: wallet, holdings, ledger, delivery marks and outbox events. */
     private static int rowsOf(UUID user) {
         return jdbc.queryForObject(
                 """
                 SELECT (SELECT count(*) FROM wallets WHERE user_id = ?)
                      + (SELECT count(*) FROM holdings WHERE user_id = ?)
                      + (SELECT count(*) FROM ledger WHERE user_id = ?)
+                     + (SELECT count(*) FROM asset_credits WHERE user_id = ?)
                      + (SELECT count(*) FROM outbox WHERE payload ->> 'customerId' = ?)
                 """,
-                Integer.class, user, user, user, user.toString());
-    }
-
-    private static Delivery delivery(String eventType) {
-        return new Delivery(UUID.randomUUID(), eventType, UUID.randomUUID());
-    }
-
-    private static BigDecimal balanceOf(UUID user) {
-        return jdbc.queryForObject("SELECT balance_elx FROM wallets WHERE user_id = ?", BigDecimal.class, user);
+                Integer.class, user, user, user, user, user.toString());
     }
 
     private static int countOutbox(String eventType) {

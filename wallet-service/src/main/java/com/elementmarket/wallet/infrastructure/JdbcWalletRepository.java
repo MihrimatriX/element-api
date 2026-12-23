@@ -7,13 +7,17 @@ import com.elementmarket.wallet.domain.Grams;
 import com.elementmarket.wallet.domain.Holding;
 import com.elementmarket.wallet.domain.LedgerEntry;
 import com.elementmarket.wallet.domain.Money;
-import com.elementmarket.wallet.domain.OrderPayments;
+import com.elementmarket.wallet.domain.OrderPayment;
+import com.elementmarket.wallet.domain.PermanentRefusalException;
+import com.elementmarket.wallet.domain.Symbol;
 import com.elementmarket.wallet.domain.Wallet;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +28,7 @@ import java.util.UUID;
 public class JdbcWalletRepository implements WalletRepository {
 
     private static final RowMapper<Holding> HOLDING = (row, i) -> new Holding(
-            row.getString("symbol"),
+            Symbol.of(row.getString("symbol")),
             row.getString("compound_slug"),
             row.getString("product_label"),
             Grams.of(row.getBigDecimal("grams")),
@@ -57,42 +61,93 @@ public class JdbcWalletRepository implements WalletRepository {
     }
 
     @Override
-    public void createIfMissing(UUID userId, Money welcomeGrant) {
-        int inserted = jdbc.update(
-                "INSERT INTO wallets (user_id, balance_elx) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING",
-                userId, welcomeGrant.amount());
-        if (inserted == 1) {
+    public Wallet lockOrOpen(UUID userId, Money welcomeGrant) {
+        if (lockOrInsert(userId, welcomeGrant)) {
             record(LedgerEntry.grant(userId, welcomeGrant));
         }
+        return load(userId);
     }
 
     @Override
-    public Wallet lock(UUID userId) {
-        Money balance = Money.of(jdbc.queryForObject(
-                "SELECT balance_elx FROM wallets WHERE user_id = ? FOR UPDATE", BigDecimal.class, userId));
-        return new Wallet(userId, balance);
+    public Optional<Wallet> lock(UUID userId) {
+        if (lockOrInsert(userId, Money.ZERO)) {
+            // The row was only needed to take the key. Gone again, it still holds back everybody who wants to
+            // insert the same key until this transaction ends, and nobody ever sees it.
+            jdbc.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            return Optional.empty();
+        }
+        return Optional.of(load(userId));
+    }
+
+    /** A statement of its own after the lock, so it reads what the previous holder of the lock committed. */
+    private Wallet load(UUID userId) {
+        BigDecimal balance = jdbc.queryForObject(
+                "SELECT balance_elx FROM wallets WHERE user_id = ?", BigDecimal.class, userId);
+        if (balance.signum() < 0) {
+            // Only a row older than the wallets_balance_non_negative constraint can hold this.
+            throw new PermanentRefusalException("the stored balance is below zero");
+        }
+        return new Wallet(userId, Money.of(balance));
+    }
+
+    /**
+     * Takes the wallet's lock until the transaction ends, whether the row exists or not; true when it was inserted.
+     * DO UPDATE locks the existing row even when its WHERE is false, and starts over with the insert when that row
+     * was deleted while waiting. A SELECT FOR UPDATE next to an insert leaves gaps: an erasure can remove the
+     * wallet between the two, and it locks nothing at all while somebody else is still opening the wallet.
+     */
+    private boolean lockOrInsert(UUID userId, Money balance) {
+        return jdbc.update(
+                """
+                INSERT INTO wallets (user_id, balance_elx) VALUES (?, ?)
+                ON CONFLICT (user_id) DO UPDATE SET balance_elx = wallets.balance_elx WHERE FALSE
+                """,
+                userId, balance.amount()) == 1;
     }
 
     @Override
-    public OrderPayments paymentsFor(UUID orderId, UUID userId) {
-        List<BigDecimal> charged = jdbc.queryForList(
-                "SELECT elx FROM ledger WHERE order_id = ? AND user_id = ? AND kind = 'buy'",
-                BigDecimal.class, orderId, userId);
-        Boolean refunded = jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM ledger WHERE order_id = ? AND kind = 'refund')",
-                Boolean.class, orderId);
-        return new OrderPayments(
-                charged.isEmpty() ? null : Money.of(charged.getFirst()), Boolean.TRUE.equals(refunded));
+    public OrderPayment paymentOf(UUID orderId, UUID userId) {
+        return jdbc.queryForObject(
+                """
+                SELECT (SELECT elx FROM ledger WHERE order_id = ? AND user_id = ? AND kind = 'buy') AS charged,
+                       EXISTS (SELECT 1 FROM ledger WHERE order_id = ? AND kind = 'refund')
+                         OR EXISTS (SELECT 1 FROM closed_orders WHERE order_id = ?) AS refunded,
+                       EXISTS (SELECT 1 FROM asset_credits WHERE order_id = ?) AS delivered
+                """,
+                (row, i) -> toPayment(row), orderId, userId, orderId, orderId, orderId);
     }
 
     @Override
-    public Optional<Holding> lockHolding(UUID userId, String symbol, String compoundSlug) {
+    public void closeWithoutWallet(UUID orderId) {
+        jdbc.update("INSERT INTO closed_orders (order_id) VALUES (?) ON CONFLICT DO NOTHING", orderId);
+    }
+
+    private static OrderPayment toPayment(ResultSet row) throws SQLException {
+        BigDecimal charged = row.getBigDecimal("charged");
+        if (row.getBoolean("refunded")) {
+            return new OrderPayment.Refunded();
+        }
+        if (charged == null) {
+            return new OrderPayment.NotCharged();
+        }
+        return row.getBoolean("delivered")
+                ? new OrderPayment.Delivered(Money.of(charged))
+                : new OrderPayment.Paid(Money.of(charged));
+    }
+
+    @Override
+    public void markAssetsCredited(UUID orderId, UUID userId) {
+        jdbc.update("INSERT INTO asset_credits (order_id, user_id) VALUES (?, ?)", orderId, userId);
+    }
+
+    @Override
+    public Optional<Holding> lockHolding(UUID userId, Symbol symbol, String compoundSlug) {
         return jdbc.query(
                 """
                 SELECT symbol, compound_slug, product_label, grams, avg_cost_elx FROM holdings
                 WHERE user_id = ? AND symbol = ? AND compound_slug = ? FOR UPDATE
                 """,
-                HOLDING, userId, symbol, compoundSlug).stream().findFirst();
+                HOLDING, userId, symbol.value(), compoundSlug).stream().findFirst();
     }
 
     @Override
@@ -107,7 +162,7 @@ public class JdbcWalletRepository implements WalletRepository {
         if (holding.isEmpty()) {
             jdbc.update(
                     "DELETE FROM holdings WHERE user_id = ? AND symbol = ? AND compound_slug = ?",
-                    userId, holding.symbol(), holding.compoundSlug());
+                    userId, holding.symbol().value(), holding.compoundSlug());
             return;
         }
         jdbc.update(
@@ -119,15 +174,20 @@ public class JdbcWalletRepository implements WalletRepository {
                   avg_cost_elx = EXCLUDED.avg_cost_elx,
                   product_label = EXCLUDED.product_label
                 """,
-                userId, holding.symbol(), holding.grams().value(), holding.averageCost().amount(),
+                userId, holding.symbol().value(), holding.grams().value(), holding.averageCost().amount(),
                 holding.compoundSlug(), holding.productLabel());
     }
 
     @Override
-    public Optional<Money> saleProceeds(UUID ledgerId) {
-        return jdbc.query("SELECT elx FROM ledger WHERE id = ? AND kind = 'sell'",
-                        (row, index) -> Money.of(row.getBigDecimal("elx")), ledgerId)
-                .stream().findFirst();
+    public Optional<StoredSale> saleUnder(UUID ledgerId) {
+        return jdbc.query(
+                "SELECT symbol, compound_slug, grams, elx FROM ledger WHERE id = ? AND kind = 'sell'",
+                (row, i) -> new StoredSale(
+                        Symbol.of(row.getString("symbol")),
+                        row.getString("compound_slug"),
+                        Grams.of(row.getBigDecimal("grams")),
+                        Money.of(row.getBigDecimal("elx"))),
+                ledgerId).stream().findFirst();
     }
 
     @Override
@@ -146,34 +206,36 @@ public class JdbcWalletRepository implements WalletRepository {
                 entry.userId(),
                 entry.kind().column(),
                 entry.amount().amount(),
-                entry.symbol(),
+                entry.symbol() == null ? null : entry.symbol().value(),
                 entry.grams() == null ? null : entry.grams().value(),
                 entry.orderId(),
                 entry.compoundSlug());
     }
 
     @Override
-    public WalletView view(UUID userId) {
-        return jdbc.queryForObject(
+    public Optional<WalletView> view(UUID userId) {
+        return jdbc.query(
                 "SELECT balance_elx, updated_at FROM wallets WHERE user_id = ?",
                 (row, i) -> new WalletView(
                         Money.of(row.getBigDecimal("balance_elx")),
                         row.getObject("updated_at", Timestamp.class).toInstant()),
-                userId);
+                userId).stream().findFirst();
     }
 
     @Override
     public int erase(UUID userId) {
-        // Same lock the use cases take first, so a charge or sale in flight ends before the rows go.
-        jdbc.queryForList("SELECT 1 FROM wallets WHERE user_id = ? FOR UPDATE", userId);
+        // Same lock the use cases take first, so a charge or sale in flight ends before the rows go. A row that
+        // is only inserted to hold that lock goes again below, and is not one that was stored.
+        boolean onlyForTheLock = lockOrInsert(userId, Money.ZERO);
         int rows = jdbc.update("DELETE FROM holdings WHERE user_id = ?", userId);
         rows += jdbc.update("DELETE FROM ledger WHERE user_id = ?", userId);
+        rows += jdbc.update("DELETE FROM asset_credits WHERE user_id = ?", userId);
         // An unpublished event still has to reach inventory; the retention rule in schema.sql removes it later.
         rows += jdbc.update(
                 "DELETE FROM outbox WHERE published_at IS NOT NULL AND payload ->> 'customerId' = ?",
                 userId.toString());
         rows += jdbc.update("DELETE FROM wallets WHERE user_id = ?", userId);
-        return rows;
+        return onlyForTheLock ? rows - 1 : rows;
     }
 
     @Override

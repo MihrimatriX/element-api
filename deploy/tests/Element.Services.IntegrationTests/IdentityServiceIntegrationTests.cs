@@ -123,8 +123,7 @@ public class IdentityServiceIntegrationTests : IClassFixture<IntegrationTestCont
         var internalList = $"/api/v1/internal/webhooks?event=order.updated&customerId={dto.UserId}";
         var wrongKey = new HttpRequestMessage(HttpMethod.Get, internalList);
         wrongKey.Headers.TryAddWithoutValidation("INTERNAL_API_KEY", "test-internal-kez");
-        // A bare Unauthorized() has no hand-written body; [ApiController] still answers it as a problem.
-        await ProblemAssert.IsProblemAsync(await client.SendAsync(wrongKey), HttpStatusCode.Unauthorized);
+        await ProblemAssert.IsProblemAsync(await client.SendAsync(wrongKey), HttpStatusCode.Forbidden);
         var delivered = await InternalListAsync(client, internalList);
         Assert.Equal(10, delivered.Count);
     }

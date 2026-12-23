@@ -5,7 +5,7 @@ Bütün platformu kendi makinende Docker ile açmak için gereken her şey bu sa
 ## Gerekenler
 
 - Docker Desktop (Compose v2 ile). Başka bir şey kurman gerekmez; .NET, Java ve Node imajların içinde derlenir.
-- Boş portlar: 5000 (gateway), 6241 (web), 5432 (Postgres), 6380 (Redis), 5672 ve 15672 (RabbitMQ), 5001 ile 5008 arası (servisler, yalnız 127.0.0.1).
+- Boş portlar: 5000 (gateway), 6241 (web), 5432 (Postgres), 6380 (Redis), 5672 ve 15672 (RabbitMQ), 5001 ile 5009 arası (servisler, yalnız 127.0.0.1).
 - Yalnız arayüz üzerinde Vite ile çalışacaksan Node 22+.
 
 ## 1. Env dosyası
@@ -43,9 +43,9 @@ http://localhost:6241 adresini **localhost** ile aç. Kayıt ol; yeni hesap 10.0
 | Adres | Ne |
 |---|---|
 | http://localhost:6241 | Web arayüzü |
-| http://localhost:5000 | API gateway (`/api/v1`) |
-| http://localhost:5000/swagger | Catalog OpenAPI |
-| http://localhost:5000/info | Servis keşfi |
+| http://localhost:5000 | API gateway (`/api/v1` ve bilim API'si `/api/v2`) |
+| http://localhost:5000/swagger | Katalog servisinin OpenAPI sayfası |
+| http://localhost:5000/info | Gateway'in adı, sürümü ve örnek bağlantılar |
 | http://localhost:15672 | RabbitMQ yönetimi (`RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS`) |
 
 ## Ön yüz geliştirme (Vite)

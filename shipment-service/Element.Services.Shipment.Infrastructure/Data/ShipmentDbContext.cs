@@ -17,8 +17,8 @@ public class ShipmentDbContext : DbContext
     public DbSet<ShipmentRecord> Shipments => Set<ShipmentRecord>();
 
     /// <summary>
-    /// Maps <see cref="ShipmentRecord"/> to the "Shipments" table with <c>Id</c> as primary key,
-    /// a unique index on <c>OrderId</c> and a lookup index on <c>TrackingNumber</c>.
+    /// Maps <see cref="ShipmentRecord"/> to the "Shipments" table. The CHECK constraints are not in the model:
+    /// they are NOT VALID, which EF cannot express, and live in the migrations.
     /// </summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,7 +28,8 @@ public class ShipmentDbContext : DbContext
         shipment.HasKey(s => s.Id);
         // One shipment per order: the database, not a read-then-insert, decides concurrent duplicates.
         shipment.HasIndex(s => s.OrderId).IsUnique();
-        shipment.HasIndex(s => s.TrackingNumber);
+        // One shipment per tracking number: a number that was drawn twice fails here and the retry draws another.
+        shipment.HasIndex(s => s.TrackingNumber).IsUnique();
         shipment.ToTable("Shipments");
 
         // MassTransit transactional outbox/inbox (tables InboxState, OutboxMessage, OutboxState).

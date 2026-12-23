@@ -1,10 +1,15 @@
 using System.Data;
+using Element.Services.Shipment.API;
+using Element.Services.Shipment.Core.Application;
+using Element.Services.Shipment.Core.Domain;
 using Element.Services.Shipment.Infrastructure.Consumers;
 using Element.Services.Shipment.Infrastructure.Data;
 using Element.Shared.Extensions;
+using Element.Shared.Messaging;
 using Element.Shared.Middleware;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // Shipment service host: consumes ShipmentRequestedEvent from the order saga and serves the shipment REST API.
 
@@ -23,6 +28,13 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? DevelopmentConnectionString;
 builder.Services.AddDbContext<ShipmentDbContext>(options => options.UseNpgsql(connectionString));
 
+// The carrier refuses orders from this many grams on; 0 (the default) means it takes every order.
+builder.Services.AddSingleton(new CarrierLimit(builder.Configuration.GetValue("Shipment:FailQuantityGte", 0m)));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IShipmentRepository, EfShipmentRepository>();
+builder.Services.AddScoped<IShipmentQueries, EfShipmentQueries>();
+builder.Services.AddScoped<ShipmentService>();
+
 builder.Services.AddMassTransit(bus =>
 {
     bus.AddConsumer<ShipmentRequestedConsumer>();
@@ -39,10 +51,15 @@ builder.Services.AddMassTransit(bus =>
     bus.UsingRabbitMq((context, rabbit) =>
     {
         rabbit.ConfigureRabbitMqHost(builder.Configuration);
-        rabbit.UseMessageRetry(retry => retry.Interval(MessageRetryCount, messageRetryInterval));
-
-        rabbit.ReceiveEndpoint("shipment-requested-queue", endpoint =>
+        rabbit.UseMessageRetry(retry =>
         {
+            retry.Interval(MessageRetryCount, messageRetryInterval);
+            retry.Ignore<ArgumentException>(); // a request that is no paid order now is none in five seconds either
+        });
+
+        rabbit.ReceiveEndpoint(ShipmentRequestedConsumer.QueueName, endpoint =>
+        {
+            endpoint.KeepMessagesDuringDatabaseOutage();
             // Inbox: a redelivered message id is skipped; shipment row + inbox + reply commit in one transaction.
             endpoint.UseEntityFrameworkOutbox<ShipmentDbContext>(context);
             endpoint.ConfigureConsumer<ShipmentRequestedConsumer>(context);
@@ -51,11 +68,14 @@ builder.Services.AddMassTransit(bus =>
         // Account deletions from identity-service: the shipments of that customer go. No inbox here:
         // the consumer publishes nothing, and deleting what is already gone does nothing.
         rabbit.ReceiveEndpoint(UserDeletedConsumer.QueueName, endpoint =>
-            endpoint.ConfigureConsumer<UserDeletedConsumer>(context));
+        {
+            endpoint.KeepMessagesDuringDatabaseOutage();
+            endpoint.ConfigureConsumer<UserDeletedConsumer>(context);
+        });
     });
 });
 
-builder.Services.AddControllers();
+builder.Services.AddShipmentHttpApi();
 
 // RabbitMQ: AddMassTransit registers "masstransit-bus" (Unhealthy/503 until the receive endpoints
 // are connected, Healthy again after reconnect) — no extra AMQP connection per probe.

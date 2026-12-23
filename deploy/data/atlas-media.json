@@ -252,7 +252,7 @@
       "url": "/media/atlas/k.jpg",
       "caption": "Potasyum · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Potassium-2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -748,7 +748,7 @@
       "url": "/media/atlas/sb.jpg",
       "caption": "Antimon · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Antimony-4.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -764,7 +764,7 @@
       "url": "/media/atlas/te.jpg",
       "caption": "Tellür · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Tellurium2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -884,7 +884,7 @@
       "url": "/media/atlas/nd.jpg",
       "caption": "Neodim · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Neodymium2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -908,7 +908,7 @@
       "url": "/media/atlas/sm.jpg",
       "caption": "Samaryum · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Samarium-2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -940,7 +940,7 @@
       "url": "/media/atlas/gd.jpg",
       "caption": "Gadolinyum · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Gadolinium-4.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -956,7 +956,7 @@
       "url": "/media/atlas/tb.jpg",
       "caption": "Terbiyum · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Terbium-2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -988,7 +988,7 @@
       "url": "/media/atlas/ho.jpg",
       "caption": "Holmiyum · madde fotoğrafı",
       "source_url": "https://commons.wikimedia.org/wiki/File:Holmium2.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "CC BY 3.0",
       "license_url": "https://creativecommons.org/licenses/by/3.0",
       "retrieved_at": "2026-09-06"
@@ -1324,7 +1324,7 @@
       "url": "/media/atlas/u.jpg",
       "caption": "Uranyum · Ames süreci metal bisküvisi",
       "source_url": "https://commons.wikimedia.org/wiki/File:Ames_Process_uranium_biscuit.jpg",
-      "creator": "Unknown authorUnknown author",
+      "creator": null,
       "license": "Public domain",
       "license_url": null,
       "retrieved_at": "2026-09-20"
@@ -1596,11 +1596,11 @@
     "structure": {
       "url": "/media/atlas/b2o3-structure.png",
       "caption": "Bor trioksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/518682",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/11073337",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-06"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": {
       "url": "https://en.wikipedia.org/wiki/Boron%20trioxide",
@@ -2316,11 +2316,11 @@
     "structure": {
       "url": "/media/atlas/bi2o3-structure.png",
       "caption": "Bizmut oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/160977",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14776",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-06"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": {
       "url": "https://tr.wikipedia.org/wiki/Bizmut(III)%20oksit",
@@ -2598,11 +2598,11 @@
     "structure": {
       "url": "/media/atlas/na2o-structure.png",
       "caption": "Sodyum oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/73963",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/73971",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -2819,11 +2819,11 @@
     "structure": {
       "url": "/media/atlas/caoh2-structure.png",
       "caption": "Kalsiyum hidroksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14777",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/6093208",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -2858,11 +2858,11 @@
     "structure": {
       "url": "/media/atlas/mgoh2-structure.png",
       "caption": "Magnezyum hidroksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14791",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/73981",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -2949,11 +2949,11 @@
     "structure": {
       "url": "/media/atlas/feo-structure.png",
       "caption": "Demir(II) oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14945",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/449809",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3001,11 +3001,11 @@
     "structure": {
       "url": "/media/atlas/cuo-structure.png",
       "caption": "Bakır(II) oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14829",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/164827",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3040,11 +3040,11 @@
     "structure": {
       "url": "/media/atlas/zns-structure.png",
       "caption": "Çinko sülfür · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14821",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/9833931",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3118,11 +3118,11 @@
     "structure": {
       "url": "/media/atlas/caf2-structure.png",
       "caption": "Kalsiyum florür · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/24511",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/84512",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3196,11 +3196,11 @@
     "structure": {
       "url": "/media/atlas/ccl4-structure.png",
       "caption": "Karbon tetraklorür · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/7603",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/5943",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3755,11 +3755,11 @@
     "structure": {
       "url": "/media/atlas/cro3-structure.png",
       "caption": "Krom trioksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14952",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14915",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3768,11 +3768,11 @@
     "structure": {
       "url": "/media/atlas/nio-structure.png",
       "caption": "Nikel(II) oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/14805",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/179931",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -3781,11 +3781,11 @@
     "structure": {
       "url": "/media/atlas/sro-structure.png",
       "caption": "Stronsiyum oksit · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/62527",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/73975",
       "creator": "PubChem / NCBI",
       "license": "PubChem generated structure depiction",
       "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
+      "retrieved_at": "2026-12-23"
     },
     "wikipedia": null
   },
@@ -4064,15 +4064,7 @@
   },
   "b2h6": {
     "photo": null,
-    "structure": {
-      "url": "/media/atlas/b2h6-structure.png",
-      "caption": "Diboran · PubChem 2D yapı gösterimi",
-      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/12544637",
-      "creator": "PubChem / NCBI",
-      "license": "PubChem generated structure depiction",
-      "license_url": "https://pubchem.ncbi.nlm.nih.gov/docs/usage-guidelines",
-      "retrieved_at": "2026-09-20"
-    },
+    "structure": null,
     "wikipedia": null
   },
   "baoh2": {

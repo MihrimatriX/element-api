@@ -30,7 +30,7 @@ const MODES: Record<
   },
   reset: {
     title: "Yeni şifreni belirle",
-    lead: "Yeni şifre tüm cihazlardaki oturumları kapatır. Keşif defterin olduğu yerde kalır.",
+    lead: "Yeni şifre tüm cihazlardaki oturumları ve API anahtarlarını kapatır, webhook'larını siler. Keşif defterin olduğu yerde kalır.",
     submit: "Şifreyi yenile",
     done: "Şifren yenilendi",
     path: "/auth/password/reset",

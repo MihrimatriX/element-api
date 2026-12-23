@@ -21,15 +21,7 @@ public static class SagaEventPublisher
     /// </summary>
     public static async Task PublishAsync(IntegrationTestContainers containers, string typeName, object message)
     {
-        var factory = new ConnectionFactory
-        {
-            HostName = containers.RabbitHost,
-            Port = containers.RabbitPort,
-            UserName = "guest",
-            Password = "guest"
-        };
-
-        await using var connection = await factory.CreateConnectionAsync();
+        await using var connection = await ConnectAsync(containers);
         await using var channel = await connection.CreateChannelAsync();
 
         var exchange = EventNamespace + typeName;
@@ -61,6 +53,24 @@ public static class SagaEventPublisher
 
         await channel.BasicPublishAsync(exchange, string.Empty, false, properties, body);
     }
+
+    /// <summary>Takes the next message off <paramref name="queue"/>, or null when it is empty.</summary>
+    public static async Task<string?> TakeFromQueueAsync(IntegrationTestContainers containers, string queue)
+    {
+        await using var connection = await ConnectAsync(containers);
+        await using var channel = await connection.CreateChannelAsync();
+        var delivery = await channel.BasicGetAsync(queue, autoAck: true);
+        return delivery is null ? null : Encoding.UTF8.GetString(delivery.Body.Span);
+    }
+
+    private static Task<IConnection> ConnectAsync(IntegrationTestContainers containers) =>
+        new ConnectionFactory
+        {
+            HostName = containers.RabbitHost,
+            Port = containers.RabbitPort,
+            UserName = "guest",
+            Password = "guest"
+        }.CreateConnectionAsync();
 
     /// <summary>Simulates inventory-service confirming that stock is reserved for an order.</summary>
     public static Task PublishStockReservedAsync(IntegrationTestContainers containers, Guid orderId) =>

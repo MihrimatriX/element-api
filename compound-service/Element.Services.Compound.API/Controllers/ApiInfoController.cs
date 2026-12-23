@@ -1,3 +1,4 @@
+using Element.Shared.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Element.Services.Compound.API.Controllers;

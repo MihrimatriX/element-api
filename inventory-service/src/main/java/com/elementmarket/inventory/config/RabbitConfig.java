@@ -1,5 +1,7 @@
 package com.elementmarket.inventory.config;
 
+import com.elementmarket.inventory.domain.PermanentRefusalException;
+import com.elementmarket.inventory.messaging.MalformedMessageException;
 import com.elementmarket.inventory.messaging.MassTransitMessage;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -11,16 +13,15 @@ import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.rabbit.retry.ImmediateRequeueMessageRecoverer;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
 import org.springframework.amqp.rabbit.retry.RepublishMessageRecoverer;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
-import org.springframework.transaction.CannotCreateTransactionException;
 
-import java.sql.SQLTransientException;
+import java.util.List;
 
 /**
- * Declares the inventory queue and binds it to the MassTransit exchanges it consumes.
+ * Declares the inventory queue, binds it to the MassTransit exchanges it consumes, and decides what happens to a
+ * delivery that fails.
  * Exchange names follow MassTransit's "Element.Shared.Events:TypeName" convention so .NET and Node publishers reach us.
  */
 @Configuration
@@ -44,6 +45,16 @@ public class RabbitConfig {
     }
 
     /**
+     * An event that cannot be read, or that the stock refuses for good, gets the same answer every time: park it
+     * at once. There is one consumer, so its retries would hold up the orders of everybody else for 15 s each.
+     */
+    @Bean
+    public RabbitListenerRetrySettingsCustomizer hopelessMessagesAreNotRetried() {
+        return retry -> retry.setExceptionExcludes(
+                List.of(MalformedMessageException.class, PermanentRefusalException.class));
+    }
+
+    /**
      * Retries exhausted (spring.rabbitmq.listener.simple.retry). A message that keeps failing on its own is parked,
      * same *_failed convention as wallet/order. When the database was the problem it goes back on the queue instead:
      * every handler is idempotent, and a parked release or fulfilment leaves stock reserved or uncounted for good.
@@ -52,20 +63,7 @@ public class RabbitConfig {
     public MessageRecoverer inventoryFailedRecoverer(RabbitTemplate rabbitTemplate) {
         MessageRecoverer park = new RepublishMessageRecoverer(rabbitTemplate, "", INVENTORY_FAILED_QUEUE);
         MessageRecoverer requeue = new ImmediateRequeueMessageRecoverer();
-        return (message, cause) -> (isDatabaseUnavailable(cause) ? requeue : park).recover(message, cause);
-    }
-
-    /** True when any cause in the chain says the database was unreachable or only temporarily unable to answer. */
-    static boolean isDatabaseUnavailable(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof DataAccessResourceFailureException
-                    || cause instanceof TransientDataAccessException
-                    || cause instanceof CannotCreateTransactionException
-                    || cause instanceof SQLTransientException) {
-                return true;
-            }
-        }
-        return false;
+        return (message, cause) -> (DatabaseOutage.caused(cause) ? requeue : park).recover(message, cause);
     }
 
     @Bean

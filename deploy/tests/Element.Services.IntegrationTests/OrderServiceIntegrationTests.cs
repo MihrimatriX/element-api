@@ -8,8 +8,9 @@ using Npgsql;
 namespace Element.Services.IntegrationTests;
 
 /// <summary>
-/// The real Node order-service process on Testcontainers: order ownership, auth guard, health, cancellation
-/// and account deletion.
+/// The real Node order-service process on Testcontainers: order ownership, auth guard, health, cancellation,
+/// account deletion, a message nobody can use and lost connections. Rules, races and the HTTP contract in full are covered by the
+/// service's own tests (order-service, npm test); here the point is the built process and the real broker.
 /// Wallet behaviour lives in wallet-service and is covered by <see cref="WalletServiceIntegrationTests"/>.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -87,11 +88,99 @@ public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContain
 
         var client = host.CreateClient();
         var response = await client.GetAsync("/health");
-        var body = await response.Content.ReadAsStringAsync();
 
-        Assert.True(
-            response.IsSuccessStatusCode || body.Contains("Healthy", StringComparison.OrdinalIgnoreCase),
-            $"Unexpected health response: {(int)response.StatusCode} {body}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var health = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Healthy", health.GetProperty("status").GetString());
+        var checks = health.GetProperty("checks").EnumerateArray().ToDictionary(
+            check => check.GetProperty("name").GetString()!,
+            check => check.GetProperty("ok").GetBoolean());
+        Assert.Equal(new Dictionary<string, bool> { ["PostgreSQL"] = true, ["RabbitMQ"] = true }, checks);
+    }
+
+    [Fact]
+    public async Task PostOrder_WhileTheCatalogueIsAway_Returns503WithRetryAfter_AndStoresNothing()
+    {
+        await using var host = new OrderNodeTestHost();
+        await host.StartAsync(_containers, UnreachableCatalogUrl);
+        var customer = Guid.NewGuid();
+        using var client = ClientOf(host, customer);
+
+        var response = await client.PostAsJsonAsync("/api/v1/orders", new { elementSymbol = "Au", quantity = 1 });
+
+        await ProblemAssert.IsProblemWithLegacyMemberAsync(response, HttpStatusCode.ServiceUnavailable, "error");
+        Assert.Equal(TimeSpan.FromSeconds(5), response.Headers.RetryAfter?.Delta);
+        Assert.Empty(await OrdersOfAsync(host, customer));
+    }
+
+    [Fact]
+    public async Task LostConnections_AreOpenedAgain_InTheSameProcess()
+    {
+        await using var host = new OrderNodeTestHost();
+        await host.StartAsync(_containers, UnreachableCatalogUrl);
+        var customer = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        await InsertOrderAsync(orderId, customer, "Submitted", inFlight: true);
+        using var client = host.CreateClient();
+
+        await CutConnectionsAsync();
+
+        // The service pauses before it connects to RabbitMQ again, so the loss can be seen from outside.
+        await BrokerSpy.UntilAsync(
+            async () => (await client.GetAsync("/health/ready")).StatusCode == HttpStatusCode.ServiceUnavailable,
+            TimeSpan.FromSeconds(10), "the lost connection in the health report");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        await BrokerSpy.UntilAsync(
+            async () => (await client.GetAsync("/health/ready")).StatusCode == HttpStatusCode.OK,
+            TimeSpan.FromSeconds(30), "the connections back");
+
+        // Consumes on the new channel, writes on a new database connection.
+        await SagaEventPublisher.PublishStockReservedAsync(_containers, orderId);
+        await BrokerSpy.UntilAsync(
+            async () => (await OrdersOfAsync(host, customer)).Single().Status == "StockReserved",
+            TimeSpan.FromSeconds(30), "a saga message handled after the loss");
+        Assert.True(host.IsRunning);
+    }
+
+    /// <summary>
+    /// A broker that falls silent sends no goodbye; only missed heartbeats tell, and it takes two of them. With
+    /// RabbitMQ's own 60 s that is longer than the 120 s an order may wait for an answer.
+    /// </summary>
+    [Fact]
+    public async Task SilentBroker_IsNoticedLongBeforeAWaitingOrderTimesOut()
+    {
+        await using var host = new OrderNodeTestHost();
+        await host.StartAsync(_containers, UnreachableCatalogUrl);
+
+        var connections = await _containers.RabbitMq.ExecAsync(
+            ["rabbitmqctl", "-q", "list_connections", "timeout", "client_properties"]);
+
+        var ofTheService = Assert.Single(connections.Stdout.Split('\n'), line => line.Contains("amqplib"));
+        Assert.Equal("10", ofTheService.Split('\t')[0]);
+    }
+
+    [Fact]
+    public async Task UnusableMessage_IsParkedForAPerson_AndTheNextOneIsStillHandled()
+    {
+        await using var host = new OrderNodeTestHost();
+        await host.StartAsync(_containers, UnreachableCatalogUrl);
+        var customer = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        await InsertOrderAsync(orderId, customer, "Submitted", inFlight: true);
+
+        await SagaEventPublisher.PublishAsync(_containers, nameof(StockReservedEvent), new { note = "no order id" });
+        await SagaEventPublisher.PublishStockReservedAsync(_containers, orderId);
+
+        await BrokerSpy.UntilAsync(
+            async () => (await OrdersOfAsync(host, customer)).Single().Status == "StockReserved",
+            TimeSpan.FromSeconds(30), "the usable message handled");
+        string? parked = null;
+        await BrokerSpy.UntilAsync(async () =>
+        {
+            parked = await SagaEventPublisher.TakeFromQueueAsync(_containers, "order-service-saga_failed");
+            return parked is not null;
+        }, TimeSpan.FromSeconds(30), "the unusable message in the failed queue");
+        Assert.Contains("no order id", parked);
     }
 
     [Fact]
@@ -156,7 +245,7 @@ public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContain
     }
 
     [Fact]
-    public async Task DeletedAccount_LosesItsFinishedOrders_AndAnOrderInFlightIsStoppedFirst()
+    public async Task DeletedAccount_HasItsOrderInFlightStopped_AndLosesEveryOrderTenMinutesLater()
     {
         await using var host = new OrderNodeTestHost();
         await host.StartAsync(_containers, UnreachableCatalogUrl);
@@ -170,22 +259,27 @@ public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContain
         await InsertOrderAsync(Guid.NewGuid(), other, "Completed");
         await InsertOrderAsync(othersInFlight, other, "Shipping", inFlight: true);
 
-        // identity-service announces the deletion on the bus; the test plays its part.
-        await SagaEventPublisher.PublishAsync(_containers, nameof(UserDeletedEvent), new UserDeletedEvent(deleted, DateTime.UtcNow));
-
-        var left = Array.Empty<OrderApiResponse>();
-        await BrokerSpy.UntilAsync(async () =>
+        // identity-service announces a deletion twice; the test plays its part. After an outage of order-service
+        // both announcements come back to back, so the second one cannot be what the erasure waits for.
+        for (var announcement = 1; announcement <= 2; announcement++)
         {
-            left = await OrdersOfAsync(host, deleted);
-            return left.Length == 1;
-        }, TimeSpan.FromSeconds(30), "the finished orders of the deleted account removed");
-        // The order in flight is stopped, not deleted: a customer cannot cancel in Shipping, a deleted account's
-        // order is stopped there too, because nobody is left to receive the grams. Its row stays for the saga
-        // replies that are still on their way; identity-service's second announcement removes it.
-        Assert.Equal(inFlight, left[0].Id);
-        Assert.Equal("Failed", left[0].Status);
+            await SagaEventPublisher.PublishAsync(_containers, nameof(UserDeletedEvent), new UserDeletedEvent(deleted, DateTime.UtcNow));
+        }
+
+        // A customer cannot cancel in Shipping. A deleted account's order is stopped there too, because nobody is
+        // left to receive the grams. Every order stays for the saga replies that may still be on their way.
+        await BrokerSpy.UntilAsync(
+            async () => (await OrdersOfAsync(host, deleted)).Single(order => order.Id == inFlight).Status == "Failed",
+            TimeSpan.FromSeconds(30), "the order in flight of the deleted account stopped");
+        Assert.Equal(3, (await OrdersOfAsync(host, deleted)).Length);
         Assert.Equal(1, await CountOutboxAsync(inFlight, nameof(OrderStockReleaseEvent)));
         Assert.Equal(1, await CountOutboxAsync(inFlight, nameof(PaymentRefundRequestedEvent)));
+
+        await PassElevenMinutesAsync(deleted);
+        await BrokerSpy.UntilAsync(
+            async () => (await OrdersOfAsync(host, deleted)).Length == 0,
+            TimeSpan.FromSeconds(30), "every order of the deleted account erased");
+        Assert.Equal(0, await CountOutboxAsync(inFlight, nameof(OrderStockReleaseEvent)));
 
         var othersOrders = await OrdersOfAsync(host, other);
         Assert.Equal(2, othersOrders.Length);
@@ -206,6 +300,21 @@ public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContain
     {
         using var client = ClientOf(host, customerId);
         return await client.GetFromJsonAsync<OrderApiResponse[]>("/api/v1/orders", JsonOptions) ?? [];
+    }
+
+    /// <summary>
+    /// Ends every connection to order-service's database and to RabbitMQ from the server's side. The containers
+    /// themselves keep running, because a restarted one would get another port on this machine.
+    /// </summary>
+    private async Task CutConnectionsAsync()
+    {
+        await using var connection = await OpenOrderDbAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
+        await command.ExecuteNonQueryAsync();
+        var closed = await _containers.RabbitMq.ExecAsync(["rabbitmqctl", "close_all_connections", "cut by a test"]);
+        Assert.Equal(0, closed.ExitCode);
     }
 
     /// <summary>How many of the captured envelopes carry a message about <paramref name="orderId"/>.</summary>
@@ -237,6 +346,18 @@ public class OrderServiceIntegrationTests : IClassFixture<IntegrationTestContain
         command.Parameters.AddWithValue("id", orderId);
         command.Parameters.AddWithValue("cid", customerId);
         command.Parameters.AddWithValue("status", status);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Moves everything order-service remembers about the end of the account's orders 11 minutes back.</summary>
+    private async Task PassElevenMinutesAsync(Guid customerId)
+    {
+        await using var connection = await OpenOrderDbAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            @"UPDATE saga_state SET updated_at = updated_at - INTERVAL '11 minutes' WHERE customer_id = @cid;
+              UPDATE deleted_customers SET announced_at = announced_at - INTERVAL '11 minutes' WHERE customer_id = @cid";
+        command.Parameters.AddWithValue("cid", customerId);
         await command.ExecuteNonQueryAsync();
     }
 

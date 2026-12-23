@@ -1,3 +1,4 @@
+using Element.Shared.Middleware;
 using Microsoft.AspNetCore.Builder;
 using Serilog;
 using Serilog.Events;
@@ -21,6 +22,9 @@ public static class LoggingExtensions
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
             .MinimumLevel.Override("System", LogEventLevel.Warning)
+            // YARP writes two lines per request, one with the full URL: what a visitor searched for belongs in no log.
+            // Its warnings still name the upstream that failed, and the request line below says the rest.
+            .MinimumLevel.Override("Yarp", LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .Enrich.WithProperty("Application", applicationName)
             .Enrich.WithProperty("service", applicationName)
@@ -33,9 +37,13 @@ public static class LoggingExtensions
         return builder;
     }
 
-    /// <summary>Logs one summary line per HTTP request (method, path, status, duration).</summary>
+    /// <summary>
+    /// Gives the request its X-Request-Id (<see cref="CorrelationIdMiddleware"/>) and logs one summary line per
+    /// HTTP request (method, path, status, duration) under it. Register it first.
+    /// </summary>
     public static WebApplication UseRequestLogging(this WebApplication app)
     {
+        app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseSerilogRequestLogging(options =>
         {
             options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";

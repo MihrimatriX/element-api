@@ -26,7 +26,7 @@ const GUEST_FACTS = [
   { term: "Cüzdan", detail: `${WELCOME_CREDIT} sanal KREDI ile açılır; gerçek para değil.` },
   {
     term: "API anahtarı",
-    detail: "Giriş sana bir oturum jetonu verir; ilk ticaret anahtarın otomatik üretilir.",
+    detail: "Kendi programın için; bu sayfada üretir, istediğinde iptal edersin. Sitede alışverişe gerekmez.",
   },
   { term: "Veri API", detail: "Bilimsel v2 anahtar istemez; cüzdan ve siparişler (v1) ister." },
 ];

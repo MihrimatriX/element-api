@@ -1,25 +1,15 @@
 package com.elementmarket.inventory.application;
 
+import com.elementmarket.inventory.application.InventoryCommand.ReserveStock;
 import com.elementmarket.inventory.domain.Grams;
+import com.elementmarket.inventory.domain.PermanentRefusalException;
 import com.elementmarket.inventory.domain.ReserveOutcome;
-import com.elementmarket.inventory.infrastructure.JdbcOutbox;
-import com.elementmarket.inventory.infrastructure.JdbcStockRepository;
+import com.elementmarket.inventory.domain.Symbol;
 import com.elementmarket.inventory.infrastructure.OutboxRelay;
-import org.junit.jupiter.api.BeforeAll;
+import com.elementmarket.inventory.support.PostgresTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -34,35 +24,17 @@ import static com.elementmarket.inventory.domain.ReserveOutcome.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Runs the application service against a real Postgres to prove the transaction guarantees the unit tests
- * cannot: row locks under concurrency, stock + outbox committing together and the CHECK constraints.
+ * Runs the use cases against a real PostgreSQL to prove what the tests with fakes cannot: stock, reservation and
+ * outbox commit together and the SQL keeps what the domain decided. Races between transactions are in
+ * {@link InventoryConcurrencyTest}.
  */
-@Testcontainers(disabledWithoutDocker = true)
-class InventoryServiceIntegrationTest {
+class InventoryServiceIntegrationTest extends PostgresTest {
 
-    @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
-
-    private static final Grams DEFAULT_STOCK = Grams.of("100");
-
-    private static JdbcTemplate jdbc;
-    private static TransactionTemplate tx;
-    private final ObjectMapper mapper = new JsonMapper();
     private InventoryService service;
-
-    @BeforeAll
-    static void createSchema() {
-        DriverManagerDataSource dataSource =
-                new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
-        jdbc = new JdbcTemplate(dataSource);
-        tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-    }
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE stock_items, stock_reservations, outbox, processed_messages");
-        service = new InventoryService(new JdbcStockRepository(jdbc), new JdbcOutbox(jdbc, mapper), tx, DEFAULT_STOCK);
+        service = new InventoryService(stock, outbox, tx, DEFAULT_STOCK);
     }
 
     @Test
@@ -70,7 +42,7 @@ class InventoryServiceIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Callable<ReserveOutcome>> orders = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            orders.add(() -> service.reserveForOrder(submitted(UUID.randomUUID()), "au", new BigDecimal("10")).orElseThrow());
+            orders.add(() -> service.reserveForOrder(submit(UUID.randomUUID(), "au", "10")).orElseThrow());
         }
         List<ReserveOutcome> outcomes = new ArrayList<>();
         for (Future<ReserveOutcome> outcome : pool.invokeAll(orders)) {
@@ -88,11 +60,11 @@ class InventoryServiceIntegrationTest {
     @Test
     void aRedeliveredMessageIsAppliedOnceAndAReplayIsConfirmedWithoutReservingAgain() {
         UUID order = UUID.randomUUID();
-        Delivery delivery = submitted(order);
-        assertEquals(RESERVED, service.reserveForOrder(delivery, "AU", new BigDecimal("10")).orElseThrow());
-        assertTrue(service.reserveForOrder(delivery, "AU", new BigDecimal("10")).isEmpty(), "same delivery skipped");
+        ReserveStock delivery = submit(order, "AU", "10");
+        assertEquals(RESERVED, service.reserveForOrder(delivery).orElseThrow());
+        assertTrue(service.reserveForOrder(delivery).isEmpty(), "same delivery skipped");
         assertEquals(ALREADY_RESERVED,
-                service.reserveForOrder(submitted(order), "AU", new BigDecimal("10")).orElseThrow());
+                service.reserveForOrder(submit(order, "AU", "10")).orElseThrow());
 
         assertEquals(0, new BigDecimal("10").compareTo(reservedOf("AU")));
         assertEquals(2, countOutbox("StockReservedEvent"), "the replay is confirmed again");
@@ -102,36 +74,36 @@ class InventoryServiceIntegrationTest {
     void stockAndOutboxCommitOrRollBackTogether() {
         Outbox broken = (type, payload) -> { throw new IllegalStateException("outbox down"); };
         InventoryService failing =
-                new InventoryService(new JdbcStockRepository(jdbc), broken, tx, DEFAULT_STOCK);
+                new InventoryService(stock, broken, tx, DEFAULT_STOCK);
         UUID order = UUID.randomUUID();
-        Delivery delivery = submitted(order);
+        ReserveStock delivery = submit(order, "AU", "10");
 
-        assertThrows(IllegalStateException.class, () -> failing.reserveForOrder(delivery, "AU", new BigDecimal("10")));
+        assertThrows(IllegalStateException.class, () -> failing.reserveForOrder(delivery));
 
         assertEquals(0, count("stock_items"), "seed and reservation rolled back");
         assertEquals(0, count("stock_reservations"));
         assertEquals(0, count("processed_messages"), "dedupe mark rolled back, so the redelivery is applied");
-        assertEquals(RESERVED, service.reserveForOrder(delivery, "AU", new BigDecimal("10")).orElseThrow());
+        assertEquals(RESERVED, service.reserveForOrder(delivery).orElseThrow());
         assertEquals(0, new BigDecimal("10").compareTo(reservedOf("AU")));
     }
 
     @Test
     void releaseAndFulfilMoveTheReservedRowExactlyOnce() {
         UUID released = UUID.randomUUID();
-        service.reserveForOrder(submitted(released), "AU", new BigDecimal("10"));
+        service.reserveForOrder(submit(released, "AU", "10"));
         // The release event names another symbol: the reservation row, not the event, decides what is given back.
-        service.releaseOrder(delivery("OrderStockReleaseEvent", released), "FE");
-        service.releaseOrder(delivery("OrderStockReleaseEvent", released), "AU");
+        service.releaseOrder(release(released, "FE"));
+        service.releaseOrder(release(released, "AU"));
         assertEquals(0, reservedOf("AU").signum());
         assertEquals("Released", statusOf(released));
         assertEquals(ALREADY_HANDLED,
-                service.reserveForOrder(submitted(released), "AU", new BigDecimal("10")).orElseThrow());
+                service.reserveForOrder(submit(released, "AU", "10")).orElseThrow());
 
         UUID shipped = UUID.randomUUID();
-        service.reserveForOrder(submitted(shipped), "AU", new BigDecimal("10"));
-        service.fulfillOrder(delivery("OrderCompletedEvent", shipped));
-        service.fulfillOrder(delivery("OrderCompletedEvent", shipped));
-        service.releaseOrder(delivery("OrderStockReleaseEvent", shipped), "AU");
+        service.reserveForOrder(submit(shipped, "AU", "10"));
+        service.fulfillOrder(complete(shipped));
+        service.fulfillOrder(complete(shipped));
+        service.releaseOrder(release(shipped, "AU"));
         assertEquals(0, new BigDecimal("90").compareTo(stockOf("AU")));
         assertEquals(0, reservedOf("AU").signum());
         assertEquals("Fulfilled", statusOf(shipped));
@@ -141,37 +113,37 @@ class InventoryServiceIntegrationTest {
     @Test
     void aReleaseBeforeItsReservationStopsTheLateSubmit() {
         UUID order = UUID.randomUUID();
-        service.releaseOrder(delivery("OrderStockReleaseEvent", order), null);
+        service.releaseOrder(release(order, "?"));
         assertEquals("Released", statusOf(order));
 
-        assertEquals(ALREADY_HANDLED, service.reserveForOrder(submitted(order), "AU", new BigDecimal("10")).orElseThrow());
+        assertEquals(ALREADY_HANDLED, service.reserveForOrder(submit(order, "AU", "10")).orElseThrow());
         assertEquals(0, count("stock_items"), "nothing was reserved");
         assertEquals(0, count("outbox"));
     }
 
     @Test
     void topUpRefillsOnlyWhatFellBelowTheDefault() {
-        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", new BigDecimal("10"));
+        service.reserveForOrder(submit(UUID.randomUUID(), "AU", "10"));
         UUID bought = UUID.randomUUID();
-        service.reserveForOrder(submitted(bought), "FE", new BigDecimal("40"));
-        service.fulfillOrder(delivery("OrderCompletedEvent", bought));
-        service.restock(delivery("ElementSoldEvent", null), UUID.randomUUID(), "cu", Grams.of("5"));
-        BigDecimal defaultStock = service.stockOf("AU").stock().value();
+        service.reserveForOrder(submit(bought, "FE", "40"));
+        service.fulfillOrder(complete(bought));
+        service.restock(sale(UUID.randomUUID(), "cu", "5"));
+        BigDecimal defaultStock = service.stockOf(Symbol.of("AU")).stock().value();
 
         assertEquals(1, service.topUpStock(), "only iron was sold below the default");
 
-        assertEquals(0, defaultStock.compareTo(service.stockOf("FE").stock().value()));
-        assertEquals(0, defaultStock.add(new BigDecimal("5")).compareTo(service.stockOf("CU").stock().value()),
+        assertEquals(0, defaultStock.compareTo(service.stockOf(Symbol.of("FE")).stock().value()));
+        assertEquals(0, defaultStock.add(new BigDecimal("5")).compareTo(service.stockOf(Symbol.of("CU")).stock().value()),
                 "stock above the default is left alone");
-        assertEquals(0, new BigDecimal("10").compareTo(service.stockOf("AU").reserved().value()),
+        assertEquals(0, new BigDecimal("10").compareTo(service.stockOf(Symbol.of("AU")).reserved().value()),
                 "an open reservation survives the top-up");
     }
 
     @Test
     void restockAddsSoldGramsOncePerSale() {
         UUID sale = UUID.randomUUID();
-        service.restock(delivery("ElementSoldEvent", null), sale, "au", Grams.of("2.5"));
-        service.restock(delivery("ElementSoldEvent", null), sale, "au", Grams.of("2.5"));
+        service.restock(sale(sale, "au", "2.5"));
+        service.restock(sale(sale, "au", "2.5"));
 
         assertEquals(0, new BigDecimal("102.5").compareTo(stockOf("AU")));
         assertEquals("Sold", statusOf(sale));
@@ -181,10 +153,10 @@ class InventoryServiceIntegrationTest {
     void refusedReservationsCarryTheWireReasons() {
         UUID invalid = UUID.randomUUID();
         UUID tooMuch = UUID.randomUUID();
-        assertEquals(INVALID_QUANTITY, service.reserveForOrder(submitted(invalid), "AU", BigDecimal.ZERO).orElseThrow());
-        assertEquals(INVALID_QUANTITY, service.reserveForOrder(submitted(UUID.randomUUID()), null, BigDecimal.ONE).orElseThrow());
+        assertEquals(INVALID_QUANTITY, service.reserveForOrder(submit(invalid, "AU", "0")).orElseThrow());
+        assertEquals(INVALID_QUANTITY, service.reserveForOrder(submit(UUID.randomUUID(), "?", "1")).orElseThrow());
         assertEquals(INSUFFICIENT_STOCK,
-                service.reserveForOrder(submitted(tooMuch), "AU", new BigDecimal("100.0001")).orElseThrow());
+                service.reserveForOrder(submit(tooMuch, "AU", "100.0001")).orElseThrow());
 
         assertEquals("Quantity must be positive.", reasonFor(invalid));
         assertEquals("Insufficient stock. Available: 100.0000g.", reasonFor(tooMuch));
@@ -192,7 +164,7 @@ class InventoryServiceIntegrationTest {
 
     @Test
     void theDatabaseRejectsNegativeStockAndOversellingEvenIfCodeTriedIt() {
-        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", new BigDecimal("10"));
+        service.reserveForOrder(submit(UUID.randomUUID(), "AU", "10"));
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("UPDATE stock_items SET stock_grams = -1, reserved_grams = 0 WHERE symbol = 'AU'"));
         assertThrows(DataIntegrityViolationException.class,
@@ -204,12 +176,12 @@ class InventoryServiceIntegrationTest {
     @Test
     void everyStockChangeQueuesTheStoredLevelWithTheNextVersion() {
         UUID order = UUID.randomUUID();
-        service.reserveForOrder(submitted(order), "au", new BigDecimal("10"));
-        service.fulfillOrder(delivery("OrderCompletedEvent", order));
-        service.restock(delivery("ElementSoldEvent", null), UUID.randomUUID(), "AU", Grams.of("2.5"));
+        service.reserveForOrder(submit(order, "au", "10"));
+        service.fulfillOrder(complete(order));
+        service.restock(sale(UUID.randomUUID(), "AU", "2.5"));
         UUID cancelled = UUID.randomUUID();
-        service.reserveForOrder(submitted(cancelled), "AU", new BigDecimal("4"));
-        service.releaseOrder(delivery("OrderStockReleaseEvent", cancelled), "AU");
+        service.reserveForOrder(submit(cancelled, "AU", "4"));
+        service.releaseOrder(release(cancelled, "AU"));
 
         // reserve, fulfil, restock, reserve, release: five changes, each announced with the row as stored.
         assertEquals(
@@ -222,10 +194,10 @@ class InventoryServiceIntegrationTest {
     @Test
     void aRefusedOrRepeatedRequestAnnouncesNoLevel() {
         UUID order = UUID.randomUUID();
-        service.reserveForOrder(submitted(order), "AU", new BigDecimal("10"));
-        service.reserveForOrder(submitted(order), "AU", new BigDecimal("10"));
-        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", new BigDecimal("1000"));
-        service.fulfillOrder(delivery("OrderCompletedEvent", UUID.randomUUID()));
+        service.reserveForOrder(submit(order, "AU", "10"));
+        service.reserveForOrder(submit(order, "AU", "10"));
+        service.reserveForOrder(submit(UUID.randomUUID(), "AU", "1000"));
+        service.fulfillOrder(complete(UUID.randomUUID()));
 
         assertEquals(List.of("AU 100.0000 10.0000 v1"), announcedLevels(), "only the one real change");
     }
@@ -234,8 +206,8 @@ class InventoryServiceIntegrationTest {
     void topUpAnnouncesEveryRaisedSymbolInOneEvent() {
         for (String symbol : List.of("FE", "CU")) {
             UUID bought = UUID.randomUUID();
-            service.reserveForOrder(submitted(bought), symbol, new BigDecimal("40"));
-            service.fulfillOrder(delivery("OrderCompletedEvent", bought));
+            service.reserveForOrder(submit(bought, symbol, "40"));
+            service.fulfillOrder(complete(bought));
         }
         jdbc.execute("TRUNCATE outbox");
 
@@ -247,9 +219,45 @@ class InventoryServiceIntegrationTest {
     }
 
     @Test
+    void aBrokenShelfDoesNotStopTheTopUpOfTheOthersAndIsRepairedByIt() {
+        service.reserveForOrder(submit(UUID.randomUUID(), "AU", "10"));
+        service.fulfillOrder(complete(jdbc.queryForObject("SELECT order_id FROM stock_reservations", UUID.class)));
+        storeBrokenShelf("FE", "5", "9");
+        storeBrokenShelf("CU", "50", "120");
+        storeBrokenShelf("ZN", "5", "-1");
+        storeBrokenShelf("PB", "150", "180");
+        storeBrokenShelf("SN", "150", "-1");
+
+        assertEquals(6, service.topUpStock());
+
+        assertEquals(DEFAULT_STOCK, service.stockOf(Symbol.of("AU")).stock());
+        assertEquals(Grams.of("91"), service.stockOf(Symbol.of("FE")).available());
+        assertEquals(Grams.of("120"), service.stockOf(Symbol.of("CU")).stock(), "never below what orders already hold");
+        assertEquals(DEFAULT_STOCK, service.stockOf(Symbol.of("ZN")).available());
+        assertEquals(Grams.of("180"), service.stockOf(Symbol.of("PB")).stock(), "repaired although it holds enough");
+        assertEquals(Grams.of("150"), service.stockOf(Symbol.of("SN")).available(), "a repair never takes stock away");
+        assertEquals(RESERVED, service.reserveForOrder(submit(UUID.randomUUID(), "FE", "1")).orElseThrow(), "on sale again");
+        assertEquals(0, service.topUpStock());
+    }
+
+    @Test
+    void anEventAboutABrokenShelfIsRefusedForGood() {
+        storeBrokenShelf("FE", "5", "9");
+        assertThrows(PermanentRefusalException.class, () -> service.reserveForOrder(submit(UUID.randomUUID(), "FE", "1")));
+
+        // An open reservation the shelf knows nothing about.
+        UUID order = UUID.randomUUID();
+        service.reserveForOrder(submit(order, "AU", "10"));
+        jdbc.update("UPDATE stock_items SET reserved_grams = 0 WHERE symbol = 'AU'");
+        assertThrows(PermanentRefusalException.class, () -> service.releaseOrder(release(order, "AU")));
+        assertThrows(PermanentRefusalException.class, () -> service.fulfillOrder(complete(order)));
+        assertEquals("Reserved", statusOf(order));
+    }
+
+    @Test
     void theWholeShelfReadListsStoredSymbolsAndTheDefault() {
-        service.reserveForOrder(submitted(UUID.randomUUID()), "fe", new BigDecimal("40"));
-        service.reserveForOrder(submitted(UUID.randomUUID()), "au", new BigDecimal("10"));
+        service.reserveForOrder(submit(UUID.randomUUID(), "fe", "40"));
+        service.reserveForOrder(submit(UUID.randomUUID(), "au", "10"));
 
         StockOverview shelf = service.allStock();
 
@@ -260,16 +268,25 @@ class InventoryServiceIntegrationTest {
     }
 
     @Test
+    void aBrokenShelfDoesNotHideTheOthers() {
+        service.reserveForOrder(submit(UUID.randomUUID(), "au", "10"));
+        storeBrokenShelf("FE", "5", "9");
+
+        assertEquals(List.of(Grams.of("90"), Grams.ZERO),
+                service.allStock().levels().stream().map(StockLevel::available).toList());
+    }
+
+    @Test
     void thePublicReadNeverWrites() {
-        assertEquals(DEFAULT_STOCK, service.stockOf("fe").available());
-        assertEquals("FE", service.stockOf("fe").symbol());
+        assertEquals(DEFAULT_STOCK, service.stockOf(Symbol.of("fe")).available());
+        assertEquals(Symbol.of("FE"), service.stockOf(Symbol.of("fe")).symbol());
         assertEquals(0, count("stock_items"));
     }
 
     @Test
     void theRelayPublishesEachPendingEventOnceWithItsRowIdAsMessageId() {
         // A refused order queues exactly one event (no stock change, so no level event beside the reply).
-        service.reserveForOrder(submitted(UUID.randomUUID()), "AU", BigDecimal.ZERO);
+        service.reserveForOrder(submit(UUID.randomUUID(), "AU", "0"));
         UUID rowId = jdbc.queryForObject("SELECT id FROM outbox", UUID.class);
 
         List<UUID> sent = new ArrayList<>();
@@ -282,26 +299,6 @@ class InventoryServiceIntegrationTest {
         relay.publishPending();
         relay.publishPending();
         assertEquals(List.of(rowId), sent);
-    }
-
-    private static Delivery submitted(UUID orderId) {
-        return delivery("OrderSubmittedEvent", orderId);
-    }
-
-    private static Delivery delivery(String eventType, UUID orderId) {
-        return new Delivery(UUID.randomUUID(), eventType, orderId);
-    }
-
-    private static BigDecimal stockOf(String symbol) {
-        return jdbc.queryForObject("SELECT stock_grams FROM stock_items WHERE symbol = ?", BigDecimal.class, symbol);
-    }
-
-    private static BigDecimal reservedOf(String symbol) {
-        return jdbc.queryForObject("SELECT reserved_grams FROM stock_items WHERE symbol = ?", BigDecimal.class, symbol);
-    }
-
-    private static String statusOf(UUID id) {
-        return jdbc.queryForObject("SELECT status FROM stock_reservations WHERE order_id = ?", String.class, id);
     }
 
     private static String reasonFor(UUID orderId) {
@@ -320,10 +317,6 @@ class InventoryServiceIntegrationTest {
                 ORDER BY (item->>'version')::bigint, item->>'symbol'
                 """,
                 String.class);
-    }
-
-    private static int count(String table) {
-        return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
     }
 
     private static int countOutbox(String eventType) {

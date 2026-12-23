@@ -117,7 +117,14 @@
           "type": "number"
         },
         "standard_atomic_weight_reported": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "standard_atomic_weight_uncertainty": {
           "anyOf": [
@@ -146,7 +153,14 @@
           "additionalProperties": false
         },
         "term_symbol": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "electrons_per_shell": {
           "type": "array",
@@ -174,7 +188,17 @@
               ]
             },
             "rare": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              ]
             }
           },
           "required": [
@@ -197,7 +221,14 @@
               ]
             },
             "allen": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "allred_rochow": {
               "description": "No populated value in this snapshot. Null means unavailable, not zero."
@@ -241,19 +272,47 @@
           "type": "object",
           "properties": {
             "atomic_empirical": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "atomic_calculated": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "covalent_single_bond": {
               "type": "number"
             },
             "covalent_double_bond": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             },
             "covalent_triple_bond": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             },
             "van_der_waals": {
               "anyOf": [
@@ -363,10 +422,24 @@
           "type": "object",
           "properties": {
             "temperature_k": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "pressure_kpa": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -379,10 +452,24 @@
           "type": "object",
           "properties": {
             "temperature_k": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "pressure_mpa": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -411,7 +498,14 @@
               "description": "No populated value in this snapshot. Null means unavailable, not zero."
             },
             "liquid_at_mp": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
             }
           },
           "required": [
@@ -423,10 +517,24 @@
           "additionalProperties": false
         },
         "enthalpy_of_fusion_kj_mol": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "enthalpy_of_vaporization_kj_mol": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "specific_heat_capacity_j_g_k": {
           "anyOf": [
@@ -439,7 +547,14 @@
           ]
         },
         "molar_heat_capacity_j_mol_k": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -460,13 +575,34 @@
       "type": "object",
       "properties": {
         "mohs_hardness": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "vickers_hardness_mpa": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "brinell_hardness_mpa": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "youngs_modulus_gpa": {
           "anyOf": [
@@ -479,14 +615,7 @@
           ]
         },
         "youngs_modulus_reported": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "No populated value in this snapshot. Null means unavailable, not zero."
         },
         "shear_modulus_gpa": {
           "anyOf": [
@@ -499,14 +628,7 @@
           ]
         },
         "shear_modulus_reported": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "No populated value in this snapshot. Null means unavailable, not zero."
         },
         "bulk_modulus_gpa": {
           "anyOf": [
@@ -519,10 +641,24 @@
           ]
         },
         "poissons_ratio": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "speed_of_sound_m_s": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -543,16 +679,44 @@
       "type": "object",
       "properties": {
         "electrical_resistivity_ohm_m": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "electrical_conductivity_s_m": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "thermal_conductivity_w_m_k": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "thermal_expansion_coefficient_um_m_k": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "magnetic_ordering": {
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
@@ -561,7 +725,14 @@
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
         },
         "refractive_index": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -579,34 +750,97 @@
       "type": "object",
       "properties": {
         "structure_name": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "space_group_number": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "space_group_symbol": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "lattice_parameters_pm": {
           "type": "object",
           "properties": {
             "a": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "b": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "c": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "alpha": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "beta": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "gamma": {
-              "description": "No populated value in this snapshot. Null means unavailable, not zero."
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -618,13 +852,24 @@
             "gamma"
           ],
           "additionalProperties": false
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "structure_name",
         "space_group_number",
         "space_group_symbol",
-        "lattice_parameters_pm"
+        "lattice_parameters_pm",
+        "conditions"
       ],
       "additionalProperties": false
     },
@@ -638,10 +883,24 @@
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
         },
         "crust_mg_kg": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "ocean_mg_l": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "human_body_mass_percent": {
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
@@ -673,7 +932,17 @@
           "type": "string"
         },
         "discoverers": {
-          "description": "No populated value in this snapshot. Null means unavailable, not zero."
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "etymology": {
           "description": "No populated value in this snapshot. Null means unavailable, not zero."
@@ -722,13 +991,34 @@
             ]
           },
           "half_life": {
-            "description": "No populated value in this snapshot. Null means unavailable, not zero."
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "spin_parity": {
-            "description": "No populated value in this snapshot. Null means unavailable, not zero."
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "decay_mode": {
-            "description": "No populated value in this snapshot. Null means unavailable, not zero."
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -773,6 +1063,12 @@
               "url": {
                 "type": "string"
               },
+              "license": {
+                "type": "string"
+              },
+              "license_url": {
+                "type": "string"
+              },
               "retrieved_at": {
                 "type": "string"
               },
@@ -787,6 +1083,8 @@
               "id",
               "name",
               "url",
+              "license",
+              "license_url",
               "retrieved_at",
               "fields"
             ],
@@ -804,6 +1102,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -813,7 +1117,8 @@
         "isotope_scope",
         "sources",
         "conversions",
-        "editorial_fields"
+        "editorial_fields",
+        "notes"
       ],
       "additionalProperties": false
     },
@@ -888,7 +1193,14 @@
                   "type": "string"
                 },
                 "creator": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "license": {
                   "type": "string"
